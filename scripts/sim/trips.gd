@@ -11,6 +11,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const RoutesScript := preload("res://scripts/sim/routes.gd")
+const RushScript := preload("res://scripts/sim/rush.gd")
 
 const WALK_COLUMNS_PER_MINUTE := 20  ## Guess: columns walked in a sim minute.
 const STAIRS_MINUTES := 2  ## Guess: minutes per stairs segment.
@@ -89,10 +90,13 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 	if minute == _last_minute:
 		return
 	_last_minute = minute
+	var period: int = clock.period()
+	var passenger_shafts: int = rooms.passenger_shaft_count() if RushScript.is_rush(period) else 0
+	var crowd: Dictionary = rooms.queue_lengths() if passenger_shafts >= RushScript.MIN_PASSENGER_SHAFTS else {}  # person id -> hall queue length (#191)
 	for id: int in rooms.queued_ids():  # waiting in an elevator hall queue (#94)
 		var queued: int = people.index_of(id)
 		if queued != -1:
-			people.add_stress(queued, STRESS_PER_QUEUE_MINUTE)
+			people.add_stress(queued, STRESS_PER_QUEUE_MINUTE + RushScript.waiting_extra(period, passenger_shafts, int(crowd.get(id, 0))))
 	if not floors.has_lobby():
 		return
 	var entry: Array[int] = [GROUND_FLOOR, floors.lobby_span()[0]]  # left-edge entry, outside the tower

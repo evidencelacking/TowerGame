@@ -35,6 +35,7 @@ const PoolLifeScript := preload("res://scripts/sim/pool_life.gd")
 const BookingsScript := preload("res://scripts/sim/bookings.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const RushScript := preload("res://scripts/sim/rush.gd")
 
 ## Meal times (minute of day), windows (minutes a meal lasts) and the percent of people inside
 ## the tower who buy. All tunable.
@@ -817,6 +818,15 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		_owed.erase(kind)
 		for id in shops:
 			served[id] = int(_walkers_at.get(id, 0))  # their seats are taken
+	var lobby_percent: int = RushScript.lobby_percent(period_of_minute(at_minute))  # 0 outside the rush periods (#191)
+	var lobby_side: int = shops[0]
+	if lobby_percent > 0:
+		var best_gap := absi(GridScript.floor_to_index(grid.run_of(lobby_side)[0]) - GridScript.floor_to_index(1))
+		for id in shops:  # ascending ids, so ties keep the lowest
+			var gap := absi(GridScript.floor_to_index(grid.run_of(id)[0]) - GridScript.floor_to_index(1))
+			if gap < best_gap:
+				best_gap = gap
+				lobby_side = id
 	var has_school := false
 	if kind == "daycare":
 		for id in rooms.room_ids():
@@ -840,6 +850,8 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		if rng.next_below(100) >= (_guest_percent(kind) if guest else percent):
 			continue
 		var shop: int = shops[rng.next_below(shops.size())]  # drawn even for a walker's seat, so the stream is the old lunch's
+		if lobby_percent > 0 and shops.size() > 1 and rng.next_below(100) < lobby_percent:
+			shop = lobby_side  # the rush's lobby bias (#191): this trip goes to the shop nearest the lobby
 		if owed > 0:  # this customer is a walker already counted
 			owed -= 1
 			continue
