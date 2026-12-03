@@ -11,6 +11,7 @@ const Clock := preload("res://scripts/sim/clock.gd")
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Msg := preload("res://scripts/sim/messages.gd")
 const VipScript := preload("res://scripts/sim/vip.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
 const ROWS: int = 12  ## Entries shown at once when the log is open.
@@ -206,6 +207,8 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.WEDDING_CALLED_OFF: return "The wedding was called off (%s). It will be tried again next weekend" % ("a fire in the tower" if a == 0 else "the cathedral is cut off or burned")
 		Msg.WEDDING_FAILED: return "Only %d of the %d guests needed made it to the wedding. Clear the lobby and the lifts to the top; it will be tried again next weekend" % [a, b]
 		Msg.WEDDING_DONE: return "The cathedral bells ring: %d guests saw the wedding. Your tower has reached the top rank%s" % [a, " (cheats were used)" if b == 1 else ""]
+		Msg.DISTRICT_FORMED: return "A district has formed: %s, %d rooms that lift each other" % [DistrictsScript.name_of(a), b]
+		Msg.DISTRICT_BROKEN: return "%s has broken up: its rooms no longer hold together" % DistrictsScript.name_of(a)
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"
