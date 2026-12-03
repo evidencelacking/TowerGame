@@ -127,6 +127,7 @@ var links_over := GridScript.new()
 var _kind_of: Dictionary = {}  # occupant id -> index in RoomCatalogue.IDS
 var _sold: Dictionary = {}  # condo occupant id -> true once sold (sales come in M3; tests set it)
 var _next_id: int = FIRST_ID
+var last_placed: int = 0  ## The id of the room place_room made last (its lower half for a tall one), for the look a PLACE_ROOM may carry (#516). Derived, not saved.
 var charred: Dictionary = {}  ## Room id to true while the room stands burned out (#373): no tenants, rent or sales. Owned and saved by Fire.
 ## Stairs hold two grid occupants, one per floor: the room id (lower floor) and id + 1 (upper).
 ## Running total of workers and residents removed by
@@ -287,12 +288,14 @@ func place_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at
 		grid.place(_next_id + 1, upper, x_left, width)
 		grid.place(_next_id, floor_number, x_left, width)
 		_kind_of[_next_id] = kind_index
+		last_placed = _next_id
 		_next_id += 2
 		return OK
 	while _id_taken(grid, _next_id):
 		_next_id += 1
 	grid.place(_next_id, floor_number, x_left, width)
 	_kind_of[_next_id] = kind_index
+	last_placed = _next_id
 	_next_id += 1
 	return OK
 

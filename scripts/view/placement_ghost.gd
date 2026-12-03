@@ -99,6 +99,7 @@ var tool: String = ""  ## "" (off), BULLDOZE, or a catalogue id.
 var stars: int:  ## Current star rating, read from the sim.
 	get:
 		return tower.unlocked_stars() if tower != null else TowerSim.START_STARS
+var shop_look: int = -1  ## The look the next placed shop takes (#516): the one last picked in a room window, -1 for automatic.
 var last_room: String = "office"  ## The room the replace tool builds: the last room tool chosen.
 const SNAP_GAP := 2  ## A room placed this many units or fewer from a neighbour snaps flush against it (#381).
 var free_place: bool = false  ## True while Alt is held: place without snapping.
@@ -321,9 +322,9 @@ static func _evaluate_replace(t: TowerSim, kind: String, floor_number: int, x: i
 
 
 ## The commands a click sends: the auto-fill floor spans first (#273), then the item's own command.
-static func commands_for(tool_id: String, verdict: Dictionary, tick: int, kind: String = "") -> Array[TowerSim.Command]:
+static func commands_for(tool_id: String, verdict: Dictionary, tick: int, kind: String = "", look: int = -1) -> Array[TowerSim.Command]:
 	var out: Array[TowerSim.Command] = []
-	var main := command_for(tool_id, verdict, tick, kind)
+	var main := command_for(tool_id, verdict, tick, kind, look)
 	if main == null:
 		return out
 	for span: Array in verdict.get("fill", []):
@@ -333,7 +334,8 @@ static func commands_for(tool_id: String, verdict: Dictionary, tick: int, kind: 
 
 
 ## The command a click sends for a valid verdict, due the tick after `tick`; null if invalid.
-static func command_for(tool_id: String, verdict: Dictionary, tick: int, kind: String = "") -> TowerSim.Command:
+## A shop (retail) placed with a look (>= 0) carries it as the fourth PLACE_ROOM arg (#516).
+static func command_for(tool_id: String, verdict: Dictionary, tick: int, kind: String = "", look: int = -1) -> TowerSim.Command:
 	if not verdict["valid"]:
 		return null
 	var floor_number: int = verdict["floor"]
@@ -350,7 +352,10 @@ static func command_for(tool_id: String, verdict: Dictionary, tick: int, kind: S
 		"lobby": return Cmd.make(due, Cmd.BUILD_LOBBY, [floor_number, x, x + verdict["width"] - 1, verdict["height"]] as Array[int])
 		"floor": return Cmd.make(due, Cmd.BUILD_FLOOR, [floor_number, x, x + verdict["width"] - 1] as Array[int])
 	if CatalogueScript.has(tool_id):
-		return Cmd.make(due, Cmd.PLACE_ROOM, [CatalogueScript.IDS.find(tool_id), floor_number, x] as Array[int])
+		var place_args: Array[int] = [CatalogueScript.IDS.find(tool_id), floor_number, x]
+		if tool_id == "retail" and look >= 0:
+			place_args.append(look)
+		return Cmd.make(due, Cmd.PLACE_ROOM, place_args)
 	return null
 
 
@@ -511,7 +516,7 @@ func hover(floor_number: int, column: int) -> Dictionary:
 func commit() -> bool:
 	if tower == null or tool == "" or result.is_empty():
 		return false
-	var commands := commands_for(tool, result, tower.tick, last_room)
+	var commands := commands_for(tool, result, tower.tick, last_room, shop_look)
 	_last_key = []  ## The build changes the verdict: recompute on the next frame.
 	if commands.is_empty():
 		return false

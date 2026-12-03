@@ -5,6 +5,7 @@ const Suites := preload("res://scripts/view/suites.gd")
 const PeopleView := preload("res://scripts/view/people_view.gd")
 const ElevatorView := preload("res://scripts/view/elevator_view.gd")
 const RoomLook := preload("res://scripts/view/room_look.gd")
+const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const TransportLook := preload("res://scripts/view/transport_look.gd")
 const TransportGlass := preload("res://scripts/view/transport_glass.gd")
 const EventLook := preload("res://scripts/view/event_look.gd")
@@ -540,6 +541,7 @@ func _signature(piece: Piece) -> Array:
 		out.append_array(RoomLook.state_facts(tower, id, kind, _plan_broken, _plan_workers))
 		out.append(_in_use.has(run[1]))
 		out.append(_asleep.has(run[1]))
+		out.append(tower.looks.look_of(id))  # a new look repaints the room (#516)
 		if kind == RoomLook.PoolLifeScript.KIND:
 			out.append(RoomLook._pool_life(tower, id)["anim"])
 	return out
@@ -745,6 +747,7 @@ func _process(delta: float) -> void:
 	if tower == null or _tile_root == null:
 		return
 	_since_tick += delta
+	RoomRecipes.chosen = tower.looks.chosen  # the looks the player picked (#516), read by both styles through variant_for
 	_follow_sky()
 	_follow_zoom()
 	_follow_outdoors()

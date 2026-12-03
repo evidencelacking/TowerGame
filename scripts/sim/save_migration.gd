@@ -27,6 +27,8 @@ extends RefCounted
 ##   51 -> 52  adds "theatre" at rest: no theatre has a film                      (#500)
 ##   52 -> 53  adds "difficulty" 1: Normal, which changes nothing                (#380)
 ##   53 -> 54  no layout change: the bowling alley and arcade append two kinds to the catalogue ids (#324)
+##   54 -> 55  adds "looks": every existing office, restaurant, fast food and shop is given the look the old
+##             view formula chose for it, so nothing changes on load once the shop has 12 looks  (#516)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -35,7 +37,10 @@ const StallScript := preload("res://scripts/sim/stall.gd")
 const FestivalScript := preload("res://scripts/sim/festival.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const MIN_VERSION := 40
+## The looks each kind had before v55 (#516), frozen: the old automatic look was a hash of the room id modulo this.
+const OLD_LOOK_COUNTS: Dictionary = {"office": 5, "restaurant": 4, "fast_food": 4, "retail": 4}
 const PEOPLE_HEADER := 3  ## Ints before the person records in "people".
 const PEOPLE_OLD_FIELDS := 12  ## Per person before mood (v41).
 const MOOD_START := 75  ## People.MOOD_START: a person arriving fairly content.
@@ -105,10 +110,42 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["difficulty"] = 1  # Normal (Difficulty.NORMAL): changes nothing (#380)
 		53:
 			pass  # the bowling alley and arcade only append catalogue ids: a v53 save loads as it is (#324)
+		54:
+			if not _freeze_looks(out):
+				return {}
 		_:
 			return {}
 	out["version"] = version + 1
 	return out
+
+
+## The look RoomRecipes.variant_for chose before v55: a multiplicative hash of the room id, modulo the look count.
+static func old_look(room_id: int, count: int) -> int:
+	return (((room_id + 1) * 2654435761) >> 11) % count
+
+
+## Adds "looks" holding each existing room's current automatic look. False if "rooms" is not a whole table.
+static func _freeze_looks(out: Dictionary) -> bool:
+	var rooms: Variant = out.get("rooms")
+	if rooms == null:  # can_migrate probes a step with a bare version: no rooms, no looks
+		out["looks"] = [0]
+		return true
+	if not (rooms is Array) or rooms.size() < 2 or typeof(rooms[1]) != TYPE_INT or rooms[1] < 0 or rooms.size() < 2 + 3 * rooms[1]:
+		return false
+	var pairs: Array[int] = []
+	var count := 0
+	for i in range(rooms[1]):  # rooms are listed by ascending id, so the pairs are too
+		var kind_index: int = rooms[3 + 3 * i]
+		if kind_index < 0 or kind_index >= CatalogueScript.IDS.size():
+			continue
+		var kind: String = CatalogueScript.IDS[kind_index]
+		if OLD_LOOK_COUNTS.has(kind):
+			pairs.append_array([rooms[2 + 3 * i], old_look(rooms[2 + 3 * i], OLD_LOOK_COUNTS[kind])] as Array[int])
+			count += 1
+	var looks: Array[int] = [count]
+	looks.append_array(pairs)
+	out["looks"] = looks
+	return true
 
 
 static func _append(out: Dictionary, key: String, extra: Array) -> void:

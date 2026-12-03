@@ -311,6 +311,17 @@ const DISPLAY_NAMES: Dictionary = {
 }
 
 
+## How many looks (alternate art) a kind has, for the kinds that offer a choice (#516). Art only: every look of a
+## kind has the same rent, cost, size and customers. The recipes may hold fewer looks than this while the art is
+## being drawn; the view then shows look 0 for a look it lacks. Never reorder: a saved look is an index.
+const LOOKS: Dictionary = {"office": 5, "restaurant": 4, "fast_food": 4, "retail": 12}
+
+
+## How many looks a kind can be given; 1 for a kind with no choice.
+static func look_count(room_id: String) -> int:
+	return LOOKS.get(room_id, 1)
+
+
 ## The player-facing name of a room or tool id, e.g. "Local elevator" for "local_shaft".
 static func display_name(room_id: String) -> String:
 	return DISPLAY_NAMES.get(room_id, room_id.replace("_", " ").capitalize())
