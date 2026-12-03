@@ -21,7 +21,7 @@ const TestApartments := preload("res://tests/test_apartments.gd")
 
 const DAY_TICKS := 2550
 ## state_hash of old_tower_hash() taken on main before assisted living existed (condo, apartment, clinic, medical).
-const OLD_TOWER_HASH := 5666907917047703273
+const OLD_TOWER_HASH := 5206458745416658761
 
 
 static func _place(t: TowerSim, kind: String, floor_number: int, x: int) -> int:

@@ -66,7 +66,10 @@ static func run(check: Callable) -> void:
 	_at(t, People.BREAK + People.BREAK_LENGTH + 1)
 	check.call(t.people.goal_of(0) == People.DEST_WORK, "after the break they are back at work")
 	_at(t, People.LUNCH + 1)
-	check.call(t.people.goal_of(0) == People.DEST_LUNCH and _all_goal(t, office), "during lunch the goal is the lunch destination (the office until food rooms exist)")
+	var stay := true
+	for i in t.people.count():  # no lunch place in this tower (#83): the walkers (id % 5 < 3) leave, the rest eat at their desks
+		stay = stay and t.people.goal_room(i) == (People.NONE if t.people.id_at(i) % 5 < 3 else office)
+	check.call(t.people.goal_of(0) == People.DEST_LUNCH and stay, "during lunch the goal is the lunch destination (walkers leave with no lunch place, the rest stay at their desks)")
 	_at(t, People.LUNCH + People.LUNCH_LENGTH + 1)
 	check.call(t.people.goal_of(0) == People.DEST_WORK, "after lunch they are back at work")
 	_at(t, People.LEAVE + 1)
