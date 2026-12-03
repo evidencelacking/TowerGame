@@ -7,6 +7,7 @@ extends RefCounted
 
 const HotelScript := preload("res://scripts/sim/hotel.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const CommerceScript := preload("res://scripts/sim/commerce.gd")
 const RecyclingScript := preload("res://scripts/sim/recycling.gd")
 const Palette := preload("res://scripts/view/palette.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
@@ -204,11 +205,11 @@ static func state_facts(tower: Tower, id: int, kind: String, broken: Variant = n
 		else:
 			state = CLEAN
 			empty = true
-	elif kind == "retail":
+	elif kind == "retail" or CommerceScript.is_food(kind):
 		if tower.commerce.is_vacant(id):
 			state = VACANT
 			empty = true
-		else:
+		elif kind == "retail":
 			state = LEASED
 	elif kind == "office":
 		var staff: int = int((workers as Dictionary).get(id, 0)) if workers != null else tower.people.workers_in(id)

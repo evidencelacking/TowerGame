@@ -179,6 +179,8 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.CONDOS_SPLIT: return "Split a family condo into %d condos on floor %s" % [a, _floor_name(b)]
 		Msg.CONDO_REFUND: return "Condo sale paid back $%d" % a
 		Msg.FRIEND_ARRIVED: return "A friend moved into a %s on floor %s" % [_kind_name(a), _floor_name(b)]
+		Msg.FOOD_WARNING: return "A %s on floor %s had a poor day and will close tomorrow unless trade picks up" % [_kind_name(a), _floor_name(b)]
+		Msg.FOOD_CLOSED: return "A %s on floor %s closed for want of customers" % [_kind_name(a), _floor_name(b)]
 		Msg.TENANT_LEFT: return "Tenants left a %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.DAILY_SALES: return "Shops settled: %s$%d across %d shop(s)" % ["-" if a < 0 else "", absi(a), b]
 		Msg.QUARTER_SETTLED: return "Quarter closed: rent $%d, running costs $%d" % [a, b]
