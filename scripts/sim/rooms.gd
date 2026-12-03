@@ -1272,6 +1272,27 @@ func queued_ids() -> Array[int]:
 	return ids
 
 
+## Length of the hall queue each queued person stands in (same shaft and floor), as {person id: length} (#191).
+func queue_lengths() -> Dictionary:
+	var per_hall: Dictionary = {}
+	for entry: Array in _queue:
+		var key: int = int(entry[1]) * 1000 + int(entry[2]) + 500  # the offset keeps keys unique across basement floors
+		per_hall[key] = int(per_hall.get(key, 0)) + 1
+	var out: Dictionary = {}
+	for entry: Array in _queue:
+		out[entry[0]] = per_hall[int(entry[1]) * 1000 + int(entry[2]) + 500]
+	return out
+
+
+## Shafts that carry passengers: every kind but the service shaft (#191).
+func passenger_shaft_count() -> int:
+	var n := 0
+	for id: int in _shafts:
+		if kind_of(id) != "service_shaft":
+			n += 1
+	return n
+
+
 ## People waiting at a shaft's floor, in arrival order.
 func queue_at(shaft_id: int, floor_number: int) -> Array[int]:
 	var ids: Array[int] = []
