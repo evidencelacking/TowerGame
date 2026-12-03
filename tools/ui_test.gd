@@ -108,6 +108,46 @@ func _toolbar_cases() -> void:
 			_record("toolbar.%s" % id, "toolbar", "Toolbar: choose %s" % id, "-", ok, detail, "SKIP" if (ok and not buildable) else "")
 			if _ghost.tool != "":
 				await _key(KEY_ESCAPE)
+	await _look_strip_cases()
+
+
+## Look strip (#525): picking the shop tool shows Auto plus a button per look; pressing one sets the look the next
+## shop takes, Auto clears it, and a tool with no looks hides the strip.
+func _look_strip_cases() -> void:
+	var strip := _toolbar.find_child("LookStrip", true, false) as Control
+	await _pick_tool("retail")
+	await _frames(3)
+	var shown: bool = strip != null and strip.visible
+	var count: int = RoomLooks.count("retail")
+	var buttons: int = strip.find_children("Look_*", "Button", true, false).size() if strip != null else 0
+	_record("toolbar.looks.shown", "toolbar", "Toolbar: picking the shop tool shows the look strip, Auto plus every look", "-",
+		shown and buttons == count + 1, "strip shown %s, %d buttons for %d looks" % [str(shown), buttons, count])
+	var picked := -1
+	var button := _toolbar.find_child("Look_3", true, false) as Button
+	if shown and button != null:
+		var at := button.get_global_rect().get_center()
+		await _move(at)
+		await _click_at(at)
+		await _frames(2)
+		picked = _ghost.look_for("retail")
+	_record("toolbar.looks.pick", "toolbar", "Toolbar: pressing a look button sets the look of the next shop", "-",
+		picked == 3, "the ghost's shop look is %d" % picked)
+	var auto := _toolbar.find_child("Look_Auto", true, false) as Button
+	var cleared := false
+	if shown and auto != null:
+		var at := auto.get_global_rect().get_center()
+		await _move(at)
+		await _click_at(at)
+		await _frames(2)
+		cleared = _ghost.look_for("retail") == -1
+	_record("toolbar.looks.auto", "toolbar", "Toolbar: pressing Auto returns the next shop to an automatic look", "-", cleared, "automatic again: %s" % str(cleared))
+	await _key(KEY_ESCAPE)
+	await _pick_tool("lobby")
+	await _frames(3)
+	var hidden: bool = strip != null and not strip.visible
+	_record("toolbar.looks.hidden", "toolbar", "Toolbar: a tool with no looks hides the look strip", "-", hidden, "strip visible: %s" % str(not hidden))
+	if _ghost.tool != "":
+		await _key(KEY_ESCAPE)
 
 
 func _structure_cases() -> void:

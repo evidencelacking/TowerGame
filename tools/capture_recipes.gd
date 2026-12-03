@@ -9,6 +9,7 @@ extends SceneTree
 ## set=1: lobby, offices, condos, hotel rooms, housekeeping (one view, empty above in use).
 ## set=2: everything else, in four views side by side (empty left, in use right): the shops and services with
 ## stairs, escalators and an elevator; the basement with parking and recycling; the metro; the cathedral.
+## set=3: the twelve retail looks (#516), each room given its look in the sim, three floors of four, empty above in use.
 ## The sim cannot place the movie theatre, party hall, metro or cathedral yet, so those are drawn straight
 ## from their recipes at the spot where they would stand (SHOWCASE); everything else is placed for real.
 
@@ -50,6 +51,9 @@ const SHOWCASE: Array = [
 	["metro", -10, 100, false], ["metro", -9, 100, true],
 	["cathedral", 100, 100, false],
 ]
+## Set 3: the floors the retail looks stand on, bottom up, four looks to a floor.
+const RETAIL_FLOORS: Array[int] = [3, 4, 5]
+const RETAIL_GAP := 4  ## Empty columns between shops, so neighbours stay single rooms and do not join into a suite.
 ## Views of set 2: [top floor, bottom floor], each cropped around the capture columns.
 const VIEWS_2: Array = [[6, 1], [-1, -3], [-9, -10], [100, 100]]
 
@@ -105,7 +109,10 @@ func _initialize() -> void:
 			_time = int(arg.get_slice("=", 1))
 		elif arg.begins_with("zoom="):
 			_zoom = maxi(int(arg.get_slice("=", 1)), 1)
-	if _set == 1:
+	if _set == 3:
+		_views = [[RETAIL_FLOORS[RETAIL_FLOORS.size() - 1], 1]]
+		_tower = _build_three()
+	elif _set == 1:
 		var top := 2
 		for row: Array in SET_1:
 			top = maxi(top, row[0] as int)
@@ -176,6 +183,19 @@ func _build_one() -> TowerSim:
 			for n: int in (entry[1] as int):
 				_place(t, floor_number, kind, x)
 				x += int(CatalogueScript.field(kind, "width"))
+	return t
+
+
+func _build_three() -> TowerSim:
+	var t := _new_tower()
+	var look := 0
+	var stride := int(CatalogueScript.field("retail", "width")) + RETAIL_GAP
+	for floor_number: int in RETAIL_FLOORS:
+		t.floors.fill_span(floor_number, LEFT, LEFT + COLUMNS - 1)
+		for n: int in COLUMNS / stride:
+			_place(t, floor_number, "retail", LEFT + n * stride)
+			t.looks.set_look(t.rooms, t.rooms.last_placed, look)
+			look += 1
 	return t
 
 

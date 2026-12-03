@@ -248,14 +248,15 @@ static func _bikes() -> Dictionary:
 	return {
 		"fixed": [[6, 6, 56, 1, "furn"], [6, 2, 40, 1, "lamp"],
 			[-28, 14, 2, 16, "furn", "r"], [-28, 14, 10, 2, "gold", "r"], [-32, 28, 10, 2, "furn", "r"], [-20, 16, 2, 3, "red", "r"],
-			[-12, 27, 10, 3, "ink", "r"], [-11, 24, 8, 3, "ink", "r"], [-10, 21, 6, 3, "ink", "r"]],
+			[-16, 26, 12, 4, "ink", "r"], [-14, 26, 8, 1, "furn", "r"], [-12, 27, 4, 2, "white", "r"], [-16, 21, 12, 4, "ink", "r"], [-14, 21, 8, 1, "furn", "r"], [-12, 22, 4, 2, "white", "r"],
+			[-16, 16, 12, 4, "ink", "r"], [-14, 16, 8, 1, "furn", "r"], [-12, 17, 4, 2, "white", "r"]],
 		"repeats": [{"pad": 6, "every": 20, "lo": 0, "hi": 16, "reserve": 34, "shapes": [
 			[4, 7, 1, 3, "furn"], [0, 12, 7, 8, "furn"], [9, 12, 7, 8, "furn"], [3, 10, 10, 2, "red"], [3, 8, 3, 1, "ink"], [12, 8, 3, 1, "ink"]], "spots": [[8, 30]]}],
 		"spots": [[-24, 30, "r"]],
 	}
 
 
-## Pet shop: stacked cages, a fish tank wall, a pet-food shelf and a pet bed.
+## Pet store: stacked cages, a fish tank wall, a pet-food shelf and a pet bed.
 static func _pets() -> Dictionary:
 	return {
 		"fixed": [[42, 6, 18, 14, "window"], [42, 6, 18, 14, "furn"], [45, 10, 3, 1, "gold"], [52, 13, 2, 1, "red"], [48, 16, 3, 1, "white"], [55, 15, 1, 5, "green"],

@@ -83,3 +83,23 @@ static func run(check: Callable) -> void:
 	check.call(Ghost.command_for("office", Ghost.evaluate(t, "office", 2, 100, 1), t.tick) == null, "an invalid verdict queues nothing")
 	ghost.free()
 	bar.free()
+
+	# Look strip (#525): kinds with looks offer Auto plus each name, a pick reaches the ghost, others do not.
+	var looks_ghost := Ghost.new()
+	var looks_bar := Toolbar.new()
+	looks_bar.bind(looks_ghost)
+	for kind: String in ["office", "restaurant", "fast_food", "retail"]:
+		check.call(Toolbar.has_looks(kind), "%s offers a look strip" % kind)
+		check.call(Toolbar.look_labels(kind).size() == RoomLooks.count(kind) + 1 and Toolbar.look_labels(kind)[0] == "Auto", "%s strip is Auto plus each look" % kind)
+	check.call(not Toolbar.has_looks("condo") and not Toolbar.has_looks("lobby") and not Toolbar.has_looks(Ghost.BULLDOZE), "a kind with one look, or a tool, has no strip")
+	check.call(not looks_bar.pick_look(1), "no look can be picked while no room tool is active")
+	looks_ghost.tool = "office"
+	check.call(looks_bar.pick_look(2) and looks_ghost.look_for("office") == 2, "picking a look on the strip sets the next office's look")
+	check.call(looks_ghost.look_for("retail") == -1 and looks_ghost.look_for("condo") == -1, "the pick is for that kind only")
+	check.call(looks_bar.pick_look(-1) and looks_ghost.look_for("office") == -1, "Auto clears the pick")
+	check.call(not looks_bar.pick_look(RoomLooks.count("office")), "a look beyond the kind's count is refused")
+	looks_ghost.tool = "retail"
+	check.call(looks_bar.pick_look(11) and looks_ghost.shop_look == 11 and looks_ghost.look_for("retail") == 11, "a shop pick is the ghost's shop look")
+	looks_ghost.free()
+	looks_bar.free()
+
