@@ -63,6 +63,8 @@ var _people: PeopleScript
 var _rent: RentScript
 var hotel: HotelScript  ## Set by Tower; the source of UNREACHED.
 var clock: ClockScript  ## Set by Tower; food penalties apply on weekdays only.
+var commerce: Object = null  ## Set by Tower; a closed food shop gives no lunch places (#406).
+var _food_vacancies: int = -1  ## Commerce.vacancy_revision the cached coverage is for.
 var _food_revision: int = -1  ## Rooms.layout_revision the cached coverage is for.
 var _food_coverage: int = -1
 var _food_offices: int = 0
@@ -107,9 +109,11 @@ func warm() -> void:
 func _food_applies() -> bool:
 	if clock != null and clock.day_of_week() == ClockScript.WE:
 		return false
-	if _food_revision != _rooms.layout_revision:
+	var vacancies: int = commerce.vacancy_revision if commerce != null else 0
+	if _food_revision != _rooms.layout_revision or _food_vacancies != vacancies:
 		_food_revision = _rooms.layout_revision
-		_food_coverage = CommerceScript.lunch_coverage(_rooms)
+		_food_vacancies = vacancies
+		_food_coverage = CommerceScript.lunch_coverage(_rooms, commerce)
 		_food_offices = 0
 		for id in _rooms.room_ids():
 			if _rooms.kind_of(id) == "office":

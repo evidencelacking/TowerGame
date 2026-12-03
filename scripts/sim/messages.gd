@@ -66,6 +66,8 @@ const DISTRICT_BROKEN := 68  ## a: anchor room id, b: rooms it had. A district f
 const CONDOS_JOINED := 69  ## a: catalogue index of the new family condo, b: floor number (#321).
 const CONDOS_SPLIT := 70  ## a: standard condos made, b: floor number (#321).
 const JOIN_REFUSED := 71  ## a: the Rooms reason code (#321).
+const FOOD_WARNING := 72  ## a: catalogue index, b: floor number. A food shop had a grade C day and closes at tomorrow's evaluation unless trade picks up (#406).
+const FOOD_CLOSED := 73  ## a: catalogue index, b: floor number. A food shop closed after grade C (#406).
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
 const CAP := 500  ## Entries kept; the oldest drop first.

@@ -487,7 +487,8 @@ var _visitors_in: int = 0  ## Outside visitors inside the tower now (they count 
 var _visitors_until: int = 0  ## Minute of day when the latest batch of them leaves.
 var _visitors_today: int = 0  ## Outside visitors served since the last settle (overall population, #383).
 var _today: Dictionary = {}  ## Room id -> customers served so far today.
-var _vacant: Dictionary = {}  ## Retail room id -> evaluations vacant (its renter left; absent: leased).
+var _vacant: Dictionary = {}  ## Retail or food room id -> evaluations vacant (its renter left or it closed; absent: open).
+var vacancy_revision: int = 0  ## Bumped whenever a shop goes vacant or is re-let, so a cache of lunch places knows to refresh (derived, not saved).
 var _last_day: Dictionary = {}  ## Room id -> customers served in the last settled day (0 counts; absent: none settled yet).
 
 
@@ -500,7 +501,22 @@ static func has_sales(kind: String) -> bool:
 	return is_shop(kind) and bool(PROFILES[kind].get("sales", true))
 
 
-## True if a retail shop's renter has left and no one has taken it yet.
+## The food kinds that close like retail (#406, coordinator decision): a food shop at grade C goes vacant, with
+## retail's trigger and timing (the daily evaluation after a settled C day, re-opened after RELET_DAYS evenings).
+const FOOD_KINDS: Array[String] = ["fast_food", "restaurant", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli"]
+
+
+## True for a food kind, which can close for want of customers.
+static func is_food(kind: String) -> bool:
+	return FOOD_KINDS.has(kind)
+
+
+## True for a kind that can go vacant: retail (its renter leaves) or food (it closes).
+static func can_vacate(kind: String) -> bool:
+	return kind == "retail" or is_food(kind)
+
+
+## True if a retail shop's renter has left, or a food shop has closed, and no one has taken it yet.
 func is_vacant(room: int) -> bool:
 	return _vacant.has(room)
 
@@ -564,7 +580,8 @@ static func dining_mix_percent(rooms: RoomsScript) -> int:
 func remove_room(room: int) -> void:
 	_today.erase(room)
 	_last_day.erase(room)
-	_vacant.erase(room)
+	if _vacant.erase(room):
+		vacancy_revision += 1
 
 
 ## Which of the five kinds of food this shop sells (by room id; nothing is stored).
@@ -608,24 +625,25 @@ const WORKERS_PER_OFFICE := 6
 
 
 ## Lunch places in the tower: seats x lunch window / linger, summed over the lunch-serving shops. Integers only.
-static func lunch_capacity(rooms: RoomsScript) -> int:
+## A vacant (closed) shop gives none (#406): pass the Commerce that knows which are vacant.
+static func lunch_capacity(rooms: RoomsScript, commerce: Object = null) -> int:
 	var total := 0
 	for id in rooms.room_ids():
 		var kind := rooms.kind_of(id)
-		if LUNCH_KINDS.has(kind):
+		if LUNCH_KINDS.has(kind) and not (commerce != null and commerce.is_vacant(id)):
 			total += seats_per_meal(kind, int(LUNCH_KINDS[kind]))
 	return total
 
 
 ## Percent of office workers the lunch places cover, or -1 when there are no offices. Can exceed 100.
-static func lunch_coverage(rooms: RoomsScript) -> int:
+static func lunch_coverage(rooms: RoomsScript, commerce: Object = null) -> int:
 	var offices := 0
 	for id in rooms.room_ids():
 		if rooms.kind_of(id) == "office":
 			offices += 1
 	if offices == 0:
 		return -1
-	return lunch_capacity(rooms) * 100 / (offices * WORKERS_PER_OFFICE)
+	return lunch_capacity(rooms, commerce) * 100 / (offices * WORKERS_PER_OFFICE)
 
 
 static func seats_per_meal(kind: String, window: int) -> int:
@@ -857,6 +875,11 @@ func _settle(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy
 		if is_shop(rooms.kind_of(id)) and not is_vacant(id):
 			counts[id] = int(_last_day[id]) if rooms.wet.has(id) and _last_day.has(id) else customers_today(id)  # a closed (wet) room keeps its last grade (#472)
 	_last_day = counts
+	for id: int in counts:  # a day before a food shop closes, say so (#406): a C tonight closes it at tomorrow's evaluation
+		var kind := rooms.kind_of(id)
+		if is_food(kind) and not rooms.wet.has(id) and grade_of_customers(kind, int(counts[id])) == GradesScript.GRADE_C:
+			var run := grid.run_of(id)
+			messages.add(at_tick, MessagesScript.FOOD_WARNING, CatalogueScript.IDS.find(kind), run[0] if not run.is_empty() else 0)
 	_today.clear()
 	festival_today = 0
 	if sellers > 0:
@@ -913,28 +936,31 @@ func collect_rent(rooms: RoomsScript, rent: RentScript, ledger: LedgerScript, at
 	return total
 
 
-## The rest-period check for retail (run with the tenant evaluation): a leased shop at grade C
-## loses its renter (not at the lowest rent level, where renters never leave); a vacant shop is
-## re-let after RELET_DAYS if the lobby reaches it. A shop before its first settled day is a B.
+## The rest-period check for retail and food (run with the tenant evaluation): a leased shop at grade C
+## loses its renter (not at the lowest rent level, where renters never leave) and a food shop at C closes;
+## a vacant shop is re-let or re-opened after RELET_DAYS if the lobby reaches it. A shop before its first settled day is a B.
 func evaluate(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript, rent: RentScript, messages: MessagesScript, at_tick: int) -> void:
 	var ids := rooms.room_ids()
 	ids.sort()
 	var entry_x := floors.lobby_span()[0] if floors.has_lobby() else 0
 	for id in ids:
-		if rooms.kind_of(id) != "retail":
+		var kind := rooms.kind_of(id)
+		if not can_vacate(kind):
 			continue
 		if is_vacant(id):
 			_vacant[id] = int(_vacant[id]) + 1
 			if int(_vacant[id]) >= RELET_DAYS and floors.has_lobby() and tenancy.routed(floors, rooms, grid, id, entry_x):
 				_vacant.erase(id)
+				vacancy_revision += 1
 				rooms.note_changed(id)
 		elif grade(rooms, id) == GradesScript.GRADE_C and not rent.never_leaves(rooms, id):
 			_vacant[id] = 0
+			vacancy_revision += 1
 			rooms.note_changed(id)
 			_today.erase(id)
 			_last_day.erase(id)
 			var run := grid.run_of(id)
-			messages.add(at_tick, MessagesScript.TENANT_LEFT, CatalogueScript.IDS.find("retail"), run[0] if not run.is_empty() else 0)
+			messages.add(at_tick, MessagesScript.TENANT_LEFT if kind == "retail" else MessagesScript.FOOD_CLOSED, CatalogueScript.IDS.find(kind), run[0] if not run.is_empty() else 0)
 
 
 func state_ints() -> Array[int]:
@@ -983,6 +1009,7 @@ func load_ints(ints: Array) -> void:
 	_today.clear()
 	_last_day.clear()
 	_vacant.clear()
+	vacancy_revision += 1
 	var at: int = 4 + 3 * ints[3]
 	for k in range(4, at, 3):
 		if ints[k + 1] > 0:
