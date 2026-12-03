@@ -138,6 +138,8 @@ var _seen_floors: Dictionary = {}  ## The floors, links and shafts as they were 
 var _seen_links: Dictionary = {}
 var _seen_shafts: Dictionary = {}
 var _plan_workers: Dictionary = {}  ## Office room id -> workers, for the vacancy look (#358).
+const MARK_SLICE_PIECES := 128  ## Room pieces compared a frame at most, about (#519).
+var _mark_phase: int = 0
 var _plan_broken: Array[int] = []
 var _frame_due: int = 0  ## Tick at which the frame pieces (shafts and so on) are marked stale again.
 var _dynamic_view: SubViewport = null
@@ -545,11 +547,25 @@ func _signature(piece: Piece) -> Array:
 	return out
 
 
-## Marks the room pieces whose state changed since they were last marked.
+## Marks the room pieces whose state changed since they were last marked. Only the pieces the repair would
+## paint (near the view) are compared, and a big tower is compared a slice a frame (about MARK_SLICE_PIECES
+## pieces each), so a change shows a few frames late; a small one is compared whole every call. A piece
+## scrolled in later is compared then, against the signature it was last painted from (#519).
 func _mark_changed_rooms() -> void:
-	_plan_workers = tower.people.worker_counts()  # one pass, so each office's vacancy is a lookup
+	var slices := maxi(1, _room_pieces.size() / MARK_SLICE_PIECES)
+	var slice := _mark_phase % slices
+	_mark_phase = slice + 1
+	if slice == 0:
+		_plan_workers = tower.people.worker_counts()  # one pass a round, so each office's vacancy is a lookup
+	var near := _view_rect()
+	var index := 0
 	for key: Variant in _room_pieces:
+		index += 1
+		if index % slices != slice:
+			continue
 		var piece: Piece = _room_pieces[key]
+		if not piece.rect.intersects(near):
+			continue
 		var now := _signature(piece)
 		if now != piece.sig:
 			if _state_changed(piece.sig, now):
