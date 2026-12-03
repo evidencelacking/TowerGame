@@ -195,7 +195,7 @@ static func run(check: Callable) -> void:
 	for k in 600:
 		s.step()
 	var saved := s.save()
-	check.call(int(saved["version"]) == TowerSim.SAVE_VERSION and TowerSim.SAVE_VERSION == 56, "save: version 56")
+	check.call(int(saved["version"]) == TowerSim.SAVE_VERSION and TowerSim.SAVE_VERSION == 57, "save: version 57")
 	var copy := TowerSim.new(1, 1)
 	check.call(copy.load_state(saved) and copy.state_hash() == s.state_hash(), "save: the loaded tower matches the original")
 	check.call(_room(copy, "bowling") == _room(s, "bowling") and copy.rooms.kind_of(_room(copy, "arcade")) == "arcade" and copy.commerce.customers_today(_room(copy, "bowling")) == s.commerce.customers_today(_room(s, "bowling")), "save: both rooms and the day's visitors survive")

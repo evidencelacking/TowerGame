@@ -60,7 +60,9 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.recycling.tick(t.clock, t.population())
 	mark.call("recycling")
 	if t.clock.day_started:
-		t.rent.collect(t.rooms, t.people, t.ledger, t.tick, t.clock.quarter_started, t.rent_bonus_percent())
+		t.districts.rebuild(t.grid, t.rooms)
+		t.districts.announce(t.messages, t.tick)
+		t.rent.collect(t.rooms, t.people, t.ledger, t.tick, t.clock.quarter_started, t.rent_bonus_percent(), t.districts)
 		t.commerce.collect_rent(t.rooms, t.rent, t.ledger, t.tick, t.clock.quarter_started)
 		HelipadScript.collect(t.rooms, t.ledger, t.tick)
 		HospitalScript.collect(t.rooms, t.grid, t.people, t.ledger, t.tick)
@@ -105,6 +107,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	mark.call("fire aftermath")
 	var eval_step := EvaluationScript.step_due(t.clock)  # Tower.evaluate_step, split to time each step
 	if eval_step == 0:
+		t.districts.rebuild(t.grid, t.rooms)
 		t.complaints.warm()
 		t.word_of_mouth.warm()
 		mark.call("eval 0: warm caches")

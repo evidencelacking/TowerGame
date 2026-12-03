@@ -30,6 +30,7 @@ extends RefCounted
 ##   54 -> 55  adds "looks": every existing office, restaurant, fast food and shop is given the look the old
 ##             view formula chose for it, so nothing changes on load once the shop has 12 looks  (#516)
 ##   55 -> 56  no layout change: the four outdoor spaces append four kinds to the catalogue ids (#320)
+##   56 -> 57  adds "districts" at rest: none announced yet                       (#295)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -38,6 +39,7 @@ const StallScript := preload("res://scripts/sim/stall.gd")
 const FestivalScript := preload("res://scripts/sim/festival.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const MIN_VERSION := 40
 ## The looks each kind had before v55 (#516), frozen: the old automatic look was a hash of the room id modulo this.
@@ -116,6 +118,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 				return {}
 		55:
 			pass  # the four outdoor spaces only append catalogue ids: a v55 save loads as it is (#320)
+		56:
+			out["districts"] = DistrictsScript.rest_ints()  # none announced: the first day found one will say so (#295)
 		_:
 			return {}
 	out["version"] = version + 1

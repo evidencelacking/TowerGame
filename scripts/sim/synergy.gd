@@ -189,15 +189,20 @@ static func others_of(grid: GridScript, rooms: RoomsScript, linked: bool = true)
 		var kind := rooms.kind_of(id)
 		if not (is_source(kind) or CARE_KINDS.has(kind)):
 			continue  # the common case first: most rooms are no source, and the checks below cost more
-		if kind == LINKED_KIND and not linked:
-			continue  # a station nobody can reach from the lobby gives nothing
-		if rooms.is_cut_off(id):
-			continue  # a room no route reaches gives nothing (#368)
-		if rooms.is_closed_up(grid, id):
-			continue  # a deck the tower has grown past is closed (#318)
-		if grid.has_occupant(id):
+		if is_active(grid, rooms, id, kind, linked):
 			list.append([kind, grid.run_of(id)])
 	return list
+
+
+## True when room `id`, of a kind that is a source, gives anything now (also the districts' test, districts.gd).
+static func is_active(grid: GridScript, rooms: RoomsScript, id: int, kind: String, linked: bool = true) -> bool:
+	if kind == LINKED_KIND and not linked:
+		return false  # a station nobody can reach from the lobby gives nothing
+	if rooms.is_cut_off(id):
+		return false  # a room no route reaches gives nothing (#368)
+	if rooms.is_closed_up(grid, id):
+		return false  # a deck the tower has grown past is closed (#318)
+	return grid.has_occupant(id)
 
 
 ## All placed rooms as [kind, run] pairs (for the preview, which also reads noise).

@@ -12,6 +12,7 @@ const PersonInfo := preload("res://scripts/view/person_info.gd")
 const RunningCosts := preload("res://scripts/sim/running_costs.gd")
 const BookingsScript := preload("res://scripts/sim/bookings.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 
 const LEVEL_NAMES: Array[String] = ["Lowest", "Low", "Average", "Highest"]
 const QUALITY_MAX := 300  ## The grade bar's full scale (Grades quality runs 0 to 300).
@@ -73,6 +74,8 @@ static func describe(tower: Object, room: int) -> Dictionary:
 		"upkeep": RunningCosts.upkeep_of(kind),
 		"reasons": tower.complaint_reasons(room),
 		"dirty": tower.hotel.is_dirty(room),
+		"district": tower.districts.name_of_room(room),
+		"district_rent": tower.districts.rent_percent(room) if rentable else 0,
 		"film": tower.theatre.film_of(room) if kind == TheatreScript.KIND else -1,
 		"film_age": tower.theatre.age_of(room),
 		"needs_unmet": BookingsScript.need_text(kind) if BookingsScript.is_bookable(kind) and not BookingsScript.needs_met(kind, tower.rooms) else "",
@@ -101,6 +104,11 @@ static func lines_for(info: Dictionary) -> Array[String]:
 		var row := TheatreScript.film(info["film"])
 		lines.append("Showing: %s (%s), day %d of its %d day run" % [row["name"], row["genre"], info["film_age"], row["run"]])
 		lines.append("Crowd: %d%% of seats on a weekday, %d%% at the weekend" % [TheatreScript.fill_percent(info["film"], info["film_age"], 0), TheatreScript.fill_percent(info["film"], info["film_age"], 2)])
+	if info.get("district", "") != "":
+		var lift := "+%d mood" % DistrictsScript.MOOD_BONUS
+		if info.get("district_rent", 0) > 0:
+			lift += ", +%d%% rent" % info["district_rent"]
+		lines.append("District: %s (%s)" % [info["district"], lift])
 	if info.get("dirty", false):
 		lines.append("Dirty: needs cleaning before it can be rented")
 	if info["customers_grade"] and info["grade"] != GradesScript.GRADE_NONE:

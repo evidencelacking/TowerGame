@@ -169,7 +169,7 @@ static func _look(check: Callable) -> void:
 
 
 static func _save(check: Callable) -> void:
-	check.call(TowerSim.SAVE_VERSION == 56 and Migration.can_migrate(55, 56), "save: version 56 with a step from 55")
+	check.call(TowerSim.SAVE_VERSION >= 56 and Migration.can_migrate(55, 56), "save: version 56 or later with a step from 55")
 	check.call(int(Migration.upgrade_step(55, {"version": 55}).get("version", 0)) == 56, "save: the step from 55 reaches 56")
 	var a := _tower()
 	var b := _tower()
