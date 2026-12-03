@@ -24,9 +24,14 @@ static func _ids() -> Array[String]:
 static func run(check: Callable) -> void:
 	# Every catalogue row is in exactly one category, so nothing is hidden.
 	var ids := _ids()
+	var buildable := 0
 	for id: String in CatalogueScript.IDS:
+		if CatalogueScript.JOINED_KINDS.has(id) and id != "condo":  # the family condos are made by joining (#321), not picked from the bar
+			check.call(ids.count(id) == 0, "%s is not on the toolbar" % id)
+			continue
+		buildable += 1
 		check.call(ids.count(id) == 1, "%s sits in exactly one toolbar category" % id)
-	check.call(ids.size() == CatalogueScript.IDS.size() + 2, "the toolbar holds the catalogue plus bulldoze and replace")
+	check.call(ids.size() == buildable + 2, "the toolbar holds the catalogue plus bulldoze and replace")
 
 	# At 1 star only star-1 items are enabled; every locked item names its unlock star.
 	var ghost := Ghost.new()

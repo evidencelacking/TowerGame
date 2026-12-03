@@ -18,6 +18,9 @@ const RoomLooks := preload("res://scripts/view/room_looks.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const FireScript := preload("res://scripts/sim/fire.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const RoomsScript := preload("res://scripts/sim/rooms.gd")
+const GridScript := preload("res://scripts/sim/grid.gd")
 
 var tower: TowerSim = null
 var ghost: Ghost = null  ## Read for the active build tool.
@@ -30,6 +33,8 @@ var film_row: VBoxContainer  ## Movie theatres only (#500): one button per film,
 var look_row: HBoxContainer  ## Kinds with more than one look (#516): previous, the look shown, next, automatic.
 var look_label: Label
 var repair_button: Button  ## Burned-out rooms only (#373): pays Fire.repair_cost.
+var join_row: HBoxContainer  ## Condos only (#321): join with the neighbour on either side, or split a family condo.
+var _follow := Vector2i.ZERO  ## (floor, column) of a join or split asked for: the window moves to the room that stands there next.
 var _view := PeopleView.new()
 var _shown_tick: int = -1
 
@@ -91,6 +96,14 @@ func _init() -> void:
 	look_row.add_child(look_label)
 	look_row.add_child(_look_button("LookNext", ">", "Next look", step_look.bind(1)))
 	look_row.add_child(_look_button("LookAuto", "Auto", "Let the game pick this room's look again.", set_look.bind(-1)))
+	join_row = HBoxContainer.new()
+	join_row.name = "JoinRow"
+	join_row.visible = false
+	panel.add_control(join_row)
+	for direction in [-1, 1]:
+		var join_button := _look_button("Join%s" % ("Left" if direction < 0 else "Right"), join_text(direction, {}), "", join_with.bind(direction))
+		join_row.add_child(join_button)
+	join_row.add_child(_look_button("SplitButton", "Split", "Split this family condo back into standard condos.", split_home))
 	repair_button = Button.new()
 	repair_button.name = "RepairButton"
 	repair_button.focus_mode = Control.FOCUS_NONE
@@ -218,6 +231,82 @@ func open_bulk() -> void:
 		get_tree().call_group("bulk_rent", "open", room_id)
 
 
+## The condo next to the shown one on a side (-1 left, 1 right) on the same floor that it could join, or -1 (#321).
+func join_neighbour(direction: int) -> int:
+	if tower == null or not is_open():
+		return -1
+	var run := tower.rooms.run_of(tower.grid, room_id)
+	if run.is_empty() or CatalogueScript.condo_units(tower.rooms.kind_of(room_id)) < 1:
+		return -1
+	var column: int = run[1] - 1 if direction < 0 else run[1] + run[2]
+	var next := tower.grid.cell_at(run[0], column)
+	if next == GridScript.EMPTY or not tower.rooms.has_room(next) or CatalogueScript.condo_units(tower.rooms.kind_of(next)) < 1:
+		return -1
+	return next
+
+
+## What joining the shown condo with its neighbour on a side would do (Rooms.check_join), {} when there is none.
+func join_plan(direction: int) -> Dictionary:
+	var next := join_neighbour(direction)
+	if next == -1:
+		return {}
+	var picked: Array[int] = [room_id, next]
+	return tower.rooms.check_join(tower.grid, tower.ledger.balance, picked)
+
+
+## Asks the sim to join the shown condo with its neighbour on a side (-1 left, 1 right; applies on the next tick), and
+## follows the new home with the window. Returns true if queued.
+func join_with(direction: int) -> bool:
+	var next := join_neighbour(direction)
+	if next == -1 or not pinned:
+		return false
+	var run := tower.rooms.run_of(tower.grid, room_id)
+	var at := Vector2i(run[0], run[1])
+	var other := tower.rooms.run_of(tower.grid, next)
+	if other[1] < run[1]:
+		at = Vector2i(other[0], other[1])
+	var args: Array[int] = [room_id, next]
+	if not tower.enqueue(TowerSim.Command.make(tower.tick + 1, TowerSim.Command.JOIN_CONDOS, args)):
+		return false
+	_follow = at
+	return true
+
+
+## Asks the sim to split the shown family condo back into standard condos (applies on the next tick). Returns true if queued.
+func split_home() -> bool:
+	if tower == null or not is_open() or not pinned or CatalogueScript.condo_units(tower.rooms.kind_of(room_id)) < 2:
+		return false
+	var run := tower.rooms.run_of(tower.grid, room_id)
+	var args: Array[int] = [room_id]
+	if run.is_empty() or not tower.enqueue(TowerSim.Command.make(tower.tick + 1, TowerSim.Command.SPLIT_CONDO, args)):
+		return false
+	_follow = Vector2i(run[0], run[1])
+	return true
+
+
+## The words on a join button: its side, and the money it takes (the fee, plus the sale prices a sold condo pays back).
+static func join_text(direction: int, plan: Dictionary) -> String:
+	var side := "left" if direction < 0 else "right"
+	if plan.is_empty():
+		return "Join %s" % side
+	return "Join %s ($%d)" % [side, plan["net"]]
+
+
+## The hover words on a join button: what it makes, or why it cannot.
+static func join_tip(plan: Dictionary) -> String:
+	if plan.is_empty():
+		return "No condo on this side to join with."
+	var reason: int = plan["reason"]
+	if reason == RoomsScript.SHORT_OF_FUNDS:
+		return "Not enough money: needs $%d." % plan["net"]
+	if reason != RoomsScript.OK:
+		return String(Ghost.ROOM_TEXT.get(reason, "Cannot join these."))
+	var text := "Joins the two into one %s: %d residents, sells for $%d." % [CatalogueScript.display_name(plan["kind"]), CatalogueScript.row(plan["kind"])["people"], CatalogueScript.cost(plan["kind"])]
+	if plan["refund"] > 0:
+		text += " Sold condos pay $%d back and their residents leave." % plan["refund"]
+	return text
+
+
 ## Asks the sim to repair the shown burned-out room (applies on the next tick). Returns true if queued.
 func repair() -> bool:
 	if tower == null or not is_open() or not tower.rooms.is_charred(room_id):
@@ -235,6 +324,12 @@ func _process(_delta: float) -> void:
 
 
 func _refresh() -> void:
+	if tower != null and _follow != Vector2i.ZERO:  # a join or split was asked for: if it replaced the room, show what stands there now
+		var now := tower.grid.cell_at(_follow.x, _follow.y)
+		var replaced := tower.rooms.kind_of(room_id) == ""
+		_follow = Vector2i.ZERO
+		if replaced and now != GridScript.EMPTY and tower.rooms.has_room(now):
+			room_id = now
 	if tower == null or tower.rooms.kind_of(room_id) == "":  # bulldozed
 		close()
 		return
@@ -271,6 +366,18 @@ func _refresh() -> void:
 		for row in TheatreScript.FILMS:
 			var film_button := film_row.get_node("Film%d" % row["id"]) as Button
 			film_button.disabled = not pinned or tower.theatre.film_of(room_id) == row["id"] or tower.ledger.balance < row["licence"]
+	var units := CatalogueScript.condo_units(kind)
+	join_row.visible = units >= 1 and not charred
+	if join_row.visible:
+		for direction in [-1, 1]:
+			var plan := join_plan(direction)
+			var join_button := join_row.get_node("Join%s" % ("Left" if direction < 0 else "Right")) as Button
+			join_button.text = join_text(direction, plan)
+			join_button.tooltip_text = join_tip(plan)
+			join_button.disabled = not pinned or plan.is_empty() or plan["reason"] != RoomsScript.OK
+		var split_button := join_row.get_node("SplitButton") as Button
+		split_button.visible = units >= 2
+		split_button.disabled = not pinned
 	# Condos cannot change rent (the reference); only rentable kinds get the buttons.
 	rent_row.visible = info["rentable"] and not charred
 	for level in RentScript.LEVELS:

@@ -81,11 +81,17 @@ const IDS: Array[String] = [
 	"emergency_room", "operating_room", "imaging", "patient_ward",
 	"bowling", "arcade",
 	"roof_deck", "garden", "pool_deck", "playground",
+	"condo_double", "condo_triple",
 ]
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
 ## specially (sale, refund, mood, grocery, synergy, families) asks is_condo, so every size gets the same rules.
-const CONDO_KINDS: Array[String] = ["condo", "studio", "penthouse"]
+const CONDO_KINDS: Array[String] = ["condo", "studio", "penthouse", "condo_double", "condo_triple"]
+## Family condos (#321, own design): two or three neighbouring standard condos joined into one home (Rooms.check_join).
+## They are never built directly; the player joins and splits them. Index = standard condos in the home.
+const JOINED_KINDS: Array[String] = ["", "condo", "condo_double", "condo_triple"]
+const JOIN_MAX_UNITS := 3  ## Most standard condos in one home.
+const JOIN_FEE_PERCENT := 50  ## Share of the price a joined home gains over its parts that the join costs: half, so joining pays.
 ## The rented homes (#379, #378): residents come and go over the days and pay rent each quarter (apartments.gd).
 const RENTAL_KINDS: Array[String] = ["apartment", "assisted"]
 ## A penthouse stands only above this floor (#369, own design).
@@ -205,6 +211,15 @@ const _ROWS: Dictionary = {
 	"penthouse": {"people": 5, "width": 24, "height": 1, "cost": 140000, "per_unit": false, "star": 1,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
+	# Family condos (#321, own design, every number a tunable): two or three standard condos joined into one home, made by
+	# joining and never built directly (not PLACEABLE). Bigger households (5 and 6 residents against 3), a sale price a
+	# little above the parts: $190,000 against $160,000, and $300,000 against $240,000. Appended last so saved ids stay valid.
+	"condo_double": {"people": 5, "width": 32, "height": 1, "cost": 190000, "per_unit": false, "star": 1,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
+	"condo_triple": {"people": 6, "width": 48, "height": 1, "cost": 300000, "per_unit": false, "star": 1,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
 	# Assisted living (#378, own design, every number a tunable): a rented home for seniors only. Four residents,
 	# steady low rent (default the third level, $3,000), low turnover (apartments.gd). Without a clinic or medical room
 	# within 5 floors their mood drops (synergy.gd CARE_KINDS, mood.gd); noise counts double (noise.gd). Appended last.
@@ -321,6 +336,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"local_car": "Local car", "service_car": "Service car", "express_car": "Express car",
 	"medical": "Medical Center", "clinic": "Wellness Clinic",  # #384
 	"assisted": "Assisted Living",  # #378
+	"condo_double": "Family Condo", "condo_triple": "Grand Family Condo",  # #321
 	"bowling": "Bowling Alley",  # #324
 	"roof_deck": "Roof Deck", "garden": "Terrace Garden", "pool_deck": "Pool Deck",  # #320
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
@@ -351,6 +367,27 @@ static func is_hospital(room_id: String) -> bool:
 ## True for a rented home: the apartment and assisted living.
 static func is_rental(room_id: String) -> bool:
 	return RENTAL_KINDS.has(room_id)
+
+
+## Standard condos a home is worth: 1 for a condo, 2 for a double, 3 for a triple, 0 for any other kind (#321).
+static func condo_units(room_id: String) -> int:
+	return maxi(0, JOINED_KINDS.find(room_id)) if room_id != "" else 0
+
+
+## The kind a home of this many standard condos is (2 or 3), or "".
+static func joined_kind(units: int) -> String:
+	return JOINED_KINDS[units] if units >= 2 and units <= JOIN_MAX_UNITS else ""
+
+
+## What joining condos worth parts_cost (the sum of their sale prices) into one home of this kind costs: JOIN_FEE_PERCENT of
+## the price the home gains over them (#321). The same whichever order a triple is joined in.
+static func join_fee(room_id: String, parts_cost: int = -1) -> int:
+	var units := condo_units(room_id)
+	if units < 2:
+		return 0
+	if parts_cost < 0:
+		parts_cost = units * int(row("condo").get("cost", 0))
+	return maxi(0, int(row(room_id).get("cost", 0)) - parts_cost) * JOIN_FEE_PERCENT / 100
 
 
 ## True for a sold home of any size: the condo, the studio and the penthouse (#369).

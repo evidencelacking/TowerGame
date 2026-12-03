@@ -68,6 +68,8 @@ const TITLES: Dictionary = {
 	"security": [["Junior Guard"], ["Guard", "Patrol Officer"], ["Chief of Security"]],
 	"housekeeping": [["Trainee Maid"], ["Housekeeper", "Linen Porter"], ["Head Housekeeper"]],
 	"condo": [["Student", "Apprentice", "Young Professional"], ["Resident", "Commuter", "Homeowner"], ["Retiree", "Pensioner", "Elder"]],
+	"condo_double": [["Young Professional", "Au Pair", "Student"], ["Parent", "Resident", "Homeowner"], ["Grandparent", "Retiree", "Elder"]],
+	"condo_triple": [["Young Professional", "Au Pair", "Student"], ["Parent", "Resident", "Homeowner"], ["Grandparent", "Retiree", "Elder"]],
 	"studio": [["Student", "Apprentice", "Young Professional"], ["Resident", "Commuter", "Homeowner"], ["Retiree", "Pensioner", "Elder"]],
 	"penthouse": [["Heir", "Young Professional", "Investor"], ["Executive", "Magnate", "Homeowner"], ["Retiree", "Dowager", "Elder"]],
 	"emergency_room": [["Orderly", "Triage Aide"], ["Triage Nurse", "ER Nurse", "Paramedic"], ["ER Physician", "Head of Emergency"]],

@@ -60,6 +60,12 @@ const TOO_LOW := 80  ## Penthouse: only above floor 20 (#369).
 const NOT_TOP := 75  ## Observation deck: only on the tower's top floor, with no room above it (#318).
 const NOT_FLOOR_100 := 81  ## Cathedral: floor 100 only (#324, plan 11.4).
 const ONE_CATHEDRAL := 82  ## Cathedral: the tower already has its one cathedral (#324).
+const JOIN_NEEDS_TWO := 90  ## Join: pick at least two condos (#321).
+const JOIN_NOT_CONDOS := 91  ## Join: a room is not a standard condo or family condo, or is picked twice.
+const JOIN_NOT_TOUCHING := 92  ## Join: the condos are not side by side on one floor.
+const JOIN_TOO_BIG := 93  ## Join: the home would be more than three standard condos.
+const NOT_JOINED := 94  ## Split: the room is not a joined family condo.
+const JOIN_BURNED := 95  ## Join or split: a burned-out room has to be repaired first.
 const NOT_OPEN_SKY := 84  ## Outdoor space: a floor unit stands over it; it needs open sky (the top roof or a setback, #320).
 const ONE_DECK := 76  ## Observation deck: the tower already has its one deck.
 const ONE_HELIPAD := 79  ## Helicopter pad: the tower already has its one pad (#409).
@@ -133,6 +139,7 @@ var _next_id: int = FIRST_ID
 ## cannot change a result. Sim code calls note_changed at each change; the view drains it with take_changed. Bounded by the
 ## room count (it is a set), so a run with no view never grows it.
 var _changed: Dictionary = {}
+var split_ids: Array[int] = []  ## The ids of the condos the last split made, left to right (#321). Derived, not saved.
 var last_placed: int = 0  ## The id of the room place_room made last (its lower half for a tall one), for the look a PLACE_ROOM may carry (#516). Derived, not saved.
 var charred: Dictionary = {}  ## Room id to true while the room stands burned out (#373): no tenants, rent or sales. Owned and saved by Fire.
 ## Stairs hold two grid occupants, one per floor: the room id (lower floor) and id + 1 (upper).
@@ -1654,6 +1661,146 @@ func replace_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 	_next_id += 1
 	layout_revision += 1
 	return OK
+
+
+## Checks joining standard condos into one family home (#321) without changing anything. ids are the rooms to join, in
+## any order: two or three condos (a double counts as two) that stand side by side on one floor and add up to two or three
+## standard condos. Returns {"reason", "kind", "floor", "x_left", "fee", "refund", "occupants", "net"}: kind is the home it
+## makes, fee is its price above the condos it replaces, refund is what the sold ones pay back to their buyers (their
+## residents leave), and net is fee + refund, the money needed.
+func check_join(grid: GridScript, balance: int, ids: Array[int]) -> Dictionary:
+	var result := {"reason": OK, "kind": "", "floor": 0, "x_left": 0, "fee": 0, "refund": 0, "occupants": 0, "net": 0}
+	var units := 0
+	var seen := {}
+	var runs: Array = []  # [x, length, id], to put the rooms in order across the floor
+	var floor_number := 0
+	for id: int in ids:
+		if seen.has(id) or not _kind_of.has(id):
+			result["reason"] = JOIN_NOT_CONDOS
+			return result
+		seen[id] = true
+		var room_kind := kind_of(id)
+		if CatalogueScript.condo_units(room_kind) < 1:
+			result["reason"] = JOIN_NOT_CONDOS
+			return result
+		if charred.has(id):
+			result["reason"] = JOIN_BURNED
+			return result
+		var run := grid.run_of(id)
+		if run.is_empty() or (not runs.is_empty() and run[0] != floor_number):
+			result["reason"] = JOIN_NOT_TOUCHING
+			return result
+		floor_number = run[0]
+		runs.append([run[1], run[2], id])
+		units += CatalogueScript.condo_units(room_kind)
+	if ids.size() < 2:
+		result["reason"] = JOIN_NEEDS_TWO
+		return result
+	if units > CatalogueScript.JOIN_MAX_UNITS:
+		result["reason"] = JOIN_TOO_BIG
+		return result
+	runs.sort_custom(func(a: Array, b: Array) -> bool: return int(a[0]) < int(b[0]))
+	for n in range(1, runs.size()):
+		if int(runs[n - 1][0]) + int(runs[n - 1][1]) != int(runs[n][0]):
+			result["reason"] = JOIN_NOT_TOUCHING
+			return result
+	var kind := CatalogueScript.joined_kind(units)
+	result["kind"] = kind
+	result["floor"] = floor_number
+	result["x_left"] = int(runs[0][0])
+	var parts_cost := 0
+	for id: int in ids:
+		parts_cost += CatalogueScript.cost(kind_of(id))
+	result["fee"] = CatalogueScript.join_fee(kind, parts_cost)
+	for id: int in ids:
+		if _sold.has(id):
+			result["refund"] = int(result["refund"]) + CatalogueScript.cost(kind_of(id))
+			result["occupants"] = int(result["occupants"]) + people_in(id)
+	result["net"] = int(result["fee"]) + int(result["refund"])
+	if int(result["net"]) > balance:
+		result["reason"] = SHORT_OF_FUNDS
+	return result
+
+
+## Joins condos into one family home (the JOIN_CONDOS command): the rooms go, a double or triple takes their place across
+## the same floor units (last_placed). Sold ones pay their price back and lose their residents. All or nothing; the fee
+## is charged once. Returns OK or a reason code.
+func join(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_tick: int, ids: Array[int]) -> int:
+	var checked := check_join(grid, ledger.balance, ids)
+	if checked["reason"] != OK:
+		return checked["reason"]
+	var kind: String = checked["kind"]
+	for id: int in ids:
+		if _sold.has(id):
+			ledger.payout(at_tick, CatalogueScript.cost(kind_of(id)), id)
+	if int(checked["fee"]) > 0 and ledger.charge(at_tick, checked["fee"], CatalogueScript.IDS.find(kind)) != LedgerScript.OK:
+		return SHORT_OF_FUNDS
+	occupants_removed += checked["occupants"]
+	for id: int in ids:
+		_remove_occupants(grid, floors, id)
+		_kind_of.erase(id)
+		charred.erase(id)
+		_sold.erase(id)
+	last_placed = _place_unit(grid, kind, checked["floor"], checked["x_left"])
+	return OK
+
+
+## Checks splitting a family home back into standard condos (#321). Returns {"reason", "units", "floor", "x_left",
+## "refund", "occupants"}; a sold home pays its price back and its residents leave.
+func check_split(grid: GridScript, balance: int, id: int) -> Dictionary:
+	var result := {"reason": OK, "units": 0, "floor": 0, "x_left": 0, "refund": 0, "occupants": 0}
+	var units := CatalogueScript.condo_units(kind_of(id))
+	if units < 2:
+		result["reason"] = NOT_JOINED
+		return result
+	if charred.has(id):
+		result["reason"] = JOIN_BURNED
+		return result
+	var run := grid.run_of(id)
+	if run.is_empty():
+		result["reason"] = NOT_JOINED
+		return result
+	result["units"] = units
+	result["floor"] = run[0]
+	result["x_left"] = run[1]
+	if _sold.has(id):
+		result["refund"] = CatalogueScript.cost(kind_of(id))
+		result["occupants"] = people_in(id)
+		if int(result["refund"]) > balance:
+			result["reason"] = SHORT_OF_FUNDS
+	return result
+
+
+## Splits a family home into standard condos (the SPLIT_CONDO command), free. The new rooms are in split_ids, left to
+## right. Returns OK or a reason code.
+func split(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_tick: int, id: int) -> int:
+	var checked := check_split(grid, ledger.balance, id)
+	if checked["reason"] != OK:
+		return checked["reason"]
+	if int(checked["refund"]) > 0:
+		ledger.payout(at_tick, checked["refund"], id)
+	occupants_removed += checked["occupants"]
+	_remove_occupants(grid, floors, id)
+	_kind_of.erase(id)
+	charred.erase(id)
+	_sold.erase(id)
+	split_ids = []
+	var width: int = CatalogueScript.field("condo", "width")
+	for n in int(checked["units"]):
+		split_ids.append(_place_unit(grid, "condo", checked["floor"], int(checked["x_left"]) + n * width))
+	return OK
+
+
+## Puts a room of kind on the grid at (floor, x_left) over floor units that already stand; returns its new id.
+func _place_unit(grid: GridScript, kind: String, floor_number: int, x_left: int) -> int:
+	var width: int = CatalogueScript.field(kind, "width")
+	while _id_taken(grid, _next_id):
+		_next_id += 1
+	grid.place(_next_id, floor_number, x_left, width)
+	_kind_of[_next_id] = CatalogueScript.IDS.find(kind)
+	_next_id += 1
+	layout_revision += 1
+	return _next_id - 1
 
 
 ## Flat ints for hashing and saving: next id, count, then (id, kind index, sold) triples ordered

@@ -34,10 +34,10 @@ const NEUTRAL_QUALITY := 175  ## Quality of a room with no trips yet: mid B.
 ## Kinds graded by stress: occupants are the people who work there (offices) or live there
 ## (condos, hotel guests).
 const WORK_KINDS: Array[String] = ["office"]
-const HOME_KINDS: Array[String] = ["condo", "studio", "penthouse", "apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]
+const HOME_KINDS: Array[String] = ["condo", "studio", "penthouse", "condo_double", "condo_triple", "apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]
 
 ## The graded kinds as keys, so is_graded is one lookup instead of a scan of both lists (the mood update and the evaluation ask per room).
-const _GRADED: Dictionary = {"office": true, "condo": true, "studio": true, "penthouse": true, "apartment": true, "assisted": true, "hotel_single": true, "hotel_twin": true, "hotel_suite": true}
+const _GRADED: Dictionary = {"office": true, "condo": true, "studio": true, "penthouse": true, "condo_double": true, "condo_triple": true, "apartment": true, "assisted": true, "hotel_single": true, "hotel_twin": true, "hotel_suite": true}
 
 var _tripped: Dictionary = {}  ## Person id -> true once they have made a trip.
 var _order: Array[int] = []  ## The same ids in the order first seen, for saving.

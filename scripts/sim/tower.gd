@@ -80,6 +80,8 @@ class Command:
 	const SET_RENT := 19  ## Sets a room's rent level: args are room id, level (0 lowest to 3 highest). See Rent.set_rent.
 	const SET_RENT_MANY := 22  ## Bulk rent (#28): args are level, then room ids. Applies Rent.set_rent to each id in ascending order, as that many SET_RENT commands would; condos and non-rentable rooms are skipped and counted in last_bulk_rent.
 	const SET_LOOK := 23  ## Chooses a room's look (#516): args are room id, look (-1 automatic, else an index below RoomCatalogue.look_count). Free; art only. See Looks.
+	const JOIN_CONDOS := 24  ## Family condos (#321): args are the ids of two or three neighbouring condos on one floor. Joins them into one larger home (a fee; sold ones pay back). See Rooms.join.
+	const SPLIT_CONDO := 25  ## Family condos (#321): args[0] is the id of a joined home. Splits it back into standard condos, free (a sold one pays back). See Rooms.split.
 	const RENAME_PERSON := 40  ## Renames a person: args are person id, then the new name as code points (none restores the generated name). See PersonNames.
 	const PLACE_ESCALATOR := 18  ## Places an escalator between two floors: args are lower floor, x_left. See Rooms.place_escalator.
 	const DEBUG_UNLOCK_ALL := 90  ## Debug only: args[0] 1 unlocks every room kind, 0 restores star gating. See Tower.unlock_all.
@@ -106,7 +108,7 @@ class Command:
 		return command
 
 
-const SAVE_VERSION := 57  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 58  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -326,6 +328,17 @@ func destroy_room(id: int) -> void:
 		pests.remove_room(id)
 
 
+## Lets go of everything the other systems hold for a room that a join or split removed (#321).
+func _forget_room(id: int) -> void:
+	people.remove_room(id)
+	rent.remove_room(id)
+	looks.remove_room(id)
+	commerce.remove_room(id)
+	theatre.remove_room(id)
+	hotel.remove_room(id)
+	pests.remove_room(id)
+
+
 ## Burns a room out (fire, #373): it stays standing but charred, and everything that pointed at it lets go.
 ## A sold condo is unsold, so repairing it lets it sell again. Rooms.charred (set by Fire) keeps it empty.
 func char_room(id: int) -> void:
@@ -489,6 +502,29 @@ func _apply_command(command: Command) -> void:
 					messages.add(tick, MessagesScript.ROOM_REPLACED, command.args[0], command.args[1])
 					if replaced["refund"] > 0:
 						messages.add(tick, MessagesScript.CONDO_REFUND, replaced["refund"])
+		Command.JOIN_CONDOS:
+			if command.args.size() >= 2:
+				var picked: Array[int] = []
+				picked.append_array(command.args)
+				var plan := rooms.check_join(grid, ledger.balance, picked)
+				last_refusal = rooms.join(grid, floors, ledger, tick, picked)
+				if last_refusal == RoomsScript.OK:
+					for id: int in picked:
+						_forget_room(id)
+				if not _note_refusal(MessagesScript.JOIN_REFUSED, 0):
+					messages.add(tick, MessagesScript.CONDOS_JOINED, CatalogueScript.IDS.find(plan["kind"]), plan["floor"])
+					if plan["refund"] > 0:
+						messages.add(tick, MessagesScript.CONDO_REFUND, plan["refund"])
+		Command.SPLIT_CONDO:
+			if command.args.size() == 1:
+				var split_plan := rooms.check_split(grid, ledger.balance, command.args[0])
+				last_refusal = rooms.split(grid, floors, ledger, tick, command.args[0])
+				if last_refusal == RoomsScript.OK:
+					_forget_room(command.args[0])
+				if not _note_refusal(MessagesScript.JOIN_REFUSED, 0):
+					messages.add(tick, MessagesScript.CONDOS_SPLIT, split_plan["units"], split_plan["floor"])
+					if split_plan["refund"] > 0:
+						messages.add(tick, MessagesScript.CONDO_REFUND, split_plan["refund"])
 		Command.SET_RENT:
 			if command.args.size() == 2:
 				last_refusal = rent.set_rent(rooms, command.args[0], command.args[1])

@@ -23,8 +23,8 @@ const SOURCES: Dictionary = {
 	"movie_theatre": 6, "party_hall": 8, "nightclub": 9, "cafe": 2, "pizza": 3, "sushi": 1, "fine_dining": 1, "bar": 6, "casino": 8, "deli": 2, "pool": 3, "bowling": 6, "arcade": 4, "helipad": 6, "ballroom": 6, "conference_center": 2,
 }
 ## Kinds that can be disturbed: residential and hotel rooms.
-const SENSITIVE: Array[String] = ["condo", "studio", "penthouse", "apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]
-const _SENSITIVE_SET: Dictionary = {"condo": true, "studio": true, "penthouse": true, "apartment": true, "assisted": true, "hotel_single": true, "hotel_twin": true, "hotel_suite": true}  ## SENSITIVE as keys, for one-lookup tests
+const SENSITIVE: Array[String] = ["condo", "studio", "penthouse", "condo_double", "condo_triple", "apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]
+const _SENSITIVE_SET: Dictionary = {"condo": true, "studio": true, "penthouse": true, "condo_double": true, "condo_triple": true, "apartment": true, "assisted": true, "hotel_single": true, "hotel_twin": true, "hotel_suite": true}  ## SENSITIVE as keys, for one-lookup tests
 ## Desirable things nearby that mute noise: each one in range removes this much.
 const BUFFERS: Dictionary = {"medical": 2, "security": 1, "cathedral": 4}
 
