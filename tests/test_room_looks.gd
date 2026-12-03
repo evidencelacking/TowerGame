@@ -144,8 +144,10 @@ static func run(check: Callable) -> void:
 	var verdict := {"valid": true, "floor": 3, "x": 100}
 	var with_look := Ghost.command_for("retail", verdict, 0, "", 6)
 	var without := Ghost.command_for("retail", verdict, 0, "", -1)
-	var office_cmd := Ghost.command_for("office", verdict, 0, "", 6)
-	check.call(with_look.args.size() == 4 and with_look.args[3] == 6 and without.args.size() == 3 and office_cmd.args.size() == 3, "looks: the build tool adds the picked look to a shop only")
+	var office_cmd := Ghost.command_for("office", verdict, 0, "", 3)
+	var lobby_cmd := Ghost.command_for("condo", verdict, 0, "", 3)
+	check.call(with_look.args.size() == 4 and with_look.args[3] == 6 and without.args.size() == 3, "looks: the build tool adds the picked look to a shop")
+	check.call(office_cmd.args.size() == 4 and office_cmd.args[3] == 3 and lobby_cmd.args.size() == 3, "looks: the build tool adds it to any kind with looks (#525), and to none without")
 
 	# Migration: a v54 save keeps the look every existing room has now (the old hash over the old counts).
 	var old_tower := _tower()

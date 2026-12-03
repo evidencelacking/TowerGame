@@ -190,7 +190,7 @@ func set_look(look: int) -> bool:
 	if tower == null or not is_open() or RoomLooks.count(tower.rooms.kind_of(room_id)) <= 1:
 		return false
 	if ghost != null and tower.rooms.kind_of(room_id) == "retail":
-		ghost.shop_look = look  # the next shop built takes the look last picked (#516)
+		ghost.set_look_for("retail", look)  # the next shop built takes the look last picked (#516)
 	var args: Array[int] = [room_id, look]
 	return tower.enqueue(TowerSim.Command.make(tower.tick + 1, TowerSim.Command.SET_LOOK, args))
 

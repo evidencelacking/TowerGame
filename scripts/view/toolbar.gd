@@ -85,6 +85,11 @@ var _heat: Button  ## "Overlay: Off (H)" (#376): cycles the income and mood heat
 var _map: CheckButton  ## "Map (P)" (#489): the overview map, a view option never saved.
 var _heat_legend: Control  ## The legend of the heat map, shown while one is on.
 var _see_through: CheckButton  ## "Elevators see-through" (#272): a view option, not saved in the tower.
+var _look_strip: PanelContainer  ## "Auto" and each look's name for the picked room tool (#525); shown while that tool has looks.
+var _look_row: HBoxContainer
+var _look_buttons: Array[Button] = []  ## Index 0 is Auto, then one per look of the tool's kind.
+var _strip_kind: String = ""  ## The kind the strip's buttons were built for.
+var _shown_look: int = -2
 var _shown_stars: int = -1
 var _shown_tool: String = "?"
 var _new_items: Array[String] = []  ## Items a promotion just opened; marked until picked (#167).
@@ -118,6 +123,13 @@ func _ready() -> void:
 	_submenu.name = "SubMenu"
 	_submenu.visible = false
 	add_child(_submenu)
+	_look_strip = PanelContainer.new()
+	_look_strip.name = "LookStrip"
+	_look_strip.visible = false
+	add_child(_look_strip)
+	_look_row = HBoxContainer.new()
+	_look_row.add_theme_constant_override("separation", 4)
+	_look_strip.add_child(_look_row)
 	for c in CATEGORIES.size():
 		var button := Button.new()
 		button.text = CATEGORIES[c][0]
@@ -261,6 +273,8 @@ func bind(value: PlacementGhost) -> void:
 func _process(_delta: float) -> void:
 	if ghost != null and (ghost.stars != _shown_stars or ghost.tool != _shown_tool):
 		_refresh()
+	elif ghost != null and _strip_kind != "" and ghost.look_for(_strip_kind) != _shown_look:
+		_refresh_look_strip()  # a look picked in a room window changes the strip too
 
 
 ## Star that unlocks an item. Player tools are always open.
@@ -349,7 +363,72 @@ func _refresh() -> void:
 			item.toggle_mode = true
 			item.set_pressed_no_signal(id == _shown_tool)
 	_submenu.visible = _open_category >= 0
+	_refresh_look_strip()
 	_place_submenu.call_deferred()
+
+
+## True when picking a tool offers a choice of looks (office, restaurant, fast food, shops).
+static func has_looks(tool_id: String) -> bool:
+	return CatalogueScript.has(tool_id) and RoomLooks.count(tool_id) > 1
+
+
+## The strip's labels for a kind: Auto, then each look's name.
+static func look_labels(kind: String) -> Array[String]:
+	var out: Array[String] = ["Auto"]
+	for look in RoomLooks.count(kind):
+		out.append(RoomLooks.name_of(kind, look))
+	return out
+
+
+## Picks the look the next room of the active tool takes: -1 for Auto, else a look index. Returns false when the
+## active tool has no looks or the index is out of range.
+func pick_look(look: int) -> bool:
+	if ghost == null or not has_looks(ghost.tool) or look < -1 or look >= RoomLooks.count(ghost.tool):
+		return false
+	ghost.set_look_for(ghost.tool, look)
+	_refresh_look_strip()
+	return true
+
+
+## Builds (when the kind changed), shows and marks the look strip for the active tool; hides it for any other.
+func _refresh_look_strip() -> void:
+	if _look_strip == null:
+		return
+	var kind: String = ghost.tool if ghost != null and has_looks(ghost.tool) else ""
+	if kind != _strip_kind:
+		for button in _look_buttons:
+			_look_row.remove_child(button)
+			button.queue_free()
+		_look_buttons.clear()
+		_strip_kind = kind
+		if kind != "":
+			var labels := look_labels(kind)
+			for i in labels.size():
+				var button := Button.new()
+				button.name = "Look_Auto" if i == 0 else "Look_%d" % (i - 1)
+				button.text = labels[i]
+				button.toggle_mode = true
+				button.focus_mode = Control.FOCUS_NONE
+				button.tooltip_text = "The next %s you place picks its look itself." % display_name(kind) if i == 0 else "The next %s you place takes the %s look." % [display_name(kind), labels[i]]
+				button.pressed.connect(pick_look.bind(i - 1))
+				_look_row.add_child(button)
+				_look_buttons.append(button)
+	_look_strip.visible = kind != ""
+	_shown_look = ghost.look_for(kind) if kind != "" else -2
+	for i in _look_buttons.size():
+		_look_buttons[i].set_pressed_no_signal(i - 1 == _shown_look)
+	_place_look_strip.call_deferred()
+
+
+## Sits the strip just above the bar, and above the sub-menu when the two would overlap.
+func _place_look_strip() -> void:
+	if not _look_strip.visible:
+		return
+	_look_strip.reset_size()
+	var y := _bar.global_position.y - _look_strip.size.y
+	if _submenu.visible and _submenu.position.x < _look_strip.size.x + 8.0:
+		y = _submenu.position.y - _look_strip.size.y
+	_look_strip.position = Vector2(8.0, y)
 
 
 ## Sits the sub-menu just above its category button (after the layout has settled).
