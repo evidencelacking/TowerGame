@@ -22,6 +22,7 @@ const ClockScript := preload("res://scripts/sim/clock.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 
 const LEVELS := 4
 const LEVEL_LOW := 0  ## Blue.
@@ -117,7 +118,7 @@ static func day_share(quarterly: int, last_day: bool) -> int:
 ## Credits one day's rent for every rentable room that has tenants (last_day: the quarter's
 ## closing day, which pays the remainder). A tenant who has left pays nothing from then on.
 ## Returns the total.
-func collect(rooms: RoomsScript, people: PeopleScript, ledger: LedgerScript, at_tick: int, last_day: bool = true, bonus_percent: int = 0) -> int:
+func collect(rooms: RoomsScript, people: PeopleScript, ledger: LedgerScript, at_tick: int, last_day: bool = true, bonus_percent: int = 0, district_rooms: Dictionary = {}) -> int:
 	var total := 0
 	var workers := people.worker_counts()  # one pass each, not one per room (#452)
 	var homes := people.home_counts()
@@ -127,6 +128,8 @@ func collect(rooms: RoomsScript, people: PeopleScript, ledger: LedgerScript, at_
 			var amount := day_share(rent_of(rooms, id), last_day)
 			if not CatalogueScript.is_rental(kind):  # the metro bonus is for offices; an apartment pays its level's rent (#379)
 				amount += amount * bonus_percent / 100  # a connected tower (a metro station) rents for more (synergy.gd)
+			if district_rooms.has(id):
+				amount += amount * DistrictsScript.RENT_PERCENT / 100  # a room in a district rents for more (#295)
 			ledger.income(at_tick, amount, id)
 			total += amount
 	return total

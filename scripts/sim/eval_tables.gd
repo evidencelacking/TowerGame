@@ -9,9 +9,12 @@ const PeopleScript := preload("res://scripts/sim/people.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const SynergyScript := preload("res://scripts/sim/synergy.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 
 ## Synergy.others_of for the tower: the rooms that are a source of some rule.
 var others: Array = []
+## Room id -> anchor, for the rooms in a district (Districts.members): they get its mood bonus.
+var districts: Dictionary = {}
 ## Room id -> total stress and head count of the occupants who have made a trip, by work room and by home room.
 var work_stress: Dictionary = {}
 var work_n: Dictionary = {}
@@ -46,6 +49,7 @@ static func build(rooms: RoomsScript, grid: GridScript, people: PeopleScript, gr
 	var t := new()
 	t.leave_days = leave_days
 	t.others = SynergyScript.others_of(grid, rooms)
+	t.districts = DistrictsScript.members(grid, rooms)
 	var rows := people.eval_rows()
 	var stride := PeopleScript.EVAL_ROW
 	var n := rows.size()

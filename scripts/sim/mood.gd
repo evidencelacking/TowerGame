@@ -22,6 +22,7 @@ const GradesScript := preload("res://scripts/sim/grades.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const NoiseScript := preload("res://scripts/sim/noise.gd")
 const SynergyScript := preload("res://scripts/sim/synergy.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const EvalTablesScript := preload("res://scripts/sim/eval_tables.gd")
 
@@ -33,7 +34,8 @@ const REASON_EVENT := 4
 const REASON_NEIGHBOURS := 5  ## Gyms, daycares, clinics, nightclubs nearby (synergy.gd).
 const REASON_RENTER := 6  ## Renting rather than owning (#379).
 const REASON_CARE := 7  ## Assisted living with no clinic or medical center within reach (#378).
-const REASON_NAMES: Array[String] = ["travel waits", "noise", "room grade", "crowding", "a fire or threat", "neighbours", "renting", "no clinic nearby"]
+const REASON_DISTRICT := 8  ## The room is in a district (districts.gd, #295).
+const REASON_NAMES: Array[String] = ["travel waits", "noise", "room grade", "crowding", "a fire or threat", "neighbours", "renting", "no clinic nearby", "district"]
 
 const BASE := 100
 const TRAVEL_MAX := 50  ## Travel stress at STRESS_MAX costs this much.
@@ -124,6 +126,8 @@ func _room_terms(rooms: RoomsScript, grid: GridScript, grades: GradesScript, peo
 				found.append([REASON_CARE, -CARE_PENALTY])
 			if nearby != 0:
 				found.append([REASON_NEIGHBOURS, nearby])
+			if (tables.districts if tables != null else DistrictsScript.members(grid, rooms)).has(room):
+				found.append([REASON_DISTRICT, DistrictsScript.MOOD_BONUS])
 			var over: int = counts.get(run[0], 0) - CROWD_FREE
 			if over > 0:
 				found.append([REASON_CROWD, -mini(over / CROWD_STEP * CROWD_PER_STEP, CROWD_MAX)])

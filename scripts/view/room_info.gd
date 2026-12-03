@@ -12,6 +12,7 @@ const PersonInfo := preload("res://scripts/view/person_info.gd")
 const RunningCosts := preload("res://scripts/sim/running_costs.gd")
 const BookingsScript := preload("res://scripts/sim/bookings.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 
 const LEVEL_NAMES: Array[String] = ["Lowest", "Low", "Average", "Highest"]
 const QUALITY_MAX := 300  ## The grade bar's full scale (Grades quality runs 0 to 300).
@@ -70,6 +71,7 @@ static func describe(tower: Object, room: int) -> Dictionary:
 		"rentable": rentable,
 		"rent_level": tower.rent_level(room) if rentable else -1,
 		"rent": tower.rent_amount(room),
+		"district": DistrictsScript.district_of(tower.grid, tower.rooms, room).get("name", ""),
 		"upkeep": RunningCosts.upkeep_of(kind),
 		"reasons": tower.complaint_reasons(room),
 		"dirty": tower.hotel.is_dirty(room),
@@ -111,6 +113,8 @@ static func lines_for(info: Dictionary) -> Array[String]:
 		lines.append("Grade: waiting for customer numbers")
 	if info["rentable"]:
 		lines.append("Rent: $%d a quarter (%s)" % [info["rent"], LEVEL_NAMES[info["rent_level"]]])
+	if info.get("district", "") != "":
+		lines.append("In %s: +%d mood, +%d%% rent" % [info["district"], DistrictsScript.MOOD_BONUS, DistrictsScript.RENT_PERCENT])
 	if info["upkeep"] > 0:
 		lines.append("Upkeep: $%d a quarter" % info["upkeep"])
 	var reasons: Array[int] = info["reasons"]

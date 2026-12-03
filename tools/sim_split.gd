@@ -17,6 +17,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const ClockScript := preload("res://scripts/sim/clock.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 
 
 static func step(t: Tower, mark: Callable) -> void:
@@ -60,7 +61,8 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.recycling.tick(t.clock, t.population())
 	mark.call("recycling")
 	if t.clock.day_started:
-		t.rent.collect(t.rooms, t.people, t.ledger, t.tick, t.clock.quarter_started, t.rent_bonus_percent())
+		t.districts.refresh(t.grid, t.rooms, t.messages, t.tick)
+		t.rent.collect(t.rooms, t.people, t.ledger, t.tick, t.clock.quarter_started, t.rent_bonus_percent(), DistrictsScript.members(t.grid, t.rooms))
 		t.commerce.collect_rent(t.rooms, t.rent, t.ledger, t.tick, t.clock.quarter_started)
 		HelipadScript.collect(t.rooms, t.ledger, t.tick)
 		HospitalScript.collect(t.rooms, t.grid, t.people, t.ledger, t.tick)

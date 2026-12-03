@@ -12,6 +12,7 @@ const TowerSim := preload("res://scripts/sim/tower.gd")
 const Msg := preload("res://scripts/sim/messages.gd")
 const VipScript := preload("res://scripts/sim/vip.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const DistrictsScript := preload("res://scripts/sim/districts.gd")
 
 const ROWS: int = 12  ## Entries shown at once when the log is open.
 const EMPTY_TEXT := "No messages yet"
@@ -196,6 +197,8 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.THREAT_EXPLODED: return "The device went off: floors %s to %s are destroyed" % [_floor_name(a), _floor_name(b)]
 		Msg.TREASURE_FOUND: return "Diggers on floor %s struck buried treasure: $%d paid to the tower" % [_floor_name(a), b]
 		Msg.FLYPAST: return "A lantern craft drifts across the night sky"
+		Msg.DISTRICT_FORMED: return "%s is now a district: %d rooms that boost each other (mood and rent up)" % [DistrictsScript.name_for(a), b]
+		Msg.DISTRICT_BROKEN: return "%s is no longer a district" % DistrictsScript.name_for(a)
 		Msg.PIPE_BURST: return "A pipe burst in a %s on floor %s: the water will spread down" % [_kind_name(a), _floor_name(b)]
 		Msg.PIPE_STOPPED: return "The water stopped, down to floor %s (%s)" % [_floor_name(a), "plumber or maintenance" if b == 0 else ("no rooms below" if b == 1 else "it reached the lobby")]
 		Msg.CAR_STALLED: return "An elevator car stalled on floor %s with riders aboard" % _floor_name(b)
