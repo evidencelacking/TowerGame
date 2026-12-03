@@ -45,7 +45,7 @@ static func _link(t: TowerSim, x: int) -> void:
 
 
 static func run(check: Callable) -> void:
-	check.call(Catalogue.star("metro") == 3 and Catalogue.cost("metro") == 1000000 and Catalogue.field("metro", "width") == 32 and Catalogue.field("metro", "height") == 1, "metro: star 3, $1,000,000, one basement floor 32 wide")
+	check.call(Catalogue.star("metro") == 3 and Catalogue.cost("metro") == 3000000 and Catalogue.field("metro", "width") == 400 and Catalogue.field("metro", "height") == 1, "metro: star 3, $3,000,000, one basement floor 400 wide")
 	check.call(Rooms.PLACEABLE.has("metro") and not Catalogue.field("metro", "removable") and Catalogue.field("metro", "limit") == 1, "metro: placeable, permanent, one per tower")
 	check.call(Ghost.ROOM_TEXT.has(Rooms.ONE_STATION), "metro: the ghost has words for a second station")
 
@@ -53,7 +53,7 @@ static func run(check: Callable) -> void:
 	var t := _tower()
 	var above := t.rooms.check_place(t.grid, t.floors, "metro", 3, 120)
 	check.call(above["reason"] == Rooms.NOT_BASEMENT, "metro: refused above ground (%d)" % above["reason"])
-	var first := _station(t, -1, 100)
+	var first := _station(t, -1, 0)
 	check.call(first == Rooms.OK, "metro: the station places on B1 (refusal %d)" % first)
 	var second := t.rooms.check_place(t.grid, t.floors, "metro", -1, 140)
 	check.call(second["reason"] == Rooms.ONE_STATION, "metro: a second station is refused (%d)" % second["reason"])
@@ -90,7 +90,7 @@ static func run(check: Callable) -> void:
 	for case_name: String in ["none", "unlinked", "linked"]:
 		var s := _tower()
 		if case_name != "none":
-			_station(s, -1, 100)
+			_station(s, -1, 0)
 		if case_name == "linked":
 			_link(s, 100)
 		var shop := TestNewKinds._room(s, "fast_food")
@@ -102,14 +102,14 @@ static func run(check: Callable) -> void:
 	# The tower itself: the rent bonus follows a linked station, and a condo sells for 10 percent more in the tick.
 	var plain_tower := _tower()
 	var linked_tower := _tower()
-	_station(plain_tower, -1, 100)
-	_station(linked_tower, -1, 100)
+	_station(plain_tower, -1, 0)
+	_station(linked_tower, -1, 0)
 	_link(linked_tower, 100)
 	check.call(plain_tower.rent_bonus_percent() == 0 and linked_tower.rent_bonus_percent() == 15, "metro: the tower's rent bonus is 15 percent only with a linked station (%d, %d)" % [plain_tower.rent_bonus_percent(), linked_tower.rent_bonus_percent()])
 	var prices: Array[int] = []
 	for linked: bool in [false, true]:
 		var s := TestCondos._tower()
-		var station := _station(s, -1, 100)
+		var station := _station(s, -1, 0)
 		assert(station == 0, "the station places beside the condo tower, refusal %d" % station)
 		if linked:
 			_link(s, 100)
@@ -132,7 +132,7 @@ static func run(check: Callable) -> void:
 	var a := _tower()
 	var b := _tower()
 	for tower: TowerSim in [a, b]:
-		_station(tower, -1, 100)
+		_station(tower, -1, 0)
 		_link(tower, 100)
 		TestNewKinds._inside(tower, 30, 60)
 		tower.clock.set_to_tick(0)

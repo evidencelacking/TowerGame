@@ -32,6 +32,8 @@ extends RefCounted
 ##   55 -> 56  no layout change: the four outdoor spaces append four kinds to the catalogue ids (#320)
 ##   56 -> 57  adds "districts" at rest: none announced yet                       (#295)
 ##   57 -> 58  no layout change: the family condo and the grand family condo append two kinds to the catalogue ids (#321)
+##   58 -> 59  no array changes: the metro station spans the whole floor now. load_state widens an old 32-wide
+##             station that has its floor to itself, and removes and refunds ($1,000,000) one that does not  (#361)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -123,6 +125,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["districts"] = DistrictsScript.rest_ints()  # none announced: the first day found one will say so (#295)
 		57:
 			pass  # the two family condos only append catalogue ids: a v57 save loads as it is (#321)
+		58:
+			pass  # no array changes: Tower.load_state widens or refunds an old 32-wide metro station (#361)
 		_:
 			return {}
 	out["version"] = version + 1

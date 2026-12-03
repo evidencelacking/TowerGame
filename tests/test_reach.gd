@@ -121,7 +121,7 @@ static func run(check: Callable) -> void:
 	var bonuses: Array[int] = []
 	for linked: bool in [false, true]:
 		var mt := TestTransit._tower()
-		TestTransit._station(mt, -1, 100)
+		TestTransit._station(mt, -1, 0)
 		var station := _room(mt, "metro")
 		if linked:
 			TestTransit._link(mt, 100)

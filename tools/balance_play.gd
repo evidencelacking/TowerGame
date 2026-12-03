@@ -259,7 +259,7 @@ func _place(kind: String) -> int:
 	var limit := WING * _wings
 	var worst := Rooms.UNKNOWN_KIND
 	for f in floor_list:
-		for x in range(0, limit - width + 1):
+		for x in range(0, maxi(limit - width, 0) + 1):  # a floor-wide room (the metro) is tried at column 0
 			if f > 0 and (not _touches(f, x, width) or _in_bay(x, width)):
 				continue
 			var check := _t.rooms.check_place(_t.grid, _t.floors, kind, f, x, _t.unlocked_stars())

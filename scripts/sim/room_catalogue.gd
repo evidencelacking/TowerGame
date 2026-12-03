@@ -177,10 +177,12 @@ const _ROWS: Dictionary = {
 	"parking_space": {"width": 4, "height": 1, "cost": 3000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_CHAIN, "limit": 512,
 		"limit_group": "parking_shops", "limit_scope": "tower"},
-	# The metro station (#325). The reference has a 3 floor station at B8-B10 from star 4; ours is a single
-	# basement floor, 32 wide, on any basement floor, from star 3 (the owner wants transit earlier). One per tower
-	# and permanent. Cost as in the reference; the upkeep is our own tunable.
-	"metro": {"upkeep": 8000, "width": 32, "height": 1, "cost": 1000000, "per_unit": false, "star": 3,
+	# The metro station (#325, #361). The reference has a 3 floor station at B8-B10 from star 4; ours is a single
+	# basement floor spanning the whole tower (width 400 = Grid.WIDTH_UNITS, a test keeps them equal), on any
+	# basement floor with no rooms on it, from star 3 (the owner wants transit earlier). One per tower and permanent.
+	# A flat $3,000,000 for the whole floor (our own tunable; the reference price scaled by width would be $12.5M),
+	# and it carries its own floor, so there is no floor-slab charge. The upkeep is our own tunable.
+	"metro": {"upkeep": 8000, "width": 400, "height": 1, "cost": 3000000, "per_unit": false, "star": 3,
 		"removable": false, "placement": PLACE_UNDERGROUND, "limit": 1,
 		"limit_group": "", "limit_scope": "tower"},
 	"cathedral": {"width": 32, "height": 1, "cost": 3000000, "per_unit": false, "star": 5,

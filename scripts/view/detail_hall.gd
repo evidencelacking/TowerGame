@@ -227,41 +227,22 @@ static func _metro(p: Object, w: float, yt: float, fy: float, seats: Array, lit:
 	for i: int in int(w / 8.0):  # white tiling up the wall
 		if i % 2 == 0:
 			p.R(i * 8, yt + 4, 1, 34, Color("c0c8cc"))
-	var mid := w * 0.5
-	p.item(mid - 32, yt + 4, 64, 12, Color("1a1e28"), 1.5)  # the destination board
-	if lit:
-		p.GR(mid - 30, yt + 6, 60, 8, Color("2a4a30"))
-		for i: int in 5:
-			p.GR(mid - 26 + i * 10, yt + 8, 6, 2, Color("5ae08a"))
-			p.GR(mid - 26 + i * 10, yt + 11, 4, 1, Color("e8b458"))
-		p.glow(mid, yt + 18, 50.0, 20.0, Color("a8ffc0"), 0.35)
-	else:
-		p.R(mid - 30, yt + 6, 60, 8, Color("2a3a30"))
-	p.ell(24, yt + 10, 8, 8, Color("3a6aa8"))  # the station's roundel
-	p.R(20, yt + 7, 2, 6, Color("f4f0e6"))
-	p.R(22, yt + 7, 2, 2, Color("f4f0e6"))
-	p.R(24, yt + 9, 2, 2, Color("f4f0e6"))
-	p.R(26, yt + 7, 2, 6, Color("f4f0e6"))
+	var bx := 400.0
+	while bx + 32.0 < w - 120.0:  # a destination board every 400 world pixels along the platform
+		_board(p, bx, yt, lit)
+		bx += 800.0
+	var rx := 140.0
+	while rx + 12.0 < w - 120.0:  # the station's roundel, between the boards
+		p.ell(rx + 4, yt + 10, 8, 8, Color("3a6aa8"))
+		p.R(rx, yt + 7, 2, 6, Color("f4f0e6"))
+		p.R(rx + 2, yt + 7, 2, 2, Color("f4f0e6"))
+		p.R(rx + 4, yt + 9, 2, 2, Color("f4f0e6"))
+		p.R(rx + 6, yt + 7, 2, 6, Color("f4f0e6"))
+		rx += 800.0
 	if not upper:
-		p.item(10, yt + 18, w - 20.0, 36, Color("dfe4ea"), 2.0)  # the train at the platform
-		p.R(12, yt + 40, w - 24.0, 4, Color("3a6aa8"))
-		p.R(12, yt + 44, w - 24.0, 1, Color("e8c040"))
-		var wx := 24.0
-		while wx + 20.0 <= w - 24.0:
-			p.item(wx, yt + 24, 20, 14, Color("2a3a54"), 1.5)
-			if lit:
-				p.GR(wx + 2, yt + 26, 16, 10, Color("ffe8b0"))
-			else:
-				p.R(wx + 2, yt + 26, 16, 10, Color("4a5a78"))
-			wx += 40.0
-		var dx := 44.0
-		while dx + 8.0 <= w - 24.0:  # the doors, between the windows
-			p.R(dx, yt + 22, 1, 30, Color("8a94a4"))
-			dx += 40.0
-		var gx := 28.0
-		while gx + 10.0 <= w - 24.0:  # the bogies under the car
-			p.R(gx, yt + 52, 10, 4, Color("2a2230"))
-			gx += 48.0
+		_tunnel_mouth(p, 0.0, yt, fy, false)  # the tunnels the trains run in and out of, one at each edge of the floor
+		_tunnel_mouth(p, w - 48.0, yt, fy, true)
+		p.R(48, fy - 1, w - 96.0, 1, Color("5a6272"))  # the rail along the platform's foot
 	for i: int in int(w / 12.0):  # the yellow safety line along the platform edge
 		p.R(i * 12, yt + 57, 8, 1, Color("e8c040"))
 	for c: float in seats:
@@ -291,6 +272,58 @@ static func _metro(p: Object, w: float, yt: float, fy: float, seats: Array, lit:
 				p.R(ax + 2, yt + 18, 36, 20, Color("7a3a5a"))
 			p.R(ax + 6, yt + 24, 28, 2, Color("f4f0e6"))
 			ax += 192.0
+
+
+## The lit destination board, centred on cx.
+static func _board(p: Object, cx: float, yt: float, lit: bool) -> void:
+	p.item(cx - 32, yt + 4, 64, 12, Color("1a1e28"), 1.5)
+	if lit:
+		p.GR(cx - 30, yt + 6, 60, 8, Color("2a4a30"))
+		for i: int in 5:
+			p.GR(cx - 26 + i * 10, yt + 8, 6, 2, Color("5ae08a"))
+			p.GR(cx - 26 + i * 10, yt + 11, 4, 1, Color("e8b458"))
+		p.glow(cx, yt + 18, 50.0, 20.0, Color("a8ffc0"), 0.35)
+	else:
+		p.R(cx - 30, yt + 6, 60, 8, Color("2a3a30"))
+
+
+## A tunnel mouth in the platform's end wall (#361): a dark arch with a concrete frame, a signal lamp and rails. x is
+## the left of its 48 wide (24 world pixels) opening; right is true for the one at the right edge.
+static func _tunnel_mouth(p: Object, x: float, yt: float, fy: float, right: bool) -> void:
+	p.item(x, yt + 6, 48, fy - yt - 6.0, Color("8a909c"), 1.5)  # the concrete surround
+	p.R(x + 4, yt + 14, 40, fy - yt - 14.0, Color("0c0e14"))  # the opening
+	p.R(x + 7, yt + 10, 34, 4, Color("0c0e14"))  # the rounded top
+	p.R(x + 10, yt + 8, 28, 2, Color("0c0e14"))
+	p.R(x + (42.0 if right else 3.0), yt + 10, 3, 3, Color("e04a3a"))  # a signal
+	p.R(x + 4, fy - 3, 40, 1, Color("4a5060"))  # rails running into the dark
+	p.R(x + 4, fy - 1, 40, 1, Color("4a5060"))
+
+
+## A metro train for the dynamic layer (#361), in mock-up pixels from its left edge, standing on y = 0. dir 1 faces
+## right. open is how far the doors stand open (world pixels each side), seed picks the livery. 320 wide: the
+## world's TransitLook.TRAIN_W is 160.
+static func train(p: Object, dir: int, open: int, seed_v: int) -> void:
+	var w := 320.0
+	var stripe := Color("3a6aa8") if seed_v % 2 == 0 else Color("b04a3c")
+	if dir < 0:
+		p.flip_around(w * 0.5)
+	p.shadow(w * 0.5, 0.0, 150.0, 0.4)
+	p.item(0, -52, w, 44, Color("dfe4ea"), 2.0)
+	p.R(2, -24, w - 4.0, 5, stripe)
+	p.R(2, -19, w - 4.0, 1, Color("e8c040"))
+	for i: int in 4:  # four cars, a door in the middle of each and a window either side
+		var cx := 8.0 + i * 78.0
+		for wx: float in [cx, cx + 52.0]:
+			p.item(wx, -44, 22, 16, Color("2a3a54"), 1.5)
+			p.GR(wx + 2, -42, 18, 12, Color("ffe8b0"))
+		p.R(cx + 30, -46, 16, 38, Color("8a94a4"))
+		if open > 0:  # the doors slide apart onto the lit inside
+			p.GR(cx + 38.0 - open * 2.0, -44, open * 4.0, 34, Color("ffe8b0"))
+		p.R(cx + 6, -8, 18, 8, Color("2a2230"))  # bogies
+		p.R(cx + 52, -8, 18, 8, Color("2a2230"))
+	p.item(w - 10, -48, 10, 30, Color("2a3a54"), 1.5)  # the driver's window
+	p.GR(w - 3, -14, 3, 4, Color("ffe6a8"))  # a headlamp
+	p.flip_off()
 
 
 # ---------------------------------------------------------------- cathedral

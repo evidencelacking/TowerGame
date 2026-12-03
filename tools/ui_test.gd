@@ -180,7 +180,7 @@ func _room_cases() -> void:
 	await _room_case("parking_ramp", -1, 200)
 	await _room_case("parking_space", -1, 204)
 	await _room_case("recycling", -2, 210)
-	await _room_case("metro", -1, 232)
+	await _room_case("metro", -4, 0)  # the whole floor (#361), on one with nothing else
 	await _room_case("observation_deck", 5, 160)  # the top floor of the test tower
 	await _room_case("cafe", 6, 160)
 	await _room_case("pizza", 6, 172)

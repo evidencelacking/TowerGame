@@ -3,10 +3,12 @@ extends RefCounted
 ## shown is a pure function of the sim's day tick, day of week and layout, so a given tick looks the same
 ## on every run; the only state kept between frames is a cache of where things stand.
 ##
-## Metro: a train reaches the platform every TRAIN_TICKS. How many step off follows the sim's own metro
-## visitor figures for the period (Commerce.metro_visitors_for), and they walk to the nearest elevator or
-## stairs on the platform's floor; half as many walk the other way to catch the train. Only a station the
-## lobby reaches (not cut off, not burnt out) has trains.
+## Metro: the sim's twelve trains a day (Clock.train_tick, #361) reach the platform, which spans the whole floor. A
+## train comes out of the tunnel mouth at one edge (alternating sides), brakes in to stop beside the middle stairs or
+## elevator, stands with its doors open, then pulls away through the mouth at the other edge. How many step off follows
+## the sim's own metro visitor figures for the period (Commerce.metro_visitors_for), and they walk to the nearest
+## elevator or stairs on the platform's floor; half as many walk the other way to catch the train. Only a station
+## the lobby reaches (not cut off, not burnt out) has trains.
 ##
 ## Parking: a car may be due every CAR_SLOT ticks, more often as working spaces are added and by the hour
 ## (in at the start of the day, out in the evening). It drives along the street to the ramp column, down
@@ -21,8 +23,14 @@ const ClockScript := preload("res://scripts/sim/clock.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 
-const DAY_TICKS := 2550  ## The ticks in a day: the sum of the clock's six periods.
-const TRAIN_TICKS := 40  ## A train every 16 sim minutes.
+const DAY_TICKS := ClockScript.DAY_TICKS  ## The ticks in a day: the sum of the clock's six periods.
+const TRAIN_W := 160  ## Pixels long a train is drawn.
+const MOUTH_W := 48  ## Pixels of platform each end that belong to the tunnel mouth: no train stops there.
+const BRAKE_TICKS := 24  ## Ticks a train takes to brake from the tunnel mouth to its stop.
+const DWELL_TICKS := 60  ## Ticks it stands at the platform, doors open for most of them.
+const AWAY_TICKS := 24  ## Ticks it takes to pull away to the far mouth.
+const DOOR_TICKS := 6  ## Ticks the doors take to open or shut.
+const DOOR_MAX := 4  ## The widest the doors stand open (pixels each side).
 const WALK_PX := 6  ## Pixels a walker moves per tick.
 const STAGGER := 3  ## Ticks between walkers stepping off one train.
 const MAX_WALKERS := 8
@@ -64,10 +72,11 @@ func scene(tower: Object, shafts: Array[Dictionary], area: Rect2) -> Array[Dicti
 		return out
 	var dt: int = _starts[tower.clock.period() - 1] + tower.clock.ticks_in_period()
 	var day: int = tower.clock.day_of_week()
+	var day_tick: int = tower.clock.tick_of_day()
 	for m: Dictionary in _metros:
 		if tower.rooms.is_cut_off(m["id"]) or tower.rooms.is_charred(m["id"]):
 			continue
-		_metro_scene(out, m, dt, day, area)
+		_metro_scene(out, m, day_tick, day, area)
 	if not _spaces.is_empty():
 		_car_scene(out, dt, day, area)
 	return out
@@ -179,39 +188,81 @@ func _wave_size(period: int, day: int) -> int:
 	return clampi(visitors / 3, 0, MAX_WALKERS)
 
 
-func _metro_scene(out: Array[Dictionary], m: Dictionary, dt: int, day: int, area: Rect2) -> void:
+## Where the train that stops for platform m halts (its left edge): centred on the middle of the stairs and elevators
+## on the floor, else on the platform, and kept clear of the tunnel mouths.
+static func stop_left(m: Dictionary, cores: PackedInt32Array) -> int:
+	var x0: int = m["x0"]
+	var x1: int = m["x1"]
+	var centre := (x0 + x1) / 2
+	if not cores.is_empty():
+		var sorted := Array(cores)
+		sorted.sort()
+		centre = sorted[sorted.size() / 2]
+	return clampi(centre - TRAIN_W / 2, x0 + MOUTH_W, maxi(x1 - MOUTH_W - TRAIN_W, x0 + MOUTH_W))
+
+
+## A train el ticks after it stopped (negative while it brakes in), or an empty dictionary when it is not on the
+## platform. dir is 1 for one that came in from the left mouth, -1 from the right. {"x" left edge, "open" how far
+## the doors stand open (0 to DOOR_MAX)}. A pure function of its arguments.
+static func train_pose(el: int, stop: int, dir: int, x0: int, x1: int) -> Dictionary:
+	if el < -BRAKE_TICKS or el >= DWELL_TICKS + AWAY_TICKS:
+		return {}
+	var from_x := x0 - TRAIN_W if dir > 0 else x1
+	var to_x := x1 if dir > 0 else x0 - TRAIN_W
+	if el < 0:  # braking: fast at first, slowing to a stop
+		var left := -el
+		var span := stop - from_x
+		return {"x": stop - span * (left * left) / (BRAKE_TICKS * BRAKE_TICKS), "open": 0}
+	if el < DWELL_TICKS:
+		var wide := mini(mini(el, DWELL_TICKS - 1 - el), DOOR_TICKS)
+		return {"x": stop, "open": DOOR_MAX * wide / DOOR_TICKS}
+	var gone := el - DWELL_TICKS + 1  # pulling away: slow at first, then faster
+	return {"x": stop + (to_x - stop) * (gone * gone) / (AWAY_TICKS * AWAY_TICKS), "open": 0}
+
+
+func _metro_scene(out: Array[Dictionary], m: Dictionary, day_tick: int, day: int, area: Rect2) -> void:
 	var floor_number: int = m["floor"]
 	var cores := _cores_on(floor_number)
-	if cores.is_empty():
-		return
 	var feet := _feet(floor_number)
-	var width: int = (m["x1"] as int) - (m["x0"] as int)
-	var now := dt / TRAIN_TICKS
-	for k: int in range(now - 1, now + 3):
-		var start := k * TRAIN_TICKS
-		if k < 0 or start >= DAY_TICKS:
-			continue
-		var n := _wave_size(_period_of(start), day)
-		for j: int in n:  # step off the train
-			var el := dt - start - j * STAGGER
-			if el < 0:
+	var stop := stop_left(m, cores)
+	for n: int in ClockScript.TRAINS_PER_DAY:
+		for lap: int in (2 if n == 0 else 1):  # the first train of the next day brakes in before this one ends
+			var start := ClockScript.train_tick(n) + lap * DAY_TICKS
+			var el := day_tick - start
+			if el < -BRAKE_TICKS - 200 or el >= DWELL_TICKS + AWAY_TICKS + 200:
 				continue
-			var h := _hash(k, j, m["id"], day)
-			var from_x: int = (m["x0"] as int) + 12 + (h >> 3) % maxi(width - 24, 1)
-			var to_x := _nearest(cores, from_x, h & 1)
-			var steps := absi(to_x - from_x) / WALK_PX
-			if el < steps:
-				var dir := 1 if to_x >= from_x else -1
-				_walker(out, area, from_x + dir * el * WALK_PX, feet, dir, h, el)
-		for j: int in n / 2:  # walk to the platform to catch it
-			var h := _hash(k, j + 50, m["id"], day)
-			var to_x: int = (m["x0"] as int) + 12 + (h >> 3) % maxi(width - 24, 1)
-			var from_x := _nearest(cores, to_x, h & 1)
-			var steps := absi(to_x - from_x) / WALK_PX
-			var el := dt - (start - STAGGER * j - steps)  # arrives as the train does
-			if el >= 0 and el < steps:
-				var dir := 1 if to_x >= from_x else -1
-				_walker(out, area, from_x + dir * el * WALK_PX, feet, dir, h, el)
+			var dir := 1 if n % 2 == 0 else -1
+			var pose := train_pose(el, stop, dir, m["x0"], m["x1"])
+			if not pose.is_empty() and (area.size == Vector2.ZERO or area.intersects(Rect2(pose["x"], feet - 30, TRAIN_W, 30))):
+				out.append({"k": "t", "x": pose["x"], "feet": feet, "dir": dir, "id": n, "open": pose["open"]})
+			if not cores.is_empty():
+				_platform_walkers(out, m, cores, el, n, stop, feet, day, area)
+
+
+## The walkers one train brings and takes: el_now is the ticks since it stopped.
+func _platform_walkers(out: Array[Dictionary], m: Dictionary, cores: PackedInt32Array, el_now: int, n: int, stop: int, feet: int, day: int, area: Rect2) -> void:
+	var count := _wave_size(_period_of(ClockScript.train_tick(n)), day)
+	var reach := TRAIN_W - 24
+	for j: int in count:  # step off the train
+		var el := el_now - j * STAGGER
+		if el < 0:
+			continue
+		var h := _hash(n, j, m["id"], day)
+		var from_x := stop + 12 + (h >> 3) % reach
+		var to_x := _nearest(cores, from_x, h & 1)
+		var steps := absi(to_x - from_x) / WALK_PX
+		if el < steps:
+			var dir := 1 if to_x >= from_x else -1
+			_walker(out, area, from_x + dir * el * WALK_PX, feet, dir, h, el)
+	for j: int in count / 2:  # walk to the platform to catch it
+		var h := _hash(n, j + 50, m["id"], day)
+		var to_x := stop + 12 + (h >> 3) % reach
+		var from_x := _nearest(cores, to_x, h & 1)
+		var steps := absi(to_x - from_x) / WALK_PX
+		var el := el_now + STAGGER * j + steps  # arrives as the train does
+		if el >= 0 and el < steps:
+			var dir := 1 if to_x >= from_x else -1
+			_walker(out, area, from_x + dir * el * WALK_PX, feet, dir, h, el)
 
 
 # ---------------------------------------------------------------- parking

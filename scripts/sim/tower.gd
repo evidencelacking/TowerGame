@@ -108,7 +108,8 @@ class Command:
 		return command
 
 
-const SAVE_VERSION := 58  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
+const SAVE_VERSION := 59  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -940,6 +941,36 @@ func _mix(h: int, value: int) -> int:
 	return h
 
 
+## Saves from before #361 hold a 32-wide metro station. It now spans the whole floor: a station with the floor to itself
+## keeps its room id and is widened for free; one whose floor holds other rooms is removed and its old price ($1,000,000)
+## refunded, with the usual "bulldozed" line in the log. A station already full width is left alone.
+func _widen_old_station() -> void:
+	for id in rooms.room_ids():
+		if rooms.kind_of(id) != "metro":
+			continue
+		var run := grid.run_of(id)
+		if run.is_empty() or run[2] >= Grid.WIDTH_UNITS:
+			continue
+		var level := run[0]
+		var crowded := false
+		for column in Grid.WIDTH_UNITS:
+			var occupant := grid.cell_at(level, column)
+			if occupant != Grid.EMPTY and occupant != id:
+				crowded = true
+				break
+		if crowded:
+			var kind_index := CatalogueScript.IDS.find("metro")
+			rooms.destroy(grid, floors, id)
+			people.remove_room(id)
+			ledger.refund(tick, OLD_STATION_PRICE, kind_index)
+			messages.add(tick, MessagesScript.ROOM_REMOVED, kind_index, level)
+		else:
+			grid.remove(id)
+			grid.place(id, level, 0, Grid.WIDTH_UNITS)
+			floors.fill_span(level, 0, Grid.WIDTH_UNITS - 1)
+			rooms.layout_revision += 1
+
+
 ## Everything needed to resume the run exactly, including the RNG state.
 func save() -> Dictionary:
 	var queued: Array = []
@@ -1073,6 +1104,7 @@ func load_state(data: Dictionary) -> bool:
 	set_difficulty(loaded_difficulty as int)
 	_queue = loaded_queue
 	trips.resume(clock)
+	_widen_old_station()  # a v58 or older 32-wide station spans the floor now (#361)
 	refresh_reach()  # derived, so it is found again for the loaded rooms (#368)
 	districts.rebuild(grid, rooms)  # likewise (#295)
 	return true

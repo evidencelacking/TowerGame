@@ -509,6 +509,8 @@ func hover(floor_number: int, column: int) -> Dictionary:
 	if is_span_tool(tool) and _drag.active:
 		floor_number = _drag.start_floor  ## A sideways drag stays on the floor it began on.
 	var x_left := column if tool in [BULLDOZE, REPLACE] or is_span_tool(tool) else column - width_of(tool) / 2
+	if tool == "metro":  # the station spans the whole floor (#361): wherever the mouse is, it covers columns 0 to the last
+		x_left = 0
 	var key: Array = [tool, last_room, floor_number, x_left, stars, tower.ledger.balance, _drag.key(), lobby_height, free_place]
 	if key != _last_key:  ## check_replace copies the grid, so only judge when something changed.
 		_last_key = key
