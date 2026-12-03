@@ -9,6 +9,7 @@ const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const TransportLook := preload("res://scripts/view/transport_look.gd")
 const TransportGlass := preload("res://scripts/view/transport_glass.gd")
 const EventLook := preload("res://scripts/view/event_look.gd")
+const TransitLook := preload("res://scripts/view/transit_look.gd")
 const ActivityLook := preload("res://scripts/view/activity_look.gd")
 const SkyLook := preload("res://scripts/view/sky_look.gd")
 const DetailLight := preload("res://scripts/view/detail_light.gd")
@@ -39,12 +40,13 @@ const GLIDE_MAX_COLUMNS := 12.0  ## A move longer than this between two ticks is
 ## escalators) and shafts sit in front of the rooms behind them (#126); the floor slabs come after
 ## rooms because a room fills its whole row and would hide its own slab.
 const STATIC_LAYERS: Array[String] = ["_draw_backdrop", "_draw_lobby", "_draw_rooms", "_draw_links", "_draw_floors", "_draw_shafts", "_draw_exterior"]
-const DYNAMIC_LAYERS: Array[String] = ["_draw_belts", "_draw_queues", "_draw_cars", "_draw_events", "_draw_people"]
-const DRAW_ORDER: Array[String] = ["_draw_backdrop", "_draw_lobby", "_draw_rooms", "_draw_links", "_draw_floors", "_draw_shafts", "_draw_exterior", "_draw_belts", "_draw_queues", "_draw_cars", "_draw_events", "_draw_people"]
+const DYNAMIC_LAYERS: Array[String] = ["_draw_belts", "_draw_queues", "_draw_cars", "_draw_events", "_draw_transit", "_draw_people"]
+const DRAW_ORDER: Array[String] = ["_draw_backdrop", "_draw_lobby", "_draw_rooms", "_draw_links", "_draw_floors", "_draw_shafts", "_draw_exterior", "_draw_belts", "_draw_queues", "_draw_cars", "_draw_events", "_draw_transit", "_draw_people"]
 
 var tower: Tower = null
 var _people_view := PeopleView.new()
 var _elevators := ElevatorView.new()
+var _transit := TransitLook.new()  ## People off the metro and cars at the ramp (#382).
 var _seen_tick: int = -1
 var _shafts_key: Array = []  ## What _shafts_seen was built for: [links.revision, route_revision, shaft ids].
 var _shafts_seen: Array[Dictionary] = []
@@ -1369,6 +1371,22 @@ func _draw_events(canvas: CanvasItem) -> void:
 ## The figures drawn at the last tick, for layers that sit on top of the tower (thought icons).
 func figures() -> Array[Dictionary]:
 	return _figures
+
+
+## Visitors walking between the metro platform and the lifts and stairs, and cars and their drivers at the
+## parking ramp (transit_look.gd, #382). Drawn from the sim's clock and layout only.
+func _draw_transit(canvas: CanvasItem) -> void:
+	var skin: Color = Palette.get_palette()["skin"]
+	var types: Array = Palette.get_palette()["people"]
+	for item: Dictionary in _transit.scene(tower, _shaft_list(), _people_area()):
+		var id: int = item["id"]
+		var shirt: Color = types[id % types.size()]
+		if item["k"] == "c":
+			GraphicsStyle.current().road_car(canvas, (item["x"] as int) - TransitLook.CAR_W / 2, item["feet"], shirt, item["dir"], id)
+			continue
+		var who := {"id": id, "age": 1, "child": false, "job": "", "band": 0, "dir": item["dir"]}
+		var walk: int = item["walk"]
+		_draw_figure(canvas, (item["x"] as int) - FIGURE_W / 2, item["feet"], shirt, 0, skin, PeopleView.POSE_WALK, walk & 1, who, walk)
 
 
 func _draw_people(canvas: CanvasItem) -> void:

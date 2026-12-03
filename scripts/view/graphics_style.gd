@@ -104,6 +104,19 @@ func person(canvas: Object, x: int, feet: int, shirt: Color, skin: Color, apart:
 	ActivityLook.draw_person(canvas, x, feet, shirt, skin, apart, lift_l, lift_r)
 
 
+## A car on the street, the ramp or a parking floor (#382): x is its left edge, feet the surface it stands on,
+## dir the way it faces (1 right), seed picks the finish. 26 wide (TransitLook.CAR_W), about 11 tall.
+func road_car(canvas: Object, x: int, feet: int, body: Color, dir: int, _seed: int = 0) -> void:
+	var glass := Color(0.55, 0.75, 0.85)
+	canvas.draw_rect(Rect2i(x, feet - 7, 26, 5), body)
+	canvas.draw_rect(Rect2i(x + (6 if dir > 0 else 7), feet - 11, 13, 4), body.lightened(0.1))
+	canvas.draw_rect(Rect2i(x + (8 if dir > 0 else 9), feet - 10, 4, 3), glass)
+	canvas.draw_rect(Rect2i(x + (14 if dir > 0 else 15), feet - 10, 4, 3), glass)
+	canvas.draw_rect(Rect2i(x + 3, feet - 3, 5, 3), Color(0.12, 0.13, 0.17))
+	canvas.draw_rect(Rect2i(x + 18, feet - 3, 5, 3), Color(0.12, 0.13, 0.17))
+	canvas.draw_rect(Rect2i(x + (24 if dir > 0 else 0), feet - 6, 2, 2), Color(1.0, 0.9, 0.6))
+
+
 ## A person resting on a recipe spot, doing an activity.
 func activity(canvas: Object, x: int, feet: int, act: int, frame: int, shirt: Color, skin: Color, prop: Color, white: Color, _who: Dictionary = {}) -> void:
 	ActivityLook.draw(canvas, x, feet, act, frame, shirt, skin, prop, white)
