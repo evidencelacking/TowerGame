@@ -65,6 +65,7 @@ const JOIN_NOT_CONDOS := 91  ## Join: a room is not a standard condo or family c
 const JOIN_NOT_TOUCHING := 92  ## Join: the condos are not side by side on one floor.
 const JOIN_TOO_BIG := 93  ## Join: the home would be more than three standard condos.
 const NOT_JOINED := 94  ## Split: the room is not a joined family condo.
+const SAME_KIND := 96  ## Replace: the room is already that kind (no free reset; #25).
 const JOIN_BURNED := 95  ## Join or split: a burned-out room has to be repaired first.
 const NOT_OPEN_SKY := 84  ## Outdoor space: a floor unit stands over it; it needs open sky (the top roof or a setback, #320).
 const ONE_DECK := 76  ## Observation deck: the tower already has its one deck.
@@ -1615,6 +1616,9 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 		return result
 	var id: int = removal["room_id"]
 	result["room_id"] = id
+	if kind_of(id) == kind:
+		result["reason"] = SAME_KIND
+		return result
 	result["refund"] = removal["refund"]
 	var after: GridScript = GridScript.new()
 	after.load_ints(grid.state_ints())
