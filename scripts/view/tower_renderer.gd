@@ -443,7 +443,7 @@ func _refresh_tenants(layout: bool, changed: Array[int]) -> void:
 					_tenants[id] = true
 					_tenant_version += 1
 		return
-	var fresh := Suites.tenanted_rooms(tower)
+	var fresh := Suites.tenanted_memo(tower, 0).duplicate()  # a copy: _tenants takes additions above
 	_tenant_seen.clear()
 	for id: int in tower.rooms.room_ids():
 		_tenant_seen[id] = true
@@ -793,11 +793,7 @@ func _process(delta: float) -> void:
 		_figures_for = area
 		figures_version += 1
 		_figures = _people_view.figures(tower, area)
-		_has_moving = false
-		for figure: Dictionary in _figures:
-			if figure["moving"]:
-				_has_moving = true
-				break
+		_has_moving = not _people_view.moving_figures.is_empty()
 	var label_step := ShaftNumbers.step_for_zoom(get_canvas_transform().get_scale().x)
 	if label_step != _label_step:  ## Zoomed across the threshold: the shaft numbers change (#431).
 		_label_step = label_step
@@ -879,8 +875,8 @@ func _motion_in_view() -> bool:
 		var top := ElevatorView.level_to_y(car["level"], VC.CELL_H)
 		if view.intersects(Rect2(float((car["x"] as int) * VC.CELL_W), top, float((car["width"] as int) * VC.CELL_W), float(VC.CELL_H))):
 			return true
-	for figure: Dictionary in _figures:
-		if figure["moving"] and view.intersects(Rect2(float(figure["fx"]) * VC.CELL_W, float(figure["frow"]) * VC.CELL_H, float(VC.CELL_W), float(VC.CELL_H))):
+	for figure: Dictionary in _people_view.moving_figures:
+		if view.intersects(Rect2(float(figure["fx"]) * VC.CELL_W, float(figure["frow"]) * VC.CELL_H, float(VC.CELL_W), float(VC.CELL_H))):
 			return true
 	return false
 
@@ -1208,9 +1204,8 @@ func _draw_link(canvas: CanvasItem, _p: Dictionary, kind: String, span: Rect2i) 
 ## Remembers where the moving figures were, so the next tick's positions can be glided to.
 func _remember_positions() -> void:
 	_from.clear()
-	for figure: Dictionary in _figures:
-		if figure["moving"]:
-			_from[figure["id"]] = Vector2(figure["fx"], figure["frow"])
+	for figure: Dictionary in _people_view.moving_figures:
+		_from[figure["id"]] = Vector2(figure["fx"], figure["frow"])
 
 
 ## Where a figure is drawn now, as a fractional column and row: a moving one glides from its last
