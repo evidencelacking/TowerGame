@@ -34,6 +34,7 @@ extends RefCounted
 ##   57 -> 58  no layout change: the family condo and the grand family condo append two kinds to the catalogue ids (#321)
 ##   58 -> 59  no array changes: the metro station spans the whole floor now. load_state widens an old 32-wide
 ##             station that has its floor to itself, and removes and refunds ($1,000,000) one that does not  (#361)
+##   59 -> 60  commerce: inserts the lunch walkers (count 0) before its last number, visitors today  (#83)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -127,6 +128,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			pass  # the two family condos only append catalogue ids: a v57 save loads as it is (#321)
 		58:
 			pass  # no array changes: Tower.load_state widens or refunds an old 32-wide metro station (#361)
+		59:
+			_add_lunch_walkers(out)
 		_:
 			return {}
 	out["version"] = version + 1
@@ -160,6 +163,19 @@ static func _freeze_looks(out: Dictionary) -> bool:
 	looks.append_array(pairs)
 	out["looks"] = looks
 	return true
+
+
+## Inserts the empty lunch walkers list (#83) before commerce's last number, unless the array is already laid out with one
+## (a test or a hand-edited save may carry the newer layout under an old version number).
+static func _add_lunch_walkers(out: Dictionary) -> void:
+	var commerce: Variant = out.get("commerce")
+	if not commerce is Array or commerce.size() < 5 or typeof(commerce[3]) != TYPE_INT or commerce[3] < 0:
+		return
+	var at: int = 4 + 3 * commerce[3]
+	if commerce.size() <= at or typeof(commerce[at]) != TYPE_INT or commerce[at] < 0:
+		return
+	if commerce.size() == at + 2 + 2 * commerce[at]:
+		commerce.insert(commerce.size() - 1, 0)
 
 
 static func _append(out: Dictionary, key: String, extra: Array) -> void:

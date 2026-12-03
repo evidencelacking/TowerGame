@@ -119,7 +119,7 @@ static func run(check: Callable) -> void:
 	check.call(refund_again.load_state(cleared.save()) and refund_again.ledger.balance == cleared.ledger.balance, "metro floor: loading the corrected save refunds nothing more")
 
 	# The save version and its step.
-	check.call(TowerSim.SAVE_VERSION == 59 and Migration.can_migrate(58, 59) and Migration.upgrade_step(58, {"version": 58}).size() == 1, "metro floor: save version 59, with a step from 58 that changes only the version")
+	check.call(Migration.can_migrate(58, 59) and Migration.upgrade_step(58, {"version": 58}).size() == 1, "metro floor: a step from 58 to 59 changes only the version")
 
 	# The trains: twelve a day, evenly spaced, from the first tick of the day, the same for every seed.
 	check.call(Clock.DAY_TICKS == Clock.period_ticks(0) + Clock.period_ticks(1) + Clock.period_ticks(2) + Clock.period_ticks(3) + Clock.period_ticks(4) + Clock.period_ticks(5), "metro trains: the day length is the six periods")

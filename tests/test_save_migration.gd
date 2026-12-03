@@ -88,6 +88,11 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("districts")
 		58:
 			pass  # no array changes: the metro station spans the floor, widened by load_state (#361)
+		59:
+			pass  # no array changes: the metro station spans the floor (#361)
+		60:
+			var commerce: Array = out["commerce"]
+			commerce.remove_at(commerce.size() - 2)  # the lunch walkers (#83): none in the test tower
 	out["version"] = v - 1
 	return out
 

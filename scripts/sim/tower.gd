@@ -109,7 +109,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 59  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 60  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -245,6 +245,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	hotel.reserved_room = vip.reserved_suite
 	hotel.working_spaces = _parking_spaces
 	people.guest_home = hotel.is_hotel
+	people.lunch_room = commerce.lunch_room_of
 
 
 ## Applies a difficulty preset (#380): hands each scaled knob its percent and refreshes the event cards, whose prices and

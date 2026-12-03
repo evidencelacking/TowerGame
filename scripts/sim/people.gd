@@ -33,6 +33,7 @@ const DEST_HOME := 0
 const DEST_WORK := 1
 const DEST_BREAK := 2
 const DEST_LUNCH := 3
+const LUNCH_AT_DESK := -2  ## What lunch_room answers for someone who eats at their desk (Commerce.WALK_DESK).
 const DEST_AWAY := 4  ## Outside the tower (residents at work elsewhere).
 
 const TRIP_IDLE := 0  ## At the goal.
@@ -121,6 +122,9 @@ func skip_id() -> void:
 ## Hotel seam: set by Tower to a Callable(room: int) -> bool that is true for hotel rooms. A guest
 ## stays put in their room, so the resident day plan (out 8:00, back 18:00) does not apply to them.
 var guest_home: Callable = Callable()
+## Set by Tower to Commerce.lunch_room_of (#83): person id -> the room they walk to for lunch, NONE (leave the tower), or
+## Commerce.WALK_DESK (eat at the desk).
+var lunch_room: Callable = Callable()
 
 
 ## Adds a hotel guest of room, arriving from outside the tower: they start outside with their trip
@@ -448,6 +452,11 @@ func goal_room(i: int) -> int:
 			return home_of(i)
 		DEST_AWAY:
 			return NONE
+		DEST_LUNCH:
+			if lunch_room.is_valid():
+				var room: int = lunch_room.call(id_at(i))
+				if room != LUNCH_AT_DESK:
+					return room
 	return work_of(i)
 
 
@@ -478,8 +487,8 @@ func day_plan(i: int, day: int) -> Array[Array]:
 
 ## The destination the day plan puts this person at, at a minute of a clock day. Before the first
 ## entry (and all weekend) a worker is away: DEST_HOME, which is outside the tower (NONE) for
-## office workers. Break and lunch are the single seam for food rooms (#74): today both resolve to
-## the work room in goal_room, so people stay at their desks.
+## office workers. Break and lunch are the single seam for food rooms (#74): the break resolves to the work
+## room in goal_room; lunch sends a walker to their lunch place (#83), anyone else stays at the desk.
 func scheduled_goal(i: int, day: int, minute: int) -> int:
 	return _goal_at(_data[i * FIELDS + _WORK], _data[i * FIELDS + _HOME], _data[i * FIELDS + _OFFSET], day, minute)
 
@@ -590,7 +599,7 @@ func tick(clock: Clock) -> void:
 			goal = _goal_at(work, home, offset, day, minute)
 		if goal != d[b + _GOAL]:
 			d[b + _GOAL] = goal
-		var room := home if goal == DEST_HOME else (NONE if goal == DEST_AWAY else work)
+		var room := home if goal == DEST_HOME else (NONE if goal == DEST_AWAY else (goal_room(i) if goal == DEST_LUNCH else work))
 		var settled := room == d[b + _LOCATION]
 		if not settled:
 			if d[b + _TRIP] != TRIP_IDLE:

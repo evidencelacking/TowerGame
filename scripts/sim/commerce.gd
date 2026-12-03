@@ -490,6 +490,12 @@ var _today: Dictionary = {}  ## Room id -> customers served so far today.
 var _vacant: Dictionary = {}  ## Retail or food room id -> evaluations vacant (its renter left or it closed; absent: open).
 var vacancy_revision: int = 0  ## Bumped whenever a shop goes vacant or is re-let, so a cache of lunch places knows to refresh (derived, not saved).
 var _last_day: Dictionary = {}  ## Room id -> customers served in the last settled day (0 counts; absent: none settled yet).
+## Today's lunch walkers (#83): person id -> the lunch place they walk to, or NONE when no lunch place can be reached (they
+## leave the tower). Absent: the person eats at the desk. Saved, so a load mid-lunch keeps the walk.
+var walk_to_lunch: bool = true  ## False: no one walks out and lunch is statistical alone (the pre-#83 lunch; for tests and comparisons).
+var _walk: Dictionary = {}
+var _walkers_at: Dictionary = {}  ## Lunch place -> walkers paid into it this lunch (their seats). Within one tick, never saved.
+var _owed: Dictionary = {}  ## Lunch kind -> walkers just paid into it: that kind's statistical lunch takes this many fewer customers. Within one tick, never saved.
 
 
 static func is_shop(kind: String) -> bool:
@@ -578,6 +584,9 @@ static func dining_mix_percent(rooms: RoomsScript) -> int:
 
 ## Forgets a room that was bulldozed or replaced.
 func remove_room(room: int) -> void:
+	for id: int in _walk.keys():
+		if _walk[id] == room:
+			_walk.erase(id)  # their lunch place is gone: they eat at the desk
 	_today.erase(room)
 	_last_day.erase(room)
 	if _vacant.erase(room):
@@ -701,6 +710,8 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 	_last_minute = minute
 	if not floors.has_lobby():
 		return
+	if _crossed(prev, minute, LUNCH):
+		_pick_walkers(floors, rooms, grid, people, tenancy, clock.day_of_week())
 	for meal: Array in MEALS:
 		if _crossed(prev, minute, meal[0]):
 			_serve(meal[3], meal[1], meal[2], floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), meal[0], life)
@@ -708,11 +719,69 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 		_visitors_in = 0
 		_visitors_until = 0
 		_visitors_today = 0
+		_walk.clear()
+		_walkers_at.clear()
 		_settle(floors, rooms, grid, tenancy, ledger, messages, at_tick, rng)
 
 
 static func _crossed(prev: int, now: int, at: int) -> bool:
 	return prev < at and at <= now
+
+## Percent of office workers who walk out to lunch (#83): a worker does when id % 5 < 3, so 3 in 5 and no draw.
+const WALKER_OF_FIVE := 3
+const WALK_DESK := PeopleScript.LUNCH_AT_DESK  ## lunch_room_of: eats at the desk (not a walker, or the lunch places near were full).
+const FLOOR_WEIGHT := 1000  ## Walking distance: one floor counts as this many columns, so the same floor is always nearer.
+
+
+## Where this person eats lunch today (#83): a room id, NONE when they leave the tower (no lunch place reachable), or
+## WALK_DESK. People.lunch_room calls this from goal_room.
+func lunch_room_of(person_id: int) -> int:
+	return int(_walk.get(person_id, WALK_DESK))
+
+
+## At lunch each office worker with id % 5 < 3 walks to the nearest open lunch place (fast food, pizza or sushi that the
+## lobby can route to; the same places the NO_FOOD rule counts), tie to the lowest room id, and is paid into its sales
+## today. A full place sends them to the next nearest; if every one is full they eat at the desk. No lunch place at
+## all: they leave the tower. Weekdays only. No draw is made.
+func _pick_walkers(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript, tenancy: TenancyScript, day: int) -> void:
+	_walk.clear()
+	_walkers_at.clear()
+	_owed.clear()
+	if day == Clock.WE or not walk_to_lunch:
+		return
+	var places: Array[int] = []
+	for id in _open_shops(floors, rooms, grid, tenancy):
+		if LUNCH_KINDS.has(rooms.kind_of(id)):
+			places.append(id)  # in room id order
+	for i in people.count():
+		var work := people.work_of(i)
+		var pid := people.id_at(i)
+		if work == PeopleScript.NONE or pid % 5 >= WALKER_OF_FIVE or not rooms.has_room(work) or rooms.kind_of(work) != "office":
+			continue
+		if places.is_empty():
+			_walk[pid] = PeopleScript.NONE
+			continue
+		var from := grid.run_of(work)
+		if from.is_empty():
+			continue
+		var best := PeopleScript.NONE
+		var best_cost := 0
+		for id in places:
+			var kind := rooms.kind_of(id)
+			if int(_walkers_at.get(id, 0)) >= seats_per_meal(kind, int(LUNCH_KINDS[kind])):
+				continue
+			var run := grid.run_of(id)
+			var cost := absi(run[0] - from[0]) * FLOOR_WEIGHT + absi(run[1] - from[1])
+			if best == PeopleScript.NONE or cost < best_cost:  # ascending ids, so ties keep the lowest
+				best = id
+				best_cost = cost
+		if best == PeopleScript.NONE:
+			continue  # every place is full: the desk
+		_walk[pid] = best
+		_walkers_at[best] = int(_walkers_at.get(best, 0)) + 1
+		_today[best] = customers_today(best) + 1
+		var walker_kind := rooms.kind_of(best)
+		_owed[walker_kind] = int(_owed.get(walker_kind, 0)) + 1
 
 
 func _open_shops(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript) -> Array[int]:
@@ -742,6 +811,12 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		return  # the pool is drained and being scrubbed: nobody swims
 	var who: String = PROFILES[kind].get("who", WHO_ALL)
 	var served: Dictionary = {}  # this meal, per shop
+	var owed := 0  # lunch walkers already paid into this kind (#83): this many fewer statistical customers
+	if at_minute == LUNCH and LUNCH_KINDS.has(kind):
+		owed = int(_owed.get(kind, 0))
+		_owed.erase(kind)
+		for id in shops:
+			served[id] = int(_walkers_at.get(id, 0))  # their seats are taken
 	var has_school := false
 	if kind == "daycare":
 		for id in rooms.room_ids():
@@ -764,7 +839,10 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		var guest := (kind == "restaurant" or kind == "casino" or kind == "fine_dining" or kind == "pool") and home != PeopleScript.NONE and rooms.has_room(home) and HotelScript.is_hotel_kind(rooms.kind_of(home))
 		if rng.next_below(100) >= (_guest_percent(kind) if guest else percent):
 			continue
-		var shop: int = shops[rng.next_below(shops.size())]
+		var shop: int = shops[rng.next_below(shops.size())]  # drawn even for a walker's seat, so the stream is the old lunch's
+		if owed > 0:  # this customer is a walker already counted
+			owed -= 1
+			continue
 		if int(served.get(shop, 0)) < seats_per_meal(rooms.kind_of(shop), window):
 			served[shop] = int(served.get(shop, 0)) + 1
 			_today[shop] = customers_today(shop) + 1
@@ -977,15 +1055,23 @@ func state_ints() -> Array[int]:
 	ints.append(vacant.size())
 	for id: int in vacant:
 		ints.append_array([id, int(_vacant[id])] as Array[int])
+	var walkers: Array = _walk.keys()
+	walkers.sort()
+	ints.append(walkers.size())
+	for id: int in walkers:
+		ints.append_array([id, int(_walk[id])] as Array[int])
 	ints.append(_visitors_today)
 	return ints
 
 
 static func valid_ints(ints: Array) -> bool:
-	if ints.size() < 5 or typeof(ints[3]) != TYPE_INT or ints[3] < 0:
+	if ints.size() < 6 or typeof(ints[3]) != TYPE_INT or ints[3] < 0:
 		return false
 	var at: int = 4 + 3 * ints[3]
-	if ints.size() <= at or typeof(ints[at]) != TYPE_INT or ints[at] < 0 or ints.size() != at + 2 + 2 * ints[at]:
+	if ints.size() <= at or typeof(ints[at]) != TYPE_INT or ints[at] < 0:
+		return false
+	var walk_at: int = at + 1 + 2 * ints[at]
+	if ints.size() <= walk_at or typeof(ints[walk_at]) != TYPE_INT or ints[walk_at] < 0 or ints.size() != walk_at + 2 + 2 * ints[walk_at]:
 		return false
 	for value in ints:
 		if typeof(value) != TYPE_INT:
@@ -995,8 +1081,11 @@ static func valid_ints(ints: Array) -> bool:
 			return false
 	if ints[ints.size() - 1] < 0:
 		return false
-	for k in range(at + 1, ints.size() - 1, 2):
+	for k in range(at + 1, walk_at, 2):
 		if ints[k] < 0 or ints[k + 1] < 0:
+			return false
+	for k in range(walk_at + 1, ints.size() - 1, 2):
+		if ints[k] < 0 or ints[k + 1] < PeopleScript.NONE:
 			return false
 	return ints[0] >= -1 and ints[0] < Clock.MINUTES_PER_DAY and ints[1] >= 0 and ints[2] >= 0 and ints[2] <= Clock.MINUTES_PER_DAY
 
@@ -1016,5 +1105,11 @@ func load_ints(ints: Array) -> void:
 			_today[ints[k]] = ints[k + 1]
 		if ints[k + 2] >= 0:
 			_last_day[ints[k]] = ints[k + 2]
-	for k in range(at + 1, ints.size() - 1, 2):
+	var walk_at: int = at + 1 + 2 * ints[at]
+	for k in range(at + 1, walk_at, 2):
 		_vacant[ints[k]] = ints[k + 1]
+	_walk.clear()
+	_walkers_at.clear()
+	_owed.clear()
+	for k in range(walk_at + 1, ints.size() - 1, 2):
+		_walk[ints[k]] = ints[k + 1]
