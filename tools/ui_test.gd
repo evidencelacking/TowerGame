@@ -448,6 +448,20 @@ func _window_cases() -> void:
 	var restaurant := _tower.grid.cell_at(2, 170)
 	await _window_case("window.room", "Click a room: the room window opens", 2, 170,
 		func() -> bool: return restaurant != GridScript.EMPTY and room_window.room_id == restaurant, "RoomWindow.room_id is %d" % room_window.room_id)
+	# Look picker (#516): the pinned restaurant window offers looks, and pressing Next gives the room the next one.
+	var look_next := room_window.look_row.get_node("LookNext") as Button
+	var picker_shown: bool = room_window.look_row.visible and restaurant != GridScript.EMPTY
+	var look_was: int = room_window.shown_look() if picker_shown else -1
+	if picker_shown:
+		var next_at := look_next.get_global_rect().get_center()
+		await _move(next_at)
+		await _click_at(next_at)
+		_step(2)
+		await _frames(2)
+	var look_now: int = _tower.looks.look_of(restaurant)
+	_record("window.look", "windows", "Press Next look in the room window: the room takes the next look", "-",
+		picker_shown and look_now == (look_was + 1) % 4 and room_window.look_label.text.find("auto") == -1,
+		"picker shown %s, look was %d, now %d, label '%s'" % [str(picker_shown), look_was, look_now, room_window.look_label.text])
 	await _key(KEY_ESCAPE)
 	var shaft := _shaft_at(4, 122)
 	await _window_case("window.elevator", "Click a shaft: the elevator window opens", 4, 122,

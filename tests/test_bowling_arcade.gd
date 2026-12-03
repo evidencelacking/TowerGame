@@ -195,7 +195,7 @@ static func run(check: Callable) -> void:
 	for k in 600:
 		s.step()
 	var saved := s.save()
-	check.call(int(saved["version"]) == 54 and TowerSim.SAVE_VERSION == 54, "save: version 54")
+	check.call(int(saved["version"]) == TowerSim.SAVE_VERSION and TowerSim.SAVE_VERSION == 55, "save: version 55")
 	var copy := TowerSim.new(1, 1)
 	check.call(copy.load_state(saved) and copy.state_hash() == s.state_hash(), "save: the loaded tower matches the original")
 	check.call(_room(copy, "bowling") == _room(s, "bowling") and copy.rooms.kind_of(_room(copy, "arcade")) == "arcade" and copy.commerce.customers_today(_room(copy, "bowling")) == s.commerce.customers_today(_room(s, "bowling")), "save: both rooms and the day's visitors survive")
@@ -208,4 +208,4 @@ static func run(check: Callable) -> void:
 	old["version"] = 53
 	var up := Migration.migrate(old, TowerSim.SAVE_VERSION)
 	var loaded := TowerSim.new(1, 1)
-	check.call(not up.is_empty() and int(up["version"]) == 54 and loaded.load_state(old) and loaded.state_hash() == s.state_hash(), "save: a v53 save is migrated to v54 and loads")
+	check.call(not up.is_empty() and int(up["version"]) == TowerSim.SAVE_VERSION and loaded.load_state(old) and loaded.state_hash() == s.state_hash(), "save: a v53 save is migrated to the current version and loads")

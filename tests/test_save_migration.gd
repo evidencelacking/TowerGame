@@ -26,6 +26,8 @@ static func _current() -> Dictionary:
 	t.pipe.load_ints(Pipe.rest_ints())  # the v49 streams (DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.stall.load_ints(Stall.rest_ints())
 	t.festival.load_ints(Festival.rest_ints())
+	# The v55 looks (#516) are frozen from the rooms by the step: pin them to what the step appends.
+	t.looks.load_ints(Migration.upgrade_step(54, {"version": 54, "rooms": t.rooms.state_ints()})["looks"])
 	return t.save()
 
 
@@ -78,6 +80,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("difficulty")
 		54:
 			pass  # no layout change: the bowling alley and arcade append catalogue ids (#324)
+		55:
+			out.erase("looks")
 	out["version"] = v - 1
 	return out
 

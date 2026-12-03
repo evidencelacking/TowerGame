@@ -14,6 +14,8 @@ const ElevatorTools := preload("res://scripts/view/elevator_tools.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const RentScript := preload("res://scripts/sim/rent.gd")
+const RoomLooks := preload("res://scripts/view/room_looks.gd")
+const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const FireScript := preload("res://scripts/sim/fire.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 
@@ -25,6 +27,8 @@ var panel: InfoPanel
 var bar: ProgressBar
 var rent_row: HBoxContainer
 var film_row: VBoxContainer  ## Movie theatres only (#500): one button per film, each with its licence.
+var look_row: HBoxContainer  ## Kinds with more than one look (#516): previous, the look shown, next, automatic.
+var look_label: Label
 var repair_button: Button  ## Burned-out rooms only (#373): pays Fire.repair_cost.
 var _view := PeopleView.new()
 var _shown_tick: int = -1
@@ -75,6 +79,18 @@ func _init() -> void:
 		film_button.focus_mode = Control.FOCUS_NONE
 		film_button.pressed.connect(choose_film.bind(row["id"]))
 		film_row.add_child(film_button)
+	look_row = HBoxContainer.new()
+	look_row.name = "LookRow"
+	look_row.visible = false
+	panel.add_control(look_row)
+	look_row.add_child(_look_button("LookPrev", "<", "Previous look", step_look.bind(-1)))
+	look_label = Label.new()
+	look_label.name = "LookName"
+	look_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	look_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	look_row.add_child(look_label)
+	look_row.add_child(_look_button("LookNext", ">", "Next look", step_look.bind(1)))
+	look_row.add_child(_look_button("LookAuto", "Auto", "Let the game pick this room's look again.", set_look.bind(-1)))
 	repair_button = Button.new()
 	repair_button.name = "RepairButton"
 	repair_button.focus_mode = Control.FOCUS_NONE
@@ -153,6 +169,40 @@ func set_rent(level: int) -> bool:
 	return tower.enqueue(TowerSim.Command.make(tower.tick + 1, TowerSim.Command.SET_RENT, args))
 
 
+func _look_button(node_name: String, text: String, tip: String, action: Callable) -> Button:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.tooltip_text = tip
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(action)
+	return button
+
+
+## The look the shown room is drawn with now: the chosen one, else the automatic one.
+func shown_look() -> int:
+	var chosen := tower.looks.look_of(room_id)
+	return chosen if chosen != -1 else RoomRecipes.variant_for(tower.rooms.kind_of(room_id), room_id)
+
+
+## Asks the sim to give the shown room a look (-1 automatic; applies on the next tick). Returns true if queued.
+func set_look(look: int) -> bool:
+	if tower == null or not is_open() or RoomLooks.count(tower.rooms.kind_of(room_id)) <= 1:
+		return false
+	if ghost != null and tower.rooms.kind_of(room_id) == "retail":
+		ghost.shop_look = look  # the next shop built takes the look last picked (#516)
+	var args: Array[int] = [room_id, look]
+	return tower.enqueue(TowerSim.Command.make(tower.tick + 1, TowerSim.Command.SET_LOOK, args))
+
+
+## Moves the shown room to the next (1) or previous (-1) look, wrapping round. Returns true if queued.
+func step_look(direction: int) -> bool:
+	if tower == null or not is_open():
+		return false
+	var count := RoomLooks.count(tower.rooms.kind_of(room_id))
+	return set_look(posmod(shown_look() + direction, count))
+
+
 ## Asks the sim to show a film in the shown theatre (applies on the next tick; the licence is charged once).
 ## Returns true if queued.
 func choose_film(film_id: int) -> bool:
@@ -200,6 +250,14 @@ func _refresh() -> void:
 		var cost := FireScript.repair_cost(tower.rooms.kind_of(room_id))
 		repair_button.text = "Repair ($%d)" % cost
 		repair_button.disabled = not pinned or tower.ledger.balance < cost
+	var kind: String = tower.rooms.kind_of(room_id)
+	look_row.visible = RoomLooks.count(kind) > 1 and not charred
+	if look_row.visible:
+		var picked := tower.looks.look_of(room_id)
+		look_label.text = RoomLooks.name_of(kind, picked) if picked != -1 else "%s (auto)" % RoomLooks.name_of(kind, shown_look())
+		for look_button: String in ["LookPrev", "LookNext"]:
+			(look_row.get_node(look_button) as Button).disabled = not pinned
+		(look_row.get_node("LookAuto") as Button).disabled = not pinned or picked == -1
 	var value := RoomInfo.bar_value(info)
 	bar.visible = value >= 0
 	if value >= 0:

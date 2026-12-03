@@ -87,12 +87,21 @@ static func has_suite(kind: String) -> bool:
 	return _recipe(kind).has("suite")
 
 
-## The look a room uses: a fixed function of its id, so a room never changes look and nothing is saved.
-## A multiplicative hash, so neighbouring ids often land on different looks.
+## The looks the player has chosen, room id to look (#516): the tower's Looks.chosen, handed over by the renderer so both
+## graphics styles read the same answer. Empty means every room is automatic.
+static var chosen: Dictionary = {}
+
+
+## The look a room uses: the one the player chose (#516), else a fixed function of its id, so a room without a choice
+## never changes look. The automatic look is a multiplicative hash, so neighbouring ids often land on different looks.
+## A chosen look the recipes do not hold yet (a shop look still being drawn) falls back to look 0.
 static func variant_for(kind: String, room_id: int) -> int:
 	var count := variant_count(kind)
 	if count <= 1:
 		return 0
+	if chosen.has(room_id):
+		var picked: int = chosen[room_id]
+		return picked if picked < count else 0
 	return (((room_id + 1) * 2654435761) >> 11) % count
 
 
