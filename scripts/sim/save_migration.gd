@@ -29,6 +29,7 @@ extends RefCounted
 ##   53 -> 54  no layout change: the bowling alley and arcade append two kinds to the catalogue ids (#324)
 ##   54 -> 55  adds "looks": every existing office, restaurant, fast food and shop is given the look the old
 ##             view formula chose for it, so nothing changes on load once the shop has 12 looks  (#516)
+##   55 -> 56  no layout change: the four outdoor spaces append four kinds to the catalogue ids (#320)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -113,6 +114,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		54:
 			if not _freeze_looks(out):
 				return {}
+		55:
+			pass  # the four outdoor spaces only append catalogue ids: a v55 save loads as it is (#320)
 		_:
 			return {}
 	out["version"] = version + 1

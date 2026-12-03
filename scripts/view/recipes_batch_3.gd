@@ -177,6 +177,49 @@ static func build() -> Dictionary:
 		],
 		"spots": [],
 	}
+	# Outdoor spaces (#320): open to the sky, so a wide "window" shape (the sky colour, follows the daylight and the rain)
+	# stands where a wall would, with a rail and the deck underfoot. Nobody has an activity spot here.
+	out["roof_deck"] = {
+		"hue": "office", "look": "full",
+		"fixed": [
+			[2, 1, 0, 17, "window"], [2, 18, 0, 1, "furn"], [2, 19, 0, 1, "furn"], [3, 18, 1, 10, "furn"],
+			[-4, 18, 1, 10, "furn", "r"], [2, 27, 0, 3, "wood"],
+		],
+		"repeats": [{"pad": 10, "every": 34, "lo": 0, "hi": 26, "reserve": 14, "shapes": [
+			[0, 24, 14, 3, "white"], [0, 22, 4, 2, "white"], [16, 24, 1, 6, "furn"], [12, 14, 1, 10, "furn"], [8, 12, 10, 3, "red"], [10, 11, 6, 1, "red"]],
+			"spots": []}],
+		"spots": [],
+	}
+	out["garden"] = {
+		"hue": "condo", "look": "full",
+		"fixed": [
+			[2, 1, 0, 17, "window"], [2, 25, 0, 5, "wood"], [3, 24, 0, 1, "green"], [4, 5, 3, 3, "lamp"],
+		],
+		"repeats": [{"pad": 8, "every": 26, "lo": 0, "hi": 18, "reserve": 10, "shapes": [
+			[8, 14, 2, 11, "wood"], [3, 6, 12, 9, "green"], [6, 3, 6, 4, "green"], [0, 26, 18, 4, "green"], [3, 25, 2, 1, "red"], [11, 25, 2, 1, "gold"], [14, 25, 2, 1, "red"]],
+			"spots": []}],
+		"spots": [],
+	}
+	out["pool_deck"] = {
+		"hue": "hotel", "look": "full",
+		"fixed": [
+			[2, 1, 0, 17, "window"], [2, 18, 0, 1, "furn"], [2, 26, 0, 4, "wood"], [6, 22, 70, 8, "accent"], [6, 21, 70, 1, "white"], [78, 14, 3, 3, "lamp"],
+			[-16, 20, 2, 10, "furn", "r"], [-12, 20, 2, 10, "furn", "r"], [-16, 20, 6, 1, "furn", "r"],
+		],
+		"repeats": [{"pad": 6, "every": 40, "lo": 0, "hi": 14, "reserve": 54, "shapes": [
+			[0, 22, 12, 2, "white"], [0, 20, 4, 2, "white"], [6, 12, 1, 10, "furn"], [2, 10, 10, 3, "red"]],
+			"spots": []}],
+		"spots": [],
+	}
+	out["playground"] = {
+		"hue": "condo", "look": "full",
+		"fixed": [
+			[2, 1, 0, 17, "window"], [2, 27, 0, 3, "gold"], [2, 18, 0, 1, "furn"], [4, 5, 3, 3, "lamp"],
+			[6, 12, 2, 15, "furn"], [20, 12, 2, 15, "furn"], [6, 12, 16, 2, "furn"], [10, 14, 1, 8, "furn"], [10, 21, 3, 1, "red"], [16, 14, 1, 6, "furn"], [15, 19, 3, 1, "green"],
+			[-30, 10, 3, 17, "furn", "r"], [-28, 12, 12, 2, "red", "r"], [-16, 14, 2, 13, "furn", "r"],
+		],
+		"spots": [],
+	}
 	# Grocery: rows of shelving with produce crates in front, a checkout counter at the back.
 	out["grocery"] = {
 		"hue": "shop", "look": "full",

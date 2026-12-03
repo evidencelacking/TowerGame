@@ -42,7 +42,7 @@ const RESCUE_COST := 500000  ## Fire rescue, dollars (decided 2026-11-10).
 
 ## Kinds whose upkeep is a guess: only the $10,000 per elevator (local shaft) is in the reference.
 const UPKEEP_UNVERIFIED: Array[String] = [
-	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward",
+	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground",
 ]
 
 const PLACE_ANYWHERE := 0  ## Above or below ground.
@@ -80,6 +80,7 @@ const IDS: Array[String] = [
 	"studio", "penthouse", "assisted",
 	"emergency_room", "operating_room", "imaging", "patient_ward",
 	"bowling", "arcade",
+	"roof_deck", "garden", "pool_deck", "playground",
 ]
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
@@ -294,6 +295,20 @@ const _ROWS: Dictionary = {
 	"arcade": {"staff": 1, "width": 12, "height": 1, "cost": 70000, "per_unit": false, "star": 2,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
+	# Outdoor spaces (#320, our own design, outdoors.gd): each on a roof open to the sky (the top of the tower or a setback).
+	# Stars 2 to 3 so a modest tower can have one; costs sit between a shop and the observation deck. Every number a tunable.
+	"roof_deck": {"upkeep": 3000, "width": 16, "height": 1, "cost": 120000, "per_unit": false, "star": 2,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
+	"garden": {"upkeep": 4000, "width": 16, "height": 1, "cost": 150000, "per_unit": false, "star": 3,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
+	"pool_deck": {"upkeep": 6000, "width": 20, "height": 1, "cost": 300000, "per_unit": false, "star": 3,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
+	"playground": {"upkeep": 2000, "width": 12, "height": 1, "cost": 90000, "per_unit": false, "star": 2,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
 	"pool": {"upkeep": 6000, "staff": 4, "width": 24, "height": 2, "cost": 700000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
@@ -307,6 +322,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"medical": "Medical Center", "clinic": "Wellness Clinic",  # #384
 	"assisted": "Assisted Living",  # #378
 	"bowling": "Bowling Alley",  # #324
+	"roof_deck": "Roof Deck", "garden": "Terrace Garden", "pool_deck": "Pool Deck",  # #320
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
 }
 

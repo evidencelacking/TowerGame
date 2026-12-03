@@ -17,7 +17,8 @@ extends RefCounted
 ##                tells the whole story of a placement.
 ## The observation deck (#318, own design) is the tower's pride: its mood rules are the reputation word of mouth
 ## spreads, a lift for restaurants and happier hotel guests nearby. A closed deck (not on the top floor) is no source.
-## Rooms of kinds not built yet (the garden and the nightclub arrive with #292) simply have no sources.
+## The roof spaces (#320: roof deck, terrace garden, pool deck, playground) are sources only while open: rain, a cold
+## quarter or a room built over them closes them (Rooms.is_closed_up, outdoors.gd).
 ## The placement ghost reads preview_at() and shows text_of() for each entry; both are pure.
 
 const NoiseScript := preload("res://scripts/sim/noise.gd")
@@ -64,6 +65,19 @@ const RULES: Array = [
 	["clinic", "office", MOOD, 3, 5, ANY],
 	["clinic", EVERYONE, RECOVERY, 4, ANY, ANY],
 	["garden", "restaurant", SALES, 8, ANY, ANY],
+	# Outdoor spaces (#320, own design; closed in rain and cold, see outdoors.gd). Every rule reaches neighbours below and beside.
+	["roof_deck", "office", MOOD, 3, 4, ANY],
+	["roof_deck", "restaurant", SALES, 6, 4, ANY],
+	["roof_deck", "condo", MOOD, 2, 4, ANY],
+	["garden", "office", MOOD, 2, 5, ANY],
+	["garden", "condo", MOOD, 3, 5, ANY],
+	["garden", "condo", CONDO_DEMAND, 8, 5, ANY],
+	["pool_deck", "hotel_single", MOOD, 4, 8, ANY],
+	["pool_deck", "hotel_twin", MOOD, 4, 8, ANY],
+	["pool_deck", "hotel_suite", MOOD, 4, 8, ANY],
+	["pool_deck", "restaurant", SALES, 4, 8, ANY],
+	["playground", "condo", MOOD, 4, 6, ANY],
+	["playground", "condo", CONDO_DEMAND, 10, 6, ANY],
 	["metro", "office", RENT, 15, ANY, ANY],
 	["metro", "condo", CONDO_DEMAND, 10, ANY, ANY],
 	["observation_deck", "office", MOOD, 2, ANY, ANY],

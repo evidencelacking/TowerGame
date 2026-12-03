@@ -16,6 +16,7 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
+const OutdoorsScript := preload("res://scripts/sim/outdoors.gd")
 
 ## Result codes. OK and SHORT_OF_FUNDS match Floors' and Ledger's; 10 to 19 belong to Floors.
 const OK := 0
@@ -59,6 +60,7 @@ const TOO_LOW := 80  ## Penthouse: only above floor 20 (#369).
 const NOT_TOP := 75  ## Observation deck: only on the tower's top floor, with no room above it (#318).
 const NOT_FLOOR_100 := 81  ## Cathedral: floor 100 only (#324, plan 11.4).
 const ONE_CATHEDRAL := 82  ## Cathedral: the tower already has its one cathedral (#324).
+const NOT_OPEN_SKY := 84  ## Outdoor space: a floor unit stands over it; it needs open sky (the top roof or a setback, #320).
 const ONE_DECK := 76  ## Observation deck: the tower already has its one deck.
 const ONE_HELIPAD := 79  ## Helicopter pad: the tower already has its one pad (#409).
 const NOT_CHARRED := 78  ## Repair: the cell holds no burned-out room (#373).
@@ -99,7 +101,7 @@ const EXPRESS_CAR_CAPACITY := 36  ## People an express car holds (owner ruling 2
 const CARS_BY_STAR: Array[int] = [2, 4, 8, 8, 8]
 const SHAFT_FLOOR_LIMIT := 30  ## Local and service shafts span at most this many floors (I, K).
 
-const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "emergency_room", "operating_room", "imaging", "patient_ward"]
+const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "emergency_room", "operating_room", "imaging", "patient_ward"]
 ## Rooms two floors tall, underground (recycling) or above ground (a kind whose placement is not underground,
 ## #328; see _check_place_tall). Their grid run is on the lower (deeper) floor under the room's id, and the
 ## upper floor is a second grid occupant under id + 1 that is not a room of its own (see room_of).
@@ -147,6 +149,7 @@ var floors: FloorsScript = null
 var _schedules: Dictionary = {}  # shaft id -> SCHEDULE_INTS ints (slot * SCHEDULE_FIELDS + MODE, RESPONSE, WAIT); absent = all defaults
 var wet: Dictionary = {}  ## Room id to true while a burst pipe holds the room closed to takings (#472). Set by Pipe each tick; derived, not saved.
 var stalled: Dictionary = {}  ## Car index to true while the car is stalled (#473): it does not move, take calls or count as waiting. Set by Stall; derived, not saved.
+var shut_kinds: Array[String] = []  ## The outdoor kinds the weather shuts now (rain, a cold quarter), set by the tower each tick (derived, not saved, #320).
 var schedule_slot: int = 0  ## The slot now in force, set by the tower each tick from the clock (derived, not saved).
 var _calls: Array = []  # hall calls [shaft id, floor, dir, car index or -1] in arrival order (see cars.gd)
 
@@ -231,6 +234,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		result["reason"] = LOBBY_FLOOR
 		return result
 	var width: int = CatalogueScript.field(kind, "width")
+	if OutdoorsScript.is_outdoor(kind) and x_left >= 0 and x_left + width <= GridScript.WIDTH_UNITS and not OutdoorsScript.sky_over(floors, floor_number, x_left, width):
+		result["reason"] = NOT_OPEN_SKY
+		return result
 	if x_left < 0 or x_left + width > GridScript.WIDTH_UNITS:
 		result["reason"] = OFF_TOWER
 		return result
@@ -464,7 +470,11 @@ func helipad_reachable() -> bool:
 
 
 ## True for an observation deck with a room above it: the tower has grown past it, so it is closed until moved.
+## Also true for an outdoor space (#320) that is covered or shut by the weather.
 func is_closed_up(grid: GridScript, id: int) -> bool:
+	var kind := kind_of(id)
+	if OutdoorsScript.is_outdoor(kind):  # an outdoor space (#320) is closed by a room built over it or by the weather
+		return grid.has_occupant(id) and (shut_kinds.has(kind) or OutdoorsScript.covered(grid, grid.run_of(id)))
 	return kind_of(id) == "observation_deck" and grid.has_occupant(id) and grid.run_of(id)[0] < highest_room_floor(grid)
 
 

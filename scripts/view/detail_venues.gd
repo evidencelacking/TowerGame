@@ -10,7 +10,7 @@ extends RefCounted
 const Furnish := preload("res://scripts/view/detail_furnish.gd")
 const Scenes := preload("res://scripts/view/detail_scenes.gd")
 
-const KINDS: Array[String] = ["casino", "nightclub", "observation_deck", "helipad", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "gym", "daycare", "school", "ballroom", "conference_center", "clinic", "coworking", "bowling", "arcade"]
+const KINDS: Array[String] = ["casino", "nightclub", "observation_deck", "helipad", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "gym", "daycare", "school", "ballroom", "conference_center", "clinic", "coworking", "bowling", "arcade", "roof_deck", "garden", "pool_deck", "playground"]
 const BRASS := Color("c9a85c")
 const FELT := Color("2f7a4a")
 const REACH := 16.0
@@ -36,6 +36,8 @@ static func draw(p: Object, kind: String, w: int, y0: int, seats: Array, lit: bo
 			_deck(p, wf, yt, fy, seats, lit, night, id, taken)
 		"helipad":
 			_pad(p, wf, yt, fy, lit, night, id, taken)
+		"roof_deck", "garden", "pool_deck", "playground":
+			_open_air(p, kind, wf, yt, fy, lit, night, id, taken)
 		"cafe":
 			_cafe(p, wf, yt, fy, seats, lit, night, id, taken)
 		"pizza":
@@ -274,6 +276,82 @@ static func _pad(p: Object, w: float, yt: float, fy: float, lit: bool, night: bo
 		p.GR(mx - 1, fy - 33, 4, 3, Color("ff6a5a"))
 		p.glow(mx + 1, fy - 31, 18.0, 16.0, Color("ff5040"), 0.45)
 	_note(taken, cx - pw * 0.5, mx + 4.0)
+
+
+# ---------------------------------------------------------------- outdoor spaces (#320)
+
+## The four roof spaces: the sky and the skyline fill the wall, a rail runs along the front, and the deck, grass,
+## water or rubber floor lies under it, with the kind's own furnishings. Drawn over the shell so the roof reads as open air.
+## Every loop steps a positive distance toward a limit.
+static func _open_air(p: Object, kind: String, w: float, yt: float, fy: float, lit: bool, night: bool, id: int, taken: Array) -> void:
+	p.gradv(4, yt + 4, w - 8, 36, Scenes.sky_col(night, yt + 4.0), Scenes.sky_col(night, yt + 40.0))
+	Scenes.skyline(p, 4, yt + 4, w - 8, 34, night, id)
+	p.R(4, fy - 20, w - 8, 1, Color("c8ccd2"))  # the rail along the front, with a post every 24
+	p.R(4, fy - 19, w - 8, 1, Color("6a7078"))
+	var post := 8.0
+	while post < w - 8.0:
+		p.R(post, fy - 20, 2, 20, Color("8a9098"))
+		post += 24.0
+	match kind:
+		"roof_deck":
+			p.R(4, fy - 5, w - 8, 5, Color("a88458"))  # planks
+			var plank := 14.0
+			while plank < w - 8.0:
+				p.R(plank, fy - 5, 1, 5, Color("7a5e3c"))
+				plank += 16.0
+			var x := 22.0
+			while x + 56.0 < w - 10.0:  # a lounger and a parasol, then a gap
+				p.shadow(x + 12, fy, 16.0, 0.35)
+				p.item(x, fy - 9, 24, 4, Color("f4f0e6"), 1.5)
+				p.item(x - 2, fy - 13, 6, 5, Color("f4f0e6"), 1.5)
+				p.R(x + 34, fy - 30, 2, 30, Color("8a8a8a"))
+				p.item(x + 22, fy - 34, 26, 6, Color("c8453c") if (int(x) / 56 + id) % 2 == 0 else Color("3a7ab0"), 3.0)
+				x += 56.0
+		"garden":
+			p.R(4, fy - 5, w - 8, 5, Color("5a8a48"))  # lawn
+			var gx := 18.0
+			while gx + 30.0 < w - 10.0:  # a tree in a planter, and a flower bed beside it
+				p.R(gx + 8, fy - 26, 3, 21, Color("6a4a30"))
+				p.item(gx, fy - 42, 20, 18, Color("3f7a3c"), 8.0)
+				p.item(gx + 4, fy - 48, 12, 8, Color("4f8a46"), 4.0)
+				p.R(gx + 22, fy - 9, 14, 4, Color("7a5a3a"))
+				p.R(gx + 23, fy - 12, 3, 3, Color("d8584c"))
+				p.R(gx + 28, fy - 12, 3, 3, Color("e8c040"))
+				p.R(gx + 33, fy - 12, 3, 3, Color("d8584c"))
+				gx += 54.0
+		"pool_deck":
+			p.R(4, fy - 5, w - 8, 5, Color("d8d2c0"))  # tiled surround
+			var pw := minf(w * 0.5, 120.0)
+			p.R(12, fy - 12, pw, 8, Color("3a9ab8"))  # the water, with a bright edge and ripples
+			p.R(12, fy - 12, pw, 1, Color("c8e8f0"))
+			p.R(18, fy - 9, 14, 1, Color("8ad0e0"))
+			p.R(44, fy - 7, 18, 1, Color("8ad0e0"))
+			p.R(12 + pw - 6, fy - 22, 2, 14, Color("c8ccd2"))  # a ladder
+			p.R(12 + pw - 12, fy - 22, 2, 14, Color("c8ccd2"))
+			p.R(12 + pw - 12, fy - 22, 8, 1, Color("c8ccd2"))
+			var lx := pw + 28.0
+			while lx + 40.0 < w - 10.0:
+				p.item(lx, fy - 9, 20, 4, Color("f4f0e6"), 1.5)
+				p.R(lx + 26, fy - 28, 2, 28, Color("8a8a8a"))
+				p.item(lx + 16, fy - 32, 22, 5, Color("e8c040"), 2.5)
+				lx += 56.0
+		"playground":
+			p.R(4, fy - 5, w - 8, 5, Color("c8a040"))  # rubber matting
+			var sx := 16.0
+			while sx + 64.0 < w - 10.0:  # a slide on a tower, then a swing frame
+				p.R(sx, fy - 28, 3, 28, Color("c8453c"))
+				p.R(sx + 14, fy - 28, 3, 28, Color("c8453c"))
+				p.R(sx, fy - 30, 18, 3, Color("e8c040"))
+				p.ln(Vector2(sx + 17, fy - 26), Vector2(sx + 34, fy - 5), Color("3a7ab0"), 3.0)
+				p.R(sx + 40, fy - 30, 2, 30, Color("6a7078"))
+				p.R(sx + 62, fy - 30, 2, 30, Color("6a7078"))
+				p.R(sx + 40, fy - 30, 24, 2, Color("6a7078"))
+				p.R(sx + 48, fy - 28, 1, 14, Color("4a4a4a"))
+				p.R(sx + 46, fy - 14, 5, 2, Color("3f9a5a"))
+				sx += 84.0
+	if lit or night:
+		p.glow(w * 0.5, fy - 30, 40.0, 14.0, Color("ffe8a8"), 0.18)  # string lights over the deck after dark
+	_note(taken, 4.0, w - 4.0)
 
 
 # ---------------------------------------------------------------- group 2
