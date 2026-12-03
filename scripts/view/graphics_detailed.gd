@@ -14,6 +14,7 @@ const DetailTransport := preload("res://scripts/view/detail_transport.gd")
 const DetailPeople := preload("res://scripts/view/detail_people.gd")
 const DetailShops := preload("res://scripts/view/detail_shops.gd")
 const Furnish := preload("res://scripts/view/detail_furnish.gd")
+const DetailHall := preload("res://scripts/view/detail_hall.gd")
 const Pen := preload("res://scripts/view/detail_prims.gd")
 
 
@@ -71,6 +72,12 @@ func person(canvas: Object, x: int, feet: int, shirt: Color, skin: Color, apart:
 func road_car(canvas: Object, x: int, feet: int, _body: Color, dir: int, seed_v: int = 0) -> void:
 	var pen := Pen.new(canvas, Vector2(x, feet))
 	Furnish.car(pen, 0.0, 0.0, Color(DetailShops.CARS[seed_v % DetailShops.CARS.size()]), dir, true)
+
+
+## A metro train at the platform (#361), in the station's own colours with lit windows and sliding doors.
+func metro_train(canvas: Object, x: int, feet: int, dir: int, open: int, seed_v: int = 0) -> void:
+	var pen := Pen.new(canvas, Vector2(x, feet))
+	DetailHall.train(pen, dir, open, seed_v)
 
 
 func activity(canvas: Object, x: int, feet: int, act: int, frame: int, shirt: Color, skin: Color, prop: Color, white: Color, who: Dictionary = {}) -> void:

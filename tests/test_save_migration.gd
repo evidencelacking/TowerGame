@@ -86,6 +86,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			pass  # no layout change: the outdoor spaces append catalogue ids (#320)
 		57:
 			out.erase("districts")
+		58:
+			pass  # no array changes: the metro station spans the floor, widened by load_state (#361)
 	out["version"] = v - 1
 	return out
 

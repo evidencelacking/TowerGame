@@ -147,11 +147,15 @@ static func build() -> Dictionary:
 	}
 	out["metro"] = {
 		"hue": "civic", "look": "full",
-		"fixed": [[6, 9, 0, 16, "car"], [6, 9, 0, 16, "furn"], [0, 29, 0, 1, "furn"], [-16, 2, 32, 5, "furn", "c"], [-15, 3, 30, 3, "lamp", "c"], [8, 7, 0, 1, "lamp"]],
+		# The platform spans the whole floor (#361); the trains are drawn live (transit_look.gd), so the room holds
+		# the platform line, a lamp strip, and a tunnel mouth at each edge (a dark arch with a frame, a signal and rails).
+		"fixed": [[0, 29, 0, 1, "furn"], [-16, 2, 32, 5, "furn", "c"], [-15, 3, 30, 3, "lamp", "c"], [8, 7, 0, 1, "lamp"],
+			[0, 8, 24, 21, "furn"], [2, 10, 20, 19, "ink"], [1, 6, 22, 2, "furn"], [22, 5, 1, 1, "red"], [0, 27, 24, 1, "furn"],
+			[-24, 8, 24, 21, "furn", "r"], [-22, 10, 20, 19, "ink", "r"], [-23, 6, 22, 2, "furn", "r"], [-23, 5, 1, 1, "red", "r"], [-24, 27, 24, 1, "furn", "r"]],
 		"repeats": [
-			{"pad": 12, "every": 20, "lo": 0, "hi": 10, "shapes": [[0, 12, 10, 7, "window"], [0, 12, 10, 7, "furn"]]},
-			{"pad": 14, "every": 24, "lo": 0, "hi": 5, "shapes": [[0, 25, 5, 4, "ink"]]},
-			{"pad": 20, "every": 64, "lo": 0, "hi": 16, "avoid": 20, "shapes": [[0, 25, 16, 1, "furn"], [1, 26, 1, 4, "furn"], [14, 26, 1, 4, "furn"]], "spots": [[6, 30]]},
+			{"pad": 24, "every": 20, "lo": 0, "hi": 10, "reserve": 24, "shapes": [[0, 12, 10, 7, "window"], [0, 12, 10, 7, "furn"]]},
+			{"pad": 26, "every": 24, "lo": 0, "hi": 5, "reserve": 24, "shapes": [[0, 25, 5, 4, "ink"]]},
+			{"pad": 26, "every": 64, "lo": 0, "hi": 16, "reserve": 26, "avoid": 20, "shapes": [[0, 25, 16, 1, "furn"], [1, 26, 1, 4, "furn"], [14, 26, 1, 4, "furn"]], "spots": [[6, 30]]},
 		],
 		"upper": {
 			"fixed": [[-16, 2, 32, 5, "furn", "c"], [-15, 3, 30, 3, "lamp", "c"]],

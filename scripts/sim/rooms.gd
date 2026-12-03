@@ -270,7 +270,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		if floors.has_lobby_at(floor_number, column):
 			result["reason"] = OVERLAPS_LOBBY
 			return result
-		if floors.has_floor(floor_number, column):
+		if floors.has_floor(floor_number, column) or kind == "metro":  # the station carries its own floor (#361)
 			continue
 		new_units += 1
 		if floors.has_floor(floor_above(floor_number) if floor_number < 0 else floor_number - 1, column):  # basements rest on the floor above

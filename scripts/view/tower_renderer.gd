@@ -1381,6 +1381,9 @@ func _draw_transit(canvas: CanvasItem) -> void:
 	for item: Dictionary in _transit.scene(tower, _shaft_list(), _people_area()):
 		var id: int = item["id"]
 		var shirt: Color = types[id % types.size()]
+		if item["k"] == "t":  # a metro train at the platform (#361)
+			GraphicsStyle.current().metro_train(canvas, item["x"], item["feet"], item["dir"], item["open"], id)
+			continue
 		if item["k"] == "c":
 			GraphicsStyle.current().road_car(canvas, (item["x"] as int) - TransitLook.CAR_W / 2, item["feet"], shirt, item["dir"], id)
 			continue

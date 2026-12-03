@@ -89,6 +89,34 @@ func year() -> int:
 	return _year
 
 
+## Ticks in one day: the six periods added up.
+const DAY_TICKS := PERIOD_1_TICKS + PERIOD_2_TICKS + PERIOD_3_TICKS + PERIOD_4_TICKS + PERIOD_5_TICKS + PERIOD_6_TICKS
+## Metro trains per day (#361): they reach the platform evenly spaced, and the count does not depend on the day.
+const TRAINS_PER_DAY := 12
+
+
+## The day tick of train n (0 to TRAINS_PER_DAY - 1): n * DAY_TICKS / TRAINS_PER_DAY rounded up, so the twelve trains
+## are evenly spaced (212 or 213 ticks apart) and the first is at the start of the day. No randomness.
+static func train_tick(n: int) -> int:
+	return (n * DAY_TICKS + TRAINS_PER_DAY - 1) / TRAINS_PER_DAY
+
+
+## Which train reaches the platform at this tick of the day (0 to DAY_TICKS - 1), or -1 when none does.
+static func train_arriving(tick_of_day: int) -> int:
+	if tick_of_day < 0 or tick_of_day >= DAY_TICKS:
+		return -1
+	var n := tick_of_day * TRAINS_PER_DAY / DAY_TICKS  # the train, if any, whose rounded-up tick this is
+	return n if n < TRAINS_PER_DAY and train_tick(n) == tick_of_day else -1
+
+
+## The tick of the day now: the ticks of the finished periods plus those into this one.
+func tick_of_day() -> int:
+	var at := 0
+	for i in _period:
+		at += period_ticks(i)
+	return at + _ticks_in_period
+
+
 ## Ticks elapsed in the current period.
 func ticks_in_period() -> int:
 	return _ticks_in_period

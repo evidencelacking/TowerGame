@@ -117,6 +117,30 @@ func road_car(canvas: Object, x: int, feet: int, body: Color, dir: int, _seed: i
 	canvas.draw_rect(Rect2i(x + (24 if dir > 0 else 0), feet - 6, 2, 2), Color(1.0, 0.9, 0.6))
 
 
+## A metro train at the station platform (#361): x is its left edge, feet the platform it stands on, dir the way it
+## faces (1 right), open how far its doors stand open (0 to TransitLook.DOOR_MAX pixels each side), seed picks the
+## livery. TransitLook.TRAIN_W (160) wide, 26 tall.
+func metro_train(canvas: Object, x: int, feet: int, dir: int, open: int, seed_v: int = 0) -> void:
+	var w := 160
+	var body := Color(0.86, 0.89, 0.92)
+	var stripe := Color(0.23, 0.42, 0.66) if seed_v % 2 == 0 else Color(0.7, 0.3, 0.25)
+	var dark := Color(0.12, 0.13, 0.17)
+	canvas.draw_rect(Rect2i(x, feet - 26, w, 21), body)
+	canvas.draw_rect(Rect2i(x, feet - 12, w, 3), stripe)
+	canvas.draw_rect(Rect2i(x, feet - 9, w, 1), Color(0.91, 0.75, 0.25))
+	canvas.draw_rect(Rect2i(x + (w - 4 if dir > 0 else 0), feet - 24, 4, 14), Color(0.16, 0.2, 0.3))
+	canvas.draw_rect(Rect2i(x + (w - 2 if dir > 0 else 0), feet - 8, 2, 2), Color(1.0, 0.9, 0.6))
+	for i: int in 4:  # four cars, each with a door in the middle and a window either side
+		var cx := x + 4 + i * 39
+		canvas.draw_rect(Rect2i(cx, feet - 22, 12, 8), dark)
+		canvas.draw_rect(Rect2i(cx + 26, feet - 22, 12, 8), dark)
+		canvas.draw_rect(Rect2i(cx + 14, feet - 24, 10, 19), Color(0.54, 0.58, 0.64))
+		if open > 0:  # the doors slide apart onto the lit inside
+			canvas.draw_rect(Rect2i(cx + 19 - open, feet - 23, open * 2, 18), Color(0.95, 0.85, 0.55))
+		canvas.draw_rect(Rect2i(cx + 3, feet - 5, 9, 5), dark)  # bogies
+		canvas.draw_rect(Rect2i(cx + 26, feet - 5, 9, 5), dark)
+
+
 ## A person resting on a recipe spot, doing an activity.
 func activity(canvas: Object, x: int, feet: int, act: int, frame: int, shirt: Color, skin: Color, prop: Color, white: Color, _who: Dictionary = {}) -> void:
 	ActivityLook.draw(canvas, x, feet, act, frame, shirt, skin, prop, white)
