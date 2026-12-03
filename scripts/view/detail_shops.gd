@@ -19,6 +19,7 @@ const NARROW := 76.0  ## A piece no wider than this counts as standing at the se
 const REACH := 16.0
 const SUITE := -1  ## RoomRecipes.SUITE.
 const CARS: Array[String] = ["c8453c", "5a7fb4", "e8b458", "3f8a52", "8a94a4", "8a6ab0"]
+const AWNINGS: Array[String] = ["8a6ab0", "3f8a52", "e0457a", "2a9ab0", "8a5f3a", "e0a83a", "e8742a", "e87aa8"]  ## Awning stripes of looks 4 to 11 (#518).
 const BINS: Array[String] = ["3a6aa8", "3f8a52", "d0a030", "a8453c"]
 
 
@@ -292,6 +293,89 @@ static func _retail(p: Object, w: float, yt: float, fy: float, seats: Array, lit
 			for c: float in seats:
 				Furnish.flower_stand(p, c, fy, 36.0, id + int(c))
 				_note(taken, c - 18.0, c + 18.0)
+		4:  # a trading card store: a binder wall, then counters of cards and a play table, in turn at the seats
+			Furnish.binder_wall(p, 8.0, yt + 12.0, w - 16.0, 14.0, id)
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 3 == 2:
+					Furnish.play_table(p, c, fy, 34.0)
+					_note(taken, c - 24.0, c + 24.0)
+				else:
+					Furnish.card_counter(p, c, fy, 32.0, id + int(c))
+					_note(taken, c - 16.0, c + 16.0)
+		5:  # a Monster Trainer Academy: our own emblem and a trophy shelf on the wall, a mat at every seat, a dummy at every other
+			Furnish.academy_emblem(p, w * 0.5 - 20.0, yt + 10.0, 9.0, lit)
+			Furnish.trophy_shelf(p, w - 68.0, yt + 28.0, 60.0)
+			for i: int in seats.size():
+				var c: float = seats[i]
+				Furnish.training_mat(p, c, fy, 34.0)
+				if i % 2 == 1:
+					Furnish.training_dummy(p, c, fy)
+				_note(taken, c - 20.0, c + 20.0)
+		6:  # a record store: a neon bar and posters on the wall, crates at the seats and a listening booth in turn
+			Furnish.neon_bar(p, w * 0.5, yt + 12.0, 70.0, lit)
+			Scenes.poster(p, 12.0, yt + 22.0, id)
+			Scenes.poster(p, w - 30.0, yt + 22.0, id + 1)
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 3 == 2:
+					Furnish.listening_booth(p, c - 20.0, fy, 40.0, lit)
+					_note(taken, c - 20.0, c + 20.0)
+				else:
+					Furnish.record_crate(p, c, fy, 30.0, id + int(c))
+					_note(taken, c - 15.0, c + 15.0)
+		7:  # fishing and tackle: a lure pegboard on the wall, rod racks at the seats and an aquarium in turn
+			Furnish.lure_board(p, 8.0, yt + 12.0, 56.0, 28.0, id)
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 3 == 2:
+					Furnish.aquarium(p, c - 20.0, fy, 40.0, lit)
+					_note(taken, c - 20.0, c + 20.0)
+				else:
+					Furnish.rod_rack(p, c - 14.0, fy, 28.0)
+					_note(taken, c - 14.0, c + 14.0)
+		8:  # a bookshop: bookcases at the seats, and in turn an armchair with a warm lamp
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 3 == 1:
+					Scenes.armchair(p, c - 8.0, fy, 1, Color("8a3a3a"))
+					Furnish.reading_lamp(p, c + 16.0, fy, lit)
+					_note(taken, c - 22.0, c + 22.0)
+				else:
+					Scenes.bookcase(p, c - 14.0, fy, 28.0, 52.0)
+					_note(taken, c - 14.0, c + 14.0)
+		9:  # a toy store: bright shelves, a block tower and a rocking horse in turn at the seats
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 3 == 1:
+					Furnish.block_tower(p, c, fy, id + i)
+					_note(taken, c - 12.0, c + 12.0)
+				elif i % 3 == 2:
+					Furnish.rocking_horse(p, c, fy)
+					_note(taken, c - 15.0, c + 15.0)
+				else:
+					Furnish.toy_shelf(p, c, fy, 30.0, id + int(c))
+					_note(taken, c - 15.0, c + 15.0)
+		10:  # a bike shop: bikes on the wall, a repair stand or a tyre stack at each seat
+			Furnish.bike_wall(p, 8.0, yt + 14.0, w - 16.0, id)
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 2 == 0:
+					Furnish.repair_stand(p, c, fy, id + i)
+					_note(taken, c - 16.0, c + 24.0)
+				else:
+					Furnish.tyre_stack(p, c, fy, 3)
+					_note(taken, c - 12.0, c + 12.0)
+		11:  # a pet shop: a fish-tank wall, cages at the seats and a food shelf in turn
+			Furnish.fish_tank_wall(p, 8.0, yt + 12.0, w - 16.0, 26.0, lit, id)
+			for i: int in seats.size():
+				var c: float = seats[i]
+				if i % 3 == 2:
+					Furnish.pet_food_shelf(p, c, fy, 40.0, 44.0, id)
+					_note(taken, c - 20.0, c + 20.0)
+				else:
+					Furnish.cage_stack(p, c, fy, 28.0, id + int(c))
+					_note(taken, c - 14.0, c + 14.0)
 		SUITE:  # a department store: aisles of shelving, a shop window at the end
 			Furnish.shop_window(p, w - 28.0, yt + 14.0, 20.0, 40.0, night, id)
 			for c: float in seats:
@@ -305,6 +389,8 @@ static func _retail(p: Object, w: float, yt: float, fy: float, seats: Array, lit
 			Furnish.till(p, w - 68.0, fy, 60.0, lit)
 			_note(taken, w - 68.0, w - 8.0)
 	var stripe := Color("b8353a") if variant == 0 else Color("3a6a8a")
+	if variant >= 4 and variant <= 11:  # each new look has its own awning colour
+		stripe = Color(AWNINGS[variant - 4])
 	Furnish.awning(p, 4.0, yt + 4.0, w - 8.0, stripe, Color("f4ecdc"))
 
 
