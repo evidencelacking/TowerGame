@@ -155,7 +155,119 @@ static func _retail() -> Array:
 				[13, 20, 4, 4, "furn"], [14, 16, 1, 4, "green"], [13, 14, 3, 3, "accent"], [2, 2, 12, 1, "lamp"]], "spots": [[6, 30]]},
 		],
 	}
-	return [clothes, electronics, florist]
+	return [clothes, electronics, florist, _cards(), _academy(), _records(), _fishing(), _books(), _toys(), _bikes(), _pets()]
+
+
+## Retail looks 4 to 11 (#517): the owner's shop list. Generic shapes and colours only, no brands or characters.
+## Trading cards: glass counters of card rows, a binder wall, a play table with two stools.
+static func _cards() -> Dictionary:
+	return {
+		"fixed": [[-30, 4, 28, 9, "furn", "r"], [-28, 6, 3, 5, "red", "r"], [-24, 6, 3, 5, "gold", "r"], [-20, 6, 3, 5, "green", "r"], [-16, 6, 3, 5, "white", "r"],
+			[-12, 6, 3, 5, "accent", "r"], [-8, 6, 3, 5, "red", "r"],
+			[-28, 22, 22, 1, "furn", "r"], [-27, 23, 1, 7, "furn", "r"], [-8, 23, 1, 7, "furn", "r"], [-26, 20, 3, 2, "white", "r"], [-12, 20, 3, 2, "gold", "r"],
+			[-32, 25, 4, 1, "furn", "r"], [-31, 26, 1, 4, "furn", "r"], [-5, 25, 4, 1, "furn", "r"], [-4, 26, 1, 4, "furn", "r"]],
+		"repeats": [{"pad": 4, "every": 24, "lo": 0, "hi": 22, "reserve": 40, "shapes": [
+			[0, 21, 22, 9, "furn"], [1, 22, 20, 1, "furn"], [2, 24, 2, 3, "red"], [5, 24, 2, 3, "gold"], [8, 24, 2, 3, "green"], [11, 24, 2, 3, "white"],
+			[14, 24, 2, 3, "accent"], [17, 24, 2, 3, "red"], [2, 2, 16, 1, "lamp"]], "spots": [[10, 30]]}],
+		"spots": [[-17, 30, "r"]],
+	}
+
+
+## Monster Trainer Academy: a striped mat, target dummies, a trophy shelf and a round emblem of our own.
+static func _academy() -> Dictionary:
+	return {
+		"fixed": [[-4, 3, 8, 10, "red", "c"], [-6, 5, 12, 6, "red", "c"], [-2, 6, 4, 4, "gold", "c"],
+			[-28, 10, 26, 1, "furn", "r"], [-28, 18, 26, 1, "furn", "r"], [-28, 10, 1, 8, "furn", "r"], [-3, 10, 1, 8, "furn", "r"],
+			[-25, 6, 3, 4, "gold", "r"], [-19, 7, 3, 3, "gold", "r"], [-13, 6, 3, 4, "white", "r"], [-7, 7, 3, 3, "gold", "r"],
+			[-24, 14, 3, 4, "red", "r"], [-14, 14, 3, 4, "gold", "r"], [-28, 2, 20, 1, "lamp", "r"]],
+		"repeats": [
+			{"pad": 4, "every": 12, "lo": 0, "hi": 12, "reserve": 36, "shapes": [[0, 28, 12, 2, "green"], [0, 28, 6, 2, "white"]], "spots": [[6, 30]]},
+			{"pad": 8, "every": 24, "lo": 0, "hi": 8, "reserve": 40, "shapes": [
+				[3, 20, 2, 8, "furn"], [0, 12, 8, 8, "gold"], [2, 7, 4, 5, "gold"], [1, 13, 6, 5, "red"], [3, 15, 2, 1, "white"]]},
+		],
+		"spots": [[-16, 30, "r"]],
+	}
+
+
+## Record store: crate bins of coloured spines under a poster wall, and a listening booth with a headphone stand.
+static func _records() -> Dictionary:
+	return {
+		"fixed": [[-26, 10, 14, 20, "furn", "r"], [-24, 12, 10, 8, "window", "r"], [-24, 12, 10, 8, "furn", "r"], [-22, 22, 6, 1, "furn", "r"],
+			[-8, 18, 1, 12, "furn", "r"], [-10, 16, 5, 2, "ink", "r"], [-10, 29, 5, 1, "furn", "r"], [-26, 2, 14, 1, "lamp", "r"]],
+		"repeats": [{"pad": 4, "every": 20, "lo": 0, "hi": 18, "reserve": 40, "shapes": [
+			[1, 4, 7, 10, "red"], [10, 5, 7, 9, "accent"], [3, 7, 3, 3, "gold"], [12, 7, 3, 3, "white"],
+			[0, 22, 18, 8, "furn"], [1, 19, 2, 3, "red"], [3, 18, 2, 4, "gold"], [5, 19, 2, 3, "green"], [7, 18, 2, 4, "white"],
+			[9, 19, 2, 3, "accent"], [11, 18, 2, 4, "red"], [13, 19, 2, 3, "gold"], [15, 18, 2, 4, "green"], [1, 2, 14, 1, "lamp"]], "spots": [[9, 30]]}],
+		"spots": [[-19, 30, "r"]],
+	}
+
+
+## Fishing and tackle: a tall rod rack, a lure pegboard, a small aquarium and a cooler.
+static func _fishing() -> Dictionary:
+	return {
+		"fixed": [[34, 6, 18, 14, "furn"], [36, 8, 2, 2, "red"], [40, 8, 2, 2, "gold"], [44, 8, 2, 2, "green"], [48, 8, 2, 2, "white"],
+			[36, 14, 2, 2, "gold"], [40, 14, 2, 2, "red"], [44, 14, 2, 2, "accent"], [48, 14, 2, 2, "green"], [34, 2, 18, 1, "lamp"],
+			[-30, 14, 16, 8, "window", "r"], [-30, 14, 16, 8, "furn", "r"], [-26, 17, 3, 1, "gold", "r"], [-20, 18, 2, 1, "red", "r"], [-18, 15, 1, 6, "green", "r"],
+			[-31, 22, 18, 1, "furn", "r"], [-30, 23, 1, 7, "furn", "r"], [-14, 23, 1, 7, "furn", "r"],
+			[-11, 21, 11, 1, "furn", "r"], [-10, 22, 9, 8, "accent", "r"], [-8, 19, 5, 2, "furn", "r"]],
+		"repeats": [{"pad": 4, "every": 14, "lo": 0, "hi": 12, "reserve": 50, "max": 2, "shapes": [
+			[0, 26, 12, 4, "furn"], [1, 4, 1, 22, "wood"], [4, 2, 1, 24, "wood"], [7, 5, 1, 21, "wood"], [10, 3, 1, 23, "wood"], [0, 22, 12, 1, "furn"]], "spots": [[6, 30]]}],
+		"spots": [[-22, 30, "r"]],
+	}
+
+
+## Bookshop: tall bookcases of varied spines, a reading armchair and a standing lamp.
+static func _books() -> Dictionary:
+	return {
+		"fixed": [[-26, 18, 4, 12, "red", "r"], [-26, 24, 16, 6, "red", "r"], [-12, 22, 3, 8, "red", "r"], [-24, 16, 2, 2, "gold", "r"],
+			[-8, 12, 1, 18, "furn", "r"], [-11, 8, 7, 4, "lamp", "r"]],
+		"repeats": [{"pad": 4, "every": 20, "lo": 0, "hi": 18, "reserve": 34, "shapes": [
+			[0, 4, 18, 26, "furn"], [1, 12, 16, 1, "furn"], [1, 21, 16, 1, "furn"],
+			[2, 7, 2, 5, "red"], [4, 6, 2, 6, "gold"], [6, 8, 2, 4, "green"], [8, 7, 2, 5, "white"], [10, 6, 2, 6, "accent"], [12, 8, 2, 4, "red"], [14, 7, 2, 5, "gold"],
+			[2, 15, 2, 6, "green"], [4, 14, 3, 7, "red"], [7, 15, 2, 6, "gold"], [9, 14, 2, 7, "white"], [11, 15, 3, 6, "accent"], [14, 14, 2, 7, "green"],
+			[2, 1, 14, 1, "lamp"]], "spots": [[9, 30]]}],
+		"spots": [[-18, 30, "r"]],
+	}
+
+
+## Toy store: low colourful shelves, a block tower, a ball pit and a rocking horse.
+static func _toys() -> Dictionary:
+	return {
+		"fixed": [[42, 24, 6, 6, "red"], [48, 24, 6, 6, "gold"], [45, 18, 6, 6, "green"], [47, 12, 4, 6, "accent"],
+			[-40, 24, 22, 6, "furn", "r"], [-38, 21, 3, 3, "red", "r"], [-33, 20, 3, 3, "gold", "r"], [-28, 21, 3, 3, "green", "r"], [-23, 20, 3, 3, "accent", "r"],
+			[-14, 18, 10, 5, "wood", "r"], [-6, 14, 4, 5, "wood", "r"], [-13, 23, 1, 5, "wood", "r"], [-6, 23, 1, 5, "wood", "r"], [-15, 28, 12, 1, "furn", "r"]],
+		"repeats": [{"pad": 4, "every": 18, "lo": 0, "hi": 16, "reserve": 44, "max": 2, "shapes": [
+			[0, 20, 16, 10, "furn"], [1, 25, 14, 1, "furn"], [2, 16, 3, 4, "red"], [6, 17, 3, 3, "gold"], [10, 16, 4, 4, "green"],
+			[2, 21, 4, 4, "accent"], [7, 22, 3, 3, "white"], [11, 21, 3, 4, "red"], [2, 2, 12, 1, "lamp"]], "spots": [[8, 30]]}],
+		"spots": [[-30, 30, "r"]],
+	}
+
+
+## Bike shop: bikes hanging on a wall rail, a repair stand and a stack of tyres.
+static func _bikes() -> Dictionary:
+	return {
+		"fixed": [[6, 6, 56, 1, "furn"], [6, 2, 40, 1, "lamp"],
+			[-28, 14, 2, 16, "furn", "r"], [-28, 14, 10, 2, "gold", "r"], [-32, 28, 10, 2, "furn", "r"], [-20, 16, 2, 3, "red", "r"],
+			[-12, 27, 10, 3, "ink", "r"], [-11, 24, 8, 3, "ink", "r"], [-10, 21, 6, 3, "ink", "r"]],
+		"repeats": [{"pad": 6, "every": 20, "lo": 0, "hi": 16, "reserve": 34, "shapes": [
+			[4, 7, 1, 3, "furn"], [0, 12, 7, 8, "furn"], [9, 12, 7, 8, "furn"], [3, 10, 10, 2, "red"], [3, 8, 3, 1, "ink"], [12, 8, 3, 1, "ink"]], "spots": [[8, 30]]}],
+		"spots": [[-24, 30, "r"]],
+	}
+
+
+## Pet shop: stacked cages, a fish tank wall, a pet-food shelf and a pet bed.
+static func _pets() -> Dictionary:
+	return {
+		"fixed": [[42, 6, 18, 14, "window"], [42, 6, 18, 14, "furn"], [45, 10, 3, 1, "gold"], [52, 13, 2, 1, "red"], [48, 16, 3, 1, "white"], [55, 15, 1, 5, "green"],
+			[42, 20, 18, 10, "furn"], [42, 2, 18, 1, "lamp"],
+			[-30, 8, 1, 22, "furn", "r"], [-15, 8, 1, 22, "furn", "r"], [-30, 14, 16, 1, "furn", "r"], [-30, 22, 16, 1, "furn", "r"],
+			[-29, 9, 4, 5, "red", "r"], [-24, 10, 4, 4, "gold", "r"], [-19, 9, 4, 5, "green", "r"], [-29, 17, 4, 5, "accent", "r"], [-24, 17, 4, 5, "white", "r"], [-19, 18, 3, 4, "red", "r"],
+			[-12, 26, 10, 4, "accent", "r"], [-11, 25, 8, 1, "white", "r"]],
+		"repeats": [{"pad": 4, "every": 18, "lo": 0, "hi": 16, "reserve": 40, "max": 2, "shapes": [
+			[0, 6, 16, 10, "furn"], [0, 17, 16, 10, "furn"], [5, 7, 1, 8, "furn"], [10, 7, 1, 8, "furn"], [5, 18, 1, 8, "furn"], [10, 18, 1, 8, "furn"],
+			[2, 12, 3, 3, "gold"], [12, 23, 3, 3, "white"], [0, 27, 16, 3, "furn"]], "spots": [[8, 30]]}],
+		"spots": [[-22, 30, "r"]],
+	}
 
 
 ## Suite recipes (#276): what neighbouring rooms of one kind become when they join. They span any width of

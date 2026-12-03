@@ -69,7 +69,9 @@ static func valid_ints(ints: Array) -> bool:
 	return true
 
 
-func load_ints(ints: Array) -> void:
+## rooms, when given, drops looks for rooms that no longer stand (a stale or hand-edited save).
+func load_ints(ints: Array, rooms: Object = null) -> void:
 	chosen = {}
 	for k in range(1, ints.size(), 2):
-		chosen[ints[k]] = ints[k + 1]
+		if rooms == null or rooms.has_room(ints[k]):
+			chosen[ints[k]] = ints[k + 1]

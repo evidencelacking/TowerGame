@@ -208,4 +208,4 @@ static func run(check: Callable) -> void:
 	old["version"] = 53
 	var up := Migration.migrate(old, TowerSim.SAVE_VERSION)
 	var loaded := TowerSim.new(1, 1)
-	check.call(not up.is_empty() and int(up["version"]) == TowerSim.SAVE_VERSION and loaded.load_state(old) and loaded.state_hash() == s.state_hash(), "save: a v53 save is migrated to v54 and loads")
+	check.call(not up.is_empty() and int(up["version"]) == TowerSim.SAVE_VERSION and loaded.load_state(old) and loaded.state_hash() == s.state_hash(), "save: a v53 save is migrated to the current version and loads")

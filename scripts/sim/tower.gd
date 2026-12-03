@@ -997,7 +997,7 @@ func load_state(data: Dictionary) -> bool:
 	festival.load_ints(festival_ints)
 	wedding.load_ints(wedding_ints)
 	theatre.load_ints(theatre_ints)
-	looks.load_ints(looks_ints)
+	looks.load_ints(looks_ints, rooms)
 	last_refusal = data["last_refusal"]
 	tick = data["tick"]
 	rng.state = data["rng_state"]

@@ -93,6 +93,10 @@ static func run(check: Callable) -> void:
 	var bad := t.save()
 	bad["looks"] = [1, office, -4]
 	check.call(not TowerSim.new(1, 1).load_state(bad), "looks: a save holding a negative look is refused")
+	var stale := t.save()
+	stale["looks"] = [2, retail, 7, 999999, 3]
+	var stale_copy := TowerSim.new(1, 1)
+	check.call(stale_copy.load_state(stale) and stale_copy.looks.chosen.size() == 1 and stale_copy.looks.look_of(retail) == 7, "looks: a look saved for a room that no longer stands is dropped on load")
 
 	# A look is art only: money and people run the same with and without a choice.
 	var plain := _tower()

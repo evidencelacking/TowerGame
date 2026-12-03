@@ -21,7 +21,7 @@ static func run(check: Callable) -> void:
 	var poses_bad: Array[String] = []
 	for kind: String in KINDS:
 		var count := RoomRecipes.variant_count(kind)
-		counts_ok = counts_ok and count >= 3 and count <= 5
+		counts_ok = counts_ok and count >= 3 and count <= 12
 		var catalogue_w: int = int(CatalogueScript.field(kind, "width")) * VC.CELL_W
 		var seen: Dictionary = {}
 		for variant: int in count:
@@ -53,7 +53,7 @@ static func run(check: Callable) -> void:
 				thin.append("%s v%d" % [kind, variant])
 			seen[str(here["shapes"])] = true
 		check.call(seen.size() == count, "variants: every %s variant draws differently (%d of %d)" % [kind, seen.size(), count])
-	check.call(counts_ok, "variants: offices, restaurants, food and shops each have 3 to 5 looks")
+	check.call(counts_ok, "variants: offices, restaurants, food and shops each have 3 to 12 looks")
 	check.call(shapes_bad.is_empty(), "variants: shapes lie inside the room at every width (%s)" % str(shapes_bad.slice(0, 3)))
 	check.call(spots_bad.is_empty(), "variants: spots lie inside the room at every width (%s)" % str(spots_bad.slice(0, 3)))
 	check.call(poses_bad.is_empty(), "variants: figures on a variant's spots stay inside the room (%s)" % str(poses_bad.slice(0, 3)))
