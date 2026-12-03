@@ -463,3 +463,338 @@ static func parking_sign(p: Object, cx: float, y: float, on: bool) -> void:
 	p.R(cx - 5, y + 5, 10, 3, Color("f4f0e6"))
 	p.R(cx + 3, y + 5, 3, 9, Color("f4f0e6"))
 	p.R(cx - 5, y + 12, 10, 3, Color("f4f0e6"))
+
+
+# ---------------------------------------------------------------- new retail looks (#518)
+# Generic shapes and colours only: no brands, franchises or recognisable characters.
+
+const CARD_BACKS: Array[String] = ["3a6aa8", "c8453c", "e0a83a", "3f8a52", "8a6ab0", "2a2f3c"]
+const SPINES: Array[String] = ["c8606a", "e8b458", "5a7fb4", "f4f0e6", "5a9a7a", "8a6ab0"]
+const TOYS: Array[String] = ["c8453c", "e0a83a", "3f8a52", "3a6aa8", "e87aa8", "8a6ab0"]
+
+
+## A glass display counter centred on cx with rows of trading cards (small coloured rectangles) under the glass.
+static func card_counter(p: Object, cx: float, fy: float, w: float, seed_v: int) -> void:
+	p.shadow(cx, fy, w * 0.55, 0.5)
+	p.item(cx - w * 0.5, fy - 20, w, 20, Color("3a4052"), 1.5)
+	p.R(cx - w * 0.5 + 2, fy - 18, w - 4, 8, Color("1a2030"))
+	for i: int in maxi(int((w - 6.0) / 5.0), 1):
+		var c := Color(CARD_BACKS[(i + seed_v) % CARD_BACKS.size()])
+		p.R(cx - w * 0.5 + 3 + i * 5, fy - 17, 4, 6, c)
+		p.R(cx - w * 0.5 + 3 + i * 5, fy - 17, 4, 1, c.lightened(0.4))
+	p.GW(cx - w * 0.5 + 2, fy - 18, w - 4, 8, Color(0.6, 0.8, 1.0))
+	p.item(cx - w * 0.5 - 1, fy - 24, w + 2, 4, Color("c8d4e0"), 1.0)
+	for i: int in maxi(int((w - 6.0) / 7.0), 1):  # a few cards standing up on the top
+		var c := Color(CARD_BACKS[(i * 2 + seed_v) % CARD_BACKS.size()])
+		p.R(cx - w * 0.5 + 3 + i * 7, fy - 31, 4, 7, c)
+		p.R(cx - w * 0.5 + 4 + i * 7, fy - 30, 2, 3, c.lightened(0.45))
+
+
+## A wall of binders: x..x+w, y..y+h, rows of spines in card colours with a pale label on each.
+static func binder_wall(p: Object, x: float, y: float, w: float, h: float, seed_v: int) -> void:
+	p.item(x, y, w, h, Color("5a3a28"), 1.0)
+	var rows := maxi(int(h / 10.0), 1)
+	for r: int in rows:
+		var ry := y + 2.0 + r * (h - 4.0) / rows
+		for i: int in maxi(int((w - 4.0) / 5.0), 1):
+			var c := Color(CARD_BACKS[(i + r * 2 + seed_v) % CARD_BACKS.size()])
+			p.R(x + 2 + i * 5, ry, 4, (h - 4.0) / rows - 1.0, c)
+			p.R(x + 3 + i * 5, ry + 2, 2, 2, Color("f4f0e6"))
+		p.R(x + 1, ry + (h - 4.0) / rows - 1.0, w - 2, 1, Color("8a5f3a"))
+
+
+## A round play table centred on cx with two stools and a couple of cards laid out.
+static func play_table(p: Object, cx: float, fy: float, w: float) -> void:
+	p.shadow(cx, fy, w * 0.55, 0.5)
+	p.item(cx - w * 0.5, fy - 18, w, 4, Color("2a6a4a"), 1.5)
+	p.R(cx - 2, fy - 14, 4, 14, Color("5a3a28"))
+	p.R(cx - 6, fy - 2, 12, 2, Color("3a2a1c"))
+	p.R(cx - 6, fy - 21, 4, 3, Color("f4f0e6"))
+	p.R(cx + 3, fy - 21, 4, 3, Color("e0a83a"))
+	for sx: float in [cx - w * 0.5 - 7.0, cx + w * 0.5 + 3.0]:
+		p.item(sx, fy - 10, 5, 3, Color("c8453c"), 0.0, false)
+		p.R(sx + 2, fy - 7, 1, 7, Color("5a3a28"))
+
+
+## A padded training mat centred on cx.
+static func training_mat(p: Object, cx: float, fy: float, w: float) -> void:
+	p.item(cx - w * 0.5, fy - 4, w, 4, Color("3a6aa8"), 1.0)
+	p.R(cx - w * 0.5 + 2, fy - 3, w - 4, 1, Color("5a8ac8"))
+	p.R(cx - 1, fy - 4, 2, 4, Color("f4f0e6"))
+
+
+## A training dummy centred on cx: a post, a round torso and head.
+static func training_dummy(p: Object, cx: float, fy: float) -> void:
+	p.shadow(cx, fy, 8, 0.45)
+	p.R(cx - 1, fy - 20, 2, 20, Color("5a3a28"))
+	p.R(cx - 6, fy - 3, 12, 3, Color("3a2a1c"))
+	p.item(cx - 6, fy - 36, 12, 16, Color("c89a62"), 4.0)
+	p.R(cx - 4, fy - 30, 8, 2, Color("8a5f3a"))
+	p.item(cx - 4, fy - 46, 8, 8, Color("d8b078"), 3.0)
+	p.R(cx - 9, fy - 34, 3, 3, Color("a87a4c"))
+	p.R(cx + 6, fy - 34, 3, 3, Color("a87a4c"))
+
+
+## A trophy shelf: a plank with cups, medals and a ribbon, x..x+w with the plank at y.
+static func trophy_shelf(p: Object, x: float, y: float, w: float) -> void:
+	p.item(x, y, w, 3, Color("8a5f3a"), 0.0)
+	for i: int in maxi(int((w - 4.0) / 12.0), 1):
+		var tx := x + 4.0 + i * 12.0
+		if i % 3 == 2:
+			p.item(tx, y - 8, 6, 8, Color("c8453c"), 1.0, false)
+			p.R(tx + 2, y - 10, 2, 3, Color("f4f0e6"))
+		else:
+			p.R(tx + 2, y - 3, 4, 3, Color("a07820"))
+			p.item(tx, y - 11, 8, 8, Color("e8b830"), 2.0, false)
+			p.R(tx + 2, y - 9, 1, 4, Color("fff0a0"))
+
+
+## Our own emblem: a round badge with a split band and a centre dot, centred on cx at y. Glows when lit.
+static func academy_emblem(p: Object, cx: float, y: float, r: float, on: bool) -> void:
+	p.ell(cx, y + r, r + 1, r + 1, Color("1a2030"))
+	p.ell(cx, y + r, r, r, Color("c8453c"))
+	p.R(cx - r + 1, y + r, r * 2 - 2, r * 0.5, Color("f4f0e6"))
+	p.R(cx - r, y + r - 1, r * 2, 2, Color("1a2030"))
+	p.ell(cx, y + r, 3, 3, Color("f4f0e6"))
+	p.ell(cx, y + r, 1.5, 1.5, Color("1a2030"))
+	if on:
+		p.glow(cx, y + r, r * 3.0, r * 2.5, Color("ff9a8a"), 0.5)
+
+
+## A record crate centred on cx: a wooden box with sleeves standing up in it.
+static func record_crate(p: Object, cx: float, fy: float, w: float, seed_v: int) -> void:
+	p.shadow(cx, fy, w * 0.55, 0.5)
+	p.item(cx - w * 0.5, fy - 14, w, 14, Color("8a5f3a"), 1.0)
+	for i: int in maxi(int((w - 4.0) / 4.0), 1):
+		var c := Color(SPINES[(i + seed_v) % SPINES.size()])
+		p.R(cx - w * 0.5 + 2 + i * 4, fy - 24 + (i % 3), 3, 11 - (i % 3), c)
+	p.R(cx - w * 0.5 + 1, fy - 13, w - 2, 1, Color("5a3a28"))
+	p.R(cx - w * 0.5 + 2, fy - 3, 2, 3, Color("3a2a1c"))
+	p.R(cx + w * 0.5 - 4, fy - 3, 2, 3, Color("3a2a1c"))
+
+
+## A listening booth: a boxed corner with a window, headphones on a hook and a small turntable; left edge x.
+static func listening_booth(p: Object, x: float, fy: float, w: float, on: bool) -> void:
+	p.shadow(x + w * 0.5, fy, w * 0.55, 0.5)
+	p.item(x, fy - 46, w, 46, Color("3a3050"), 1.5)
+	p.item(x + 4, fy - 40, w - 8, 22, Color("1a2030"), 1.0)
+	if on:
+		p.GR(x + 5, fy - 39, w - 10, 20, Color("6a5aa8"))
+		p.GW(x + 4, fy - 40, w - 8, 22, Color("c0b0ff"))
+	p.item(x + 6, fy - 16, w - 12, 5, Color("c8d4e0"), 1.0)
+	p.ell(x + w * 0.5, fy - 18, 6, 2, Color("1a1a22"))
+	p.R(x + w * 0.5 - 1, fy - 19, 2, 1, Color("c8453c"))
+	p.R(x + w - 7, fy - 36, 2, 6, Color("5a5a66"))
+	p.ell(x + w - 6, fy - 28, 4, 3, Color("c8453c"))
+
+
+## A neon bar on the wall, centred on cx at y: a slim tube shape with end caps (no text needed). Glows when on.
+static func neon_bar(p: Object, cx: float, y: float, w: float, on: bool) -> void:
+	p.item(cx - w * 0.5 - 2, y - 2, w + 4, 9, Color("1a2030"), 1.5)
+	if on:
+		p.GR(cx - w * 0.5, y, w, 5, Color("ff5aa8"))
+		p.R(cx - w * 0.5 + 2, y + 1, w - 4, 1, Color("ffd0e8"))
+		p.glow(cx, y + 3, w * 0.7, 14.0, Color("ff5aa8"), 0.55)
+	else:
+		p.R(cx - w * 0.5, y, w, 5, Color("8a4a68"))
+	p.ell(cx - w * 0.5 + 4, y + 2.5, 2, 2, Color("f4f0e6") if on else Color("a89a98"))
+
+
+## A rod rack: a pegged board with fishing rods leaning in it, left edge x.
+static func rod_rack(p: Object, x: float, fy: float, w: float) -> void:
+	p.shadow(x + w * 0.5, fy, w * 0.55, 0.45)
+	p.item(x, fy - 8, w, 8, Color("8a5f3a"), 1.0)
+	for i: int in maxi(int((w - 4.0) / 5.0), 1):
+		var rx := x + 3.0 + i * 5.0
+		var top := 46.0 - (i % 3) * 5.0
+		p.R(rx, fy - top, 1, top - 6.0, Color("5a3a28") if i % 2 == 0 else Color("2a2f3c"))
+		p.R(rx - 1, fy - 20, 3, 4, Color("c8d4e0"))
+		p.R(rx, fy - top, 3, 1, Color("c8d4e0"))
+
+
+## A lure pegboard: x..x+w, y..y+h, small coloured lures hung on hooks.
+static func lure_board(p: Object, x: float, y: float, w: float, h: float, seed_v: int) -> void:
+	p.item(x, y, w, h, Color("c89a62"), 1.0)
+	for r: int in maxi(int((h - 4.0) / 8.0), 1):
+		for i: int in maxi(int((w - 4.0) / 8.0), 1):
+			var c := Color(TOYS[(i + r * 2 + seed_v) % TOYS.size()])
+			var lx := x + 4.0 + i * 8.0
+			var ly := y + 3.0 + r * 8.0
+			p.R(lx + 1, ly, 1, 2, Color("8a94a4"))
+			p.ell(lx + 1.5, ly + 4.0, 2, 2.5, c)
+			p.R(lx + 1, ly + 3, 1, 1, Color("f4f0e6"))
+
+
+## An aquarium on a stand: x is the left edge. Lit, it glows (and at night lights the floor).
+static func aquarium(p: Object, x: float, fy: float, w: float, on: bool) -> void:
+	p.shadow(x + w * 0.5, fy, w * 0.55, 0.5)
+	p.item(x, fy - 12, w, 12, Color("3a4052"), 1.0)
+	p.item(x - 1, fy - 40, w + 2, 28, Color("c8d4e0"), 1.5)
+	p.R(x + 2, fy - 38, w - 4, 24, Color("2a6a8a"))
+	if on:
+		p.GR(x + 2, fy - 38, w - 4, 24, Color("5ac0d8"))
+		p.glow(x + w * 0.5, fy - 26, w * 1.0, 26.0, Color("5ac0d8"), 0.5)
+	p.R(x + 2, fy - 16, w - 4, 2, Color("d8c890"))
+	p.R(x + 5, fy - 22, 2, 6, Color("3f8a52"))
+	p.R(x + w - 8, fy - 24, 2, 8, Color("3f8a52"))
+	p.ell(x + w * 0.35, fy - 30, 3, 2, Color("e87a3a"))
+	p.ell(x + w * 0.65, fy - 25, 3, 2, Color("f0d030"))
+
+
+## A reading lamp: a floor lamp with a warm shade centred on cx. Lit it glows.
+static func reading_lamp(p: Object, cx: float, fy: float, on: bool) -> void:
+	p.shadow(cx, fy, 6, 0.4)
+	p.R(cx - 4, fy - 2, 8, 2, Color("3a2a1c"))
+	p.R(cx, fy - 34, 1, 32, Color("5a3a28"))
+	p.item(cx - 5, fy - 42, 10, 8, Color("e8c070") if on else Color("b8985a"), 2.0)
+	if on:
+		p.GR(cx - 4, fy - 36, 8, 2, Color("fff0c0"))
+		p.glow(cx, fy - 30, 28.0, 26.0, WARM, 0.55)
+
+
+## A colourful toy shelf centred on cx: shelves with bright boxes and balls.
+static func toy_shelf(p: Object, cx: float, fy: float, w: float, seed_v: int) -> void:
+	p.shadow(cx, fy, w * 0.55, 0.5)
+	p.item(cx - w * 0.5, fy - 44, w, 44, Color("e0a83a"), 1.0)
+	p.R(cx - w * 0.5 + 2, fy - 42, w - 4, 40, Color("f4ecdc"))
+	for r: int in 3:
+		var sy := fy - 42.0 + r * 14.0
+		p.R(cx - w * 0.5 + 2, sy + 12, w - 4, 2, Color("3a6aa8") if r % 2 == 0 else Color("c8453c"))
+		for i: int in maxi(int((w - 6.0) / 7.0), 1):
+			var c := Color(TOYS[(i + r + seed_v) % TOYS.size()])
+			if (i + r) % 2 == 0:
+				p.item(cx - w * 0.5 + 3 + i * 7, sy + 4, 6, 8, c, 0.0, false)
+			else:
+				p.ell(cx - w * 0.5 + 6 + i * 7, sy + 8, 3, 3.5, c)
+
+
+## A tower of building blocks centred on cx.
+static func block_tower(p: Object, cx: float, fy: float, seed_v: int) -> void:
+	p.shadow(cx, fy, 12, 0.45)
+	var widths: Array[float] = [20.0, 16.0, 18.0, 12.0, 14.0, 8.0]
+	var y := fy
+	for i: int in widths.size():
+		var bw := widths[i]
+		p.item(cx - bw * 0.5 + (i % 2) * 2 - 1, y - 8, bw, 8, Color(TOYS[(i + seed_v) % TOYS.size()]), 0.0)
+		y -= 8.0
+
+
+## A rocking horse centred on cx: rockers, a body, a head and a mane.
+static func rocking_horse(p: Object, cx: float, fy: float) -> void:
+	p.shadow(cx, fy, 14, 0.45)
+	p.R(cx - 14, fy - 2, 28, 2, Color("8a5f3a"))
+	p.R(cx - 15, fy - 3, 3, 1, Color("8a5f3a"))
+	p.R(cx + 12, fy - 3, 3, 1, Color("8a5f3a"))
+	p.R(cx - 8, fy - 12, 2, 10, Color("5a3a28"))
+	p.R(cx + 6, fy - 12, 2, 10, Color("5a3a28"))
+	p.item(cx - 10, fy - 22, 20, 11, Color("d8b078"), 3.0)
+	p.item(cx + 7, fy - 32, 8, 12, Color("d8b078"), 2.0)
+	p.R(cx + 8, fy - 30, 2, 2, Color("1a2030"))
+	p.R(cx + 5, fy - 33, 3, 12, Color("c8453c"))
+	p.R(cx - 13, fy - 20, 3, 8, Color("c8453c"))
+	p.item(cx - 4, fy - 25, 8, 3, Color("3a6aa8"), 0.0, false)
+
+
+## A wall-hung bike: two wheels and a frame, left edge x, top y.
+static func hung_bike(p: Object, x: float, y: float, c: Color) -> void:
+	for wx: float in [x + 6.0, x + 26.0]:
+		p.ell(wx, y + 12, 7, 7, Color("1a1a22"))
+		p.ell(wx, y + 12, 5, 5, Color("c8ccd4"))
+		p.ell(wx, y + 12, 4, 4, Color("e8e2d0"))
+		p.R(wx - 1, y + 11, 2, 2, Color("5a5a66"))
+	p.R(x + 6, y + 11, 10, 2, c)
+	p.R(x + 15, y + 5, 2, 7, c)
+	p.R(x + 15, y + 5, 11, 2, c)
+	p.R(x + 25, y + 5, 2, 8, c)
+	p.R(x + 13, y + 3, 6, 2, Color("2a2f3c"))
+	p.R(x + 24, y + 2, 5, 2, Color("2a2f3c"))
+
+
+## A row of wall-hung bikes over x..x+w from y, each its own colour.
+static func bike_wall(p: Object, x: float, y: float, w: float, seed_v: int) -> void:
+	p.R(x, y - 2, w, 2, Color("5a5a66"))
+	for i: int in maxi(int(w / 36.0), 1):
+		hung_bike(p, x + 2.0 + i * 36.0, y, Color(TOYS[(i + seed_v) % TOYS.size()]))
+
+
+## A bike repair stand centred on cx: a post and clamp with a bike held up and a tool tray.
+static func repair_stand(p: Object, cx: float, fy: float, seed_v: int) -> void:
+	p.shadow(cx, fy, 16, 0.5)
+	p.R(cx - 8, fy - 2, 16, 2, Color("3a4052"))
+	p.R(cx - 1, fy - 34, 2, 32, Color("8a94a4"))
+	p.R(cx - 4, fy - 36, 8, 3, Color("c8453c"))
+	var c := Color(TOYS[seed_v % TOYS.size()])
+	p.R(cx - 12, fy - 34, 24, 2, c)
+	p.R(cx - 12, fy - 34, 2, 10, c)
+	p.R(cx + 10, fy - 34, 2, 10, c)
+	p.ell(cx - 11, fy - 20, 6, 6, Color("1a1a22"))
+	p.ell(cx - 11, fy - 20, 4, 4, Color("c8ccd4"))
+	p.ell(cx + 11, fy - 20, 6, 6, Color("1a1a22"))
+	p.ell(cx + 11, fy - 20, 4, 4, Color("c8ccd4"))
+	p.item(cx + 14, fy - 14, 10, 3, Color("a87a4c"), 0.0, false)
+
+
+## A stack of n tyres centred on cx.
+static func tyre_stack(p: Object, cx: float, fy: float, n: int) -> void:
+	p.shadow(cx, fy, 12, 0.45)
+	for i: int in n:
+		p.item(cx - 10, fy - 6 - i * 6, 20, 6, Color("2a2a32"), 2.0)
+		p.R(cx - 6, fy - 4 - i * 6, 12, 1, Color("5a5a66"))
+
+
+## A stack of pet cages centred on cx, two tiers, each with a little animal behind the bars.
+static func cage_stack(p: Object, cx: float, fy: float, w: float, seed_v: int) -> void:
+	p.shadow(cx, fy, w * 0.55, 0.5)
+	p.item(cx - w * 0.5, fy - 10, w, 10, Color("5a5a66"), 1.0)
+	for t: int in 2:
+		var ty := fy - 12.0 - t * 18.0
+		p.item(cx - w * 0.5, ty - 16, w, 16, Color("a4acb8"), 1.0)
+		p.R(cx - w * 0.5 + 2, ty - 14, w - 4, 12, Color("d8d0b0"))
+		var pet := Color(["c89a62", "f4f0e6", "8a6a4a"][(t + seed_v) % 3])
+		p.ell(cx - w * 0.5 + 8 + ((t + seed_v) % 2) * 6, ty - 6, 4, 3, pet)
+		p.R(cx - w * 0.5 + 6 + ((t + seed_v) % 2) * 6, ty - 10, 2, 3, pet)
+		for i: int in maxi(int((w - 4.0) / 4.0), 1):
+			p.R(cx - w * 0.5 + 3 + i * 4, ty - 14, 1, 12, Color("5a5a66"))
+
+
+## A wall of fish tanks: x..x+w, y..y+h, a row of lit tanks each with its own fish.
+static func fish_tank_wall(p: Object, x: float, y: float, w: float, h: float, on: bool, seed_v: int) -> void:
+	p.item(x, y, w, h, Color("2a3a54"), 1.0)
+	var n := maxi(int(w / 20.0), 1)
+	var tw := (w - 2.0) / n
+	for i: int in n:
+		var tx := x + 1.0 + i * tw
+		p.R(tx + 1, y + 2, tw - 2, h - 4, Color("2a6a8a"))
+		if on:
+			p.GR(tx + 1, y + 2, tw - 2, h - 4, Color("4ab0c8"))
+		p.R(tx + 1, y + h - 6, tw - 2, 3, Color("d8c890"))
+		var fish := Color(TOYS[(i + seed_v) % TOYS.size()])
+		p.ell(tx + tw * 0.4, y + h * 0.4 + (i % 2) * 4, 3, 2, fish)
+		p.R(tx + tw * 0.4 + 3, y + h * 0.4 + (i % 2) * 4 - 1, 2, 3, fish)
+		p.R(tx + 1, y + 2, tw - 2, 1, Color(1, 1, 1, 0.5))
+	if on:
+		p.glow(x + w * 0.5, y + h * 0.5, w * 0.6, h * 0.8, Color("5ac0d8"), 0.4)
+
+
+## A food shelf centred on cx: stacked bags and tins in pet-food colours.
+static func pet_food_shelf(p: Object, cx: float, fy: float, w: float, h: float, seed_v: int) -> void:
+	p.shadow(cx, fy, w * 0.55, 0.5)
+	p.item(cx - w * 0.5, fy - h, w, h, Color("8a5f3a"), 1.0)
+	p.R(cx - w * 0.5 + 1, fy - h + 1, w - 2, h - 2, Color("5a3a28"))
+	var rows := maxi(int(h / 14.0), 1)
+	var step := (h - 4.0) / rows
+	for r: int in rows:
+		var sy := fy - h + 2.0 + r * step
+		var gx := cx - w * 0.5 + 3.0
+		var k := 0
+		while gx + 6.0 < cx + w * 0.5 - 2.0:
+			var c := Color(TOYS[(k + r + seed_v) % TOYS.size()])
+			if (k + r) % 2 == 0:
+				p.item(gx, sy + step - 12, 8, 10, c, 1.0, false)
+				p.R(gx + 2, sy + step - 9, 4, 3, Color("f4f0e6"))
+				gx += 9.0
+			else:
+				p.item(gx, sy + step - 8, 6, 6, c, 1.0, false)
+				gx += 7.0
+			k += 1
+		p.R(cx - w * 0.5 + 1, sy + step - 2, w - 2, 2, Color("a87a4c"))
