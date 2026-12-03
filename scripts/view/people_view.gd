@@ -25,7 +25,9 @@ const POSE_WALK := 0
 const POSE_STAIRS := 1
 const POSE_ESCALATOR := 2
 
-const TENANT_TICKS := 6
+const TENANT_TICKS := 24
+const _NO_FIGS: Array = []
+const SCAN_STRETCH := 16  ## People compared at once against the last call's rows.
 const MODE_NONE := 0  ## Per person: not drawn,
 const MODE_OTHER := 1  ## drawn by someone else (in an elevator) or in no room that exists,
 const MODE_MOVING := 2  ## moving: a figure every call,
@@ -67,6 +69,8 @@ var _count: int = 0
 var _next_id: int = 0
 var _night: bool = false
 var _pass: int = 0
+var _prev_rows := PackedInt32Array()  ## The sim's rows of the last call: a stretch of them unchanged holds nobody to work out again.
+var _rows_valid: bool = false  ## False when the signatures were reset, so every row is looked at once more.
 var _tracked: int = 0  ## People with a mode other than MODE_NONE.
 var _moving: Dictionary = {}  ## Person index -> true, for those moving.
 var _hotel: Dictionary = {}  ## Person index -> true, for those resting in a hotel room.
@@ -79,6 +83,9 @@ var _r_used := PackedInt32Array()
 var _r_sleep := PackedInt32Array()
 var _used_set: Dictionary = {}  ## Rooms with someone awake resting in them, and rooms with someone asleep.
 var _asleep_set: Dictionary = {}
+var _staffed_last: Array[Dictionary] = []  ## The housekeepers of the last call.
+var moving_figures: Array[Dictionary] = []  ## The figures of the last figures() call that are moving, so a reader need not look through them all.
+var _sets_dirty: bool = true  ## True when either set changed since in_use and asleep were last copied from them.
 var _room_runs: Dictionary = {}  ## Room id -> run, for each room someone has rested in since the last reset.
 var _met_version: int = 0  ## Counts the times a room gained its first or lost its last resting person.
 var _vis_area := Rect2()
@@ -94,6 +101,11 @@ var _t_floor := PackedInt32Array()
 var _t_left := PackedInt32Array()
 var _t_width := PackedInt32Array()
 var _t_kind: Array[String] = []
+var _t_at: Dictionary = {}  ## Tenanted room -> its index in the _t_ arrays.
+var _t_lo := PackedInt32Array()  ## For each tenanted room, the first and last index of its strip: touching rooms of one joining kind, in use or not.
+var _t_hi := PackedInt32Array()
+var _met_dirty: Array[int] = []  ## Rooms that gained their first or lost their last resting person since the suites were joined.
+var _tenanted_hash: int = 0  ## The hash of _tenanted, to tell whether a new one differs.
 var _tenanted_made: int = 0  ## Counts the times _tenanted was made.
 
 ## Rooms with someone resting in them, and rooms where someone resting is asleep, from the last figures()
@@ -202,20 +214,23 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 	if night != _night:  # every activity key holds the night bit: work everyone out again
 		_night = night
 		_p_sig.fill(-1)
+		_rows_valid = false
 	_pass += 1
 	var rows := people.drawn_rows()
 	var row_count := rows.size() / PeopleScript.DRAWN_ROW
-	for at: int in range(0, rows.size(), PeopleScript.DRAWN_ROW):
-		var i := rows[at]
-		var stress := rows[at + 6]
-		var band := 2 if stress > PeopleScript.ANGRY_OVER else (1 if stress >= PeopleScript.UNEASY_FROM else 0)
-		var sig := ((((((rows[at + 3] + 1) << 24 | (rows[at + 4] + 1)) << 4 | (rows[at + 5] + 1)) << 2) | rows[at + 2]) << 2) | band
-		_p_stamp[i] = _pass
-		if _p_sig[i] == sig:
-			continue
-		_p_sig[i] = sig
-		_apply(tower, people, rows, at, band, minute, night)
+	if _rows_valid and _prev_rows.size() == rows.size():  # people hardly change between ticks: skip the stretches that match
+		var span := SCAN_STRETCH * PeopleScript.DRAWN_ROW
+		for from: int in range(0, rows.size(), span):
+			var to := mini(from + span, rows.size())
+			if rows.slice(from, to) != _prev_rows.slice(from, to):
+				_scan(tower, people, rows, from, to, minute, night)
+	else:
+		_scan(tower, people, rows, 0, rows.size(), minute, night)
+	_prev_rows = rows
+	_rows_valid = true
 	if _tracked != row_count:  # someone drawn last time is not any more
+		for at: int in range(0, rows.size(), PeopleScript.DRAWN_ROW):
+			_p_stamp[rows[at]] = _pass
 		for i: int in _p_mode.size():
 			if _p_mode[i] != MODE_NONE and _p_stamp[i] != _pass:
 				_drop(i)
@@ -225,6 +240,7 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 	var figs: Array[Dictionary] = []
 	var order := PackedInt64Array()  # person index << 24 | place in figs, sorted to give the sim's order
 	_place_rooms(figs, order)
+	var movers: Array[Dictionary] = []
 	for i: int in _moving:
 		var id := _p_id[i]
 		var spot := _moving_spot(tower, i)
@@ -237,19 +253,37 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 		figure.merge(mover.look, true)
 		order.append(i << 24 | figs.size())
 		figs.append(figure)
+		movers.append(figure)
+	moving_figures = movers
 	order.sort()
 	var out: Array[Dictionary] = []
 	out.resize(order.size())
 	for n: int in order.size():
 		out[n] = figs[order[n] & 0xFFFFFF]
-	var used := _used_set.duplicate()  # copies: the renderer reads them at its own pace
 	var staff := _cleaners(tower)
-	for cleaner: Dictionary in staff:
-		used[cleaner["id"]] = true
 	out.append_array(staff)
-	in_use = used
-	asleep = _asleep_set.duplicate()
+	if _sets_dirty or not staff.is_empty() or not _staffed_last.is_empty():  # copies: the renderer reads them at its own pace
+		var used := _used_set.duplicate()
+		for cleaner: Dictionary in staff:
+			used[cleaner["id"]] = true
+		in_use = used
+		asleep = _asleep_set.duplicate()
+		_sets_dirty = false
+	_staffed_last = staff
 	return out
+
+
+## Works out those of rows from..to (a multiple of DRAWN_ROW) whose signature differs from the last call's.
+func _scan(tower: Object, people: PeopleScript, rows: PackedInt32Array, from: int, to: int, minute: int, night: bool) -> void:
+	for at: int in range(from, to, PeopleScript.DRAWN_ROW):
+		var i := rows[at]
+		var stress := rows[at + 6]
+		var band := 2 if stress > PeopleScript.ANGRY_OVER else (1 if stress >= PeopleScript.UNEASY_FROM else 0)
+		var sig := ((((((rows[at + 3] + 1) << 24 | (rows[at + 4] + 1)) << 4 | (rows[at + 5] + 1)) << 2) | rows[at + 2]) << 2) | band
+		if _p_sig[i] == sig:
+			continue
+		_p_sig[i] = sig
+		_apply(tower, people, rows, at, band, minute, night)
 
 
 ## Sizes the per-person arrays to the head count. People added at the end (the ids and the count grew
@@ -277,6 +311,7 @@ func _resize_people(n: int) -> void:
 	_p_act.resize(n)
 	_p_valid.resize(n)
 	_p_sig.resize(n)
+	_rows_valid = false
 	_p_stamp.resize(n)
 	_p_mode.resize(n)
 	_p_in.resize(n)
@@ -300,6 +335,7 @@ func _reset_people() -> void:
 	_p_act.clear()
 	_p_valid.clear()
 	_p_sig.clear()
+	_rows_valid = false
 	_p_stamp.clear()
 	_p_mode.clear()
 	_p_in.clear()
@@ -317,8 +353,10 @@ func _reset_people() -> void:
 	_r_sleep.clear()
 	_used_set.clear()
 	_asleep_set.clear()
+	_sets_dirty = true
 	_room_runs.clear()
 	_met_version += 1
+	_met_dirty.clear()
 	_vis_known = -1
 	_suite_met = -1
 	_suite_tenants = -1
@@ -412,6 +450,7 @@ func _list(i: int, room: int, seen: Seen) -> void:
 	_r_n[room] += 1
 	if _r_n[room] == 1:
 		_met_version += 1
+		_met_dirty.append(room)
 	_count_act(room, _p_act[i], 1)
 
 
@@ -424,6 +463,7 @@ func _unlist(i: int) -> void:
 	_r_n[room] -= 1
 	if _r_n[room] == 0:
 		_met_version += 1
+		_met_dirty.append(room)
 	_count_act(room, _p_act[i], -1)
 
 
@@ -433,15 +473,19 @@ func _count_act(room: int, act: int, delta: int) -> void:
 	if act == ActivityLook.SLEEPING:
 		_r_sleep[room] += delta
 		if _r_sleep[room] > 0:
-			_asleep_set[room] = true
-		else:
-			_asleep_set.erase(room)
+			if not _asleep_set.has(room):
+				_asleep_set[room] = true
+				_sets_dirty = true
+		elif _asleep_set.erase(room):
+			_sets_dirty = true
 	else:
 		_r_used[room] += delta
 		if _r_used[room] > 0:
-			_used_set[room] = true
-		else:
-			_used_set.erase(room)
+			if not _used_set.has(room):
+				_used_set[room] = true
+				_sets_dirty = true
+		elif _used_set.erase(room):
+			_sets_dirty = true
 
 
 ## Guests come and go without their row changing, so each resting guest's activity is looked at every call.
@@ -480,6 +524,7 @@ func _keep_suites(tower: Object) -> void:
 		_t_left.resize(packed.size())
 		_t_width.resize(packed.size())
 		_t_kind.clear()
+		_t_at.clear()
 		for n: int in packed.size():
 			var room := (packed[n] & 0x1FFFFF) as int
 			var run: Array[int] = tower.grid.run_of(room)
@@ -488,21 +533,55 @@ func _keep_suites(tower: Object) -> void:
 			_t_left[n] = run[1] * VC.CELL_W
 			_t_width[n] = run[2] * VC.CELL_W
 			_t_kind.append(tower.rooms.kind_of(room))
+			_t_at[room] = n
+		_t_lo.resize(packed.size())
+		_t_hi.resize(packed.size())
+		var first := 0
+		for n: int in packed.size():
+			if n > 0 and not _touching(n - 1, n):
+				first = n
+			_t_lo[n] = first
+		var last_n := packed.size() - 1
+		for n: int in range(packed.size() - 1, -1, -1):
+			if n < packed.size() - 1 and not _touching(n, n + 1):
+				last_n = n
+			_t_hi[n] = last_n
 		_suite_met = -1
 	if _suite_met == _met_version:
 		return
+	var full := _suite_met == -1
 	_suite_met = _met_version
-	_suite_of.clear()
-	_suite_rooms.clear()
+	if full:
+		_suite_of.clear()
+		_suite_rooms.clear()
+		_join(0, _t_room.size() - 1)
+	else:  # only the strips holding a room that filled or emptied are joined again
+		var redone: Dictionary = {}
+		for room: int in _met_dirty:
+			var n: int = _t_at.get(room, -1)
+			if n >= 0 and not redone.has(_t_lo[n]):
+				redone[_t_lo[n]] = true
+				for m: int in range(_t_lo[n], _t_hi[n] + 1):
+					_suite_of.erase(_t_room[m])
+					_suite_rooms.erase(_t_room[m])
+				_join(_t_lo[n], _t_hi[n])
+	_met_dirty.clear()
+
+
+## True when tenanted room n + 1 touches room n on its floor and both are of one joining kind (in use or not).
+func _touching(before: int, n: int) -> bool:
+	return _t_floor[before] == _t_floor[n] and _t_left[before] + _t_width[before] == _t_left[n] 			and _t_kind[before] == _t_kind[n] and Suites.joins(_t_kind[n])
+
+
+## Joins the tenanted rooms from index lo to hi that have someone resting and touch one another into suites.
+func _join(lo: int, hi: int) -> void:
 	var group: Array[int] = []
-	for n: int in _t_room.size():
+	for n: int in range(lo, hi + 1):
 		var room := _t_room[n]
 		if room >= _r_n.size() or _r_n[room] <= 0:
 			continue
 		if not group.is_empty():
-			var before: int = group[group.size() - 1]
-			if _t_floor[before] == _t_floor[n] and _t_left[before] + _t_width[before] == _t_left[n] \
-					and _t_kind[before] == _t_kind[n] and Suites.joins(_t_kind[n]):
+			if group[group.size() - 1] == n - 1 and _touching(n - 1, n):
 				group.append(n)
 				continue
 			_close_suite(group)
@@ -556,22 +635,25 @@ func _place_rooms(figs: Array[Dictionary], order: PackedInt64Array) -> void:
 		if room >= _r_n.size() or _r_n[room] <= 0:
 			continue
 		var joined: Variant = _suite_of.get(room)
-		var suite: Array = [] if joined == null else joined
+		var suite: Array = _NO_FIGS if joined == null else joined
 		var seat: int = room if joined == null else suite[2]
-		if done.has(seat):
-			continue
-		done[seat] = true
-		var members: Array[int] = [room]
 		if joined != null:
-			members = _suite_rooms[seat]
-		var stamp := _r_ver[room] if joined == null else 0
+			if done.has(seat):
+				continue
+			done[seat] = true
+		var members: Array[int] = []
+		var stamp := _r_ver[room]
 		if joined != null:  # moves when anyone in any room of the suite changes
+			members = _suite_rooms[seat]
+			stamp = 0
 			for member: int in members:
 				if member < _r_ver.size():
 					stamp += _r_ver[member]
 		var shape := 0 if joined == null else (suite[0] as int) * 65536 + (suite[1] as int) + 1
-		var kept: Array = _seat_figs.get(seat, [])
+		var kept: Array = _seat_figs[seat] if _seat_figs.has(seat) else _NO_FIGS
 		if kept.is_empty() or kept[0] != stamp or kept[1] != shape or kept[2] != _vis_epoch:
+			if joined == null:
+				members = [room]
 			var everyone: Array[int] = []
 			for member: int in members:
 				if member < _r_n.size() and _r_n[member] > 0:
@@ -615,10 +697,13 @@ func _place(figs: Array[Dictionary], order: PackedInt64Array, i: int, turn: int,
 ## shop is let, and the renderer reads them no more often (IN_USE_CHECK_TICKS).
 func _tenanted_rooms(tower: Object) -> Dictionary:
 	if _tenanted_key != _day_key or tower.tick - _tenanted_tick >= TENANT_TICKS or tower.tick < _tenanted_tick:
-		_tenanted = Suites.tenanted_rooms(tower)
+		var made := Suites.tenanted_memo(tower, TENANT_TICKS)  # shared with the renderer's check, which works it out every few ticks
 		_tenanted_key = _day_key
 		_tenanted_tick = tower.tick
-		_tenanted_made += 1
+		if made.hash() != _tenanted_hash or made.size() != _tenanted.size():  # the same tenants again leave the suites as they were
+			_tenanted_hash = made.hash()
+			_tenanted_made += 1
+		_tenanted = made
 	return _tenanted
 
 
@@ -683,6 +768,7 @@ func _revalidate_layout(tower: Object) -> void:
 			_p_room[i] = -2
 			_p_work[i] = -2
 			_p_sig[i] = -1
+			_rows_valid = false
 
 
 ## Reads what a person's room and work fix: the run, kind, column and look.
