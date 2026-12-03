@@ -298,20 +298,23 @@ static func _retail(p: Object, w: float, yt: float, fy: float, seats: Array, lit
 			for i: int in seats.size():
 				var c: float = seats[i]
 				if i % 3 == 2:
-					Furnish.play_table(p, c, fy, 34.0)
-					_note(taken, c - 24.0, c + 24.0)
+					Furnish.play_table(p, c, fy, 44.0)
+					_note(taken, c - 26.0, c + 26.0)
 				else:
 					Furnish.card_counter(p, c, fy, 32.0, id + int(c))
 					_note(taken, c - 16.0, c + 16.0)
-		5:  # a Monster Trainer Academy: our own emblem and a trophy shelf on the wall, a mat at every seat, a dummy at every other
-			Furnish.academy_emblem(p, w * 0.5 - 20.0, yt + 10.0, 9.0, lit)
+		5:  # a Monster Trainer Academy: our own emblem, a trophy shelf and pennants on the wall, a sparring ring round alternating mats, a dummy at every other seat
+			Furnish.academy_emblem(p, w * 0.5 - 20.0, yt + 12.0, 9.0, lit)
 			Furnish.trophy_shelf(p, w - 68.0, yt + 28.0, 60.0)
+			Furnish.pennants(p, 8.0, yt + 10.0, w * 0.5 - 40.0)
+			if seats.size() > 0:
+				Furnish.sparring_ring(p, float(seats[0]) - 26.0, float(seats[seats.size() - 1]) + 26.0, fy)
 			for i: int in seats.size():
 				var c: float = seats[i]
-				Furnish.training_mat(p, c, fy, 34.0)
+				Furnish.training_mat(p, c, fy, 44.0, i)
 				if i % 2 == 1:
 					Furnish.training_dummy(p, c, fy)
-				_note(taken, c - 20.0, c + 20.0)
+				_note(taken, c - 22.0, c + 22.0)
 		6:  # a record store: a neon bar and posters on the wall, crates at the seats and a listening booth in turn
 			Furnish.neon_bar(p, w * 0.5, yt + 12.0, 70.0, lit)
 			Scenes.poster(p, 12.0, yt + 22.0, id)

@@ -39,7 +39,7 @@ const NAMES: Dictionary = {
 		"Bookshop",
 		"Toy store",
 		"Bike shop",
-		"Pet shop",
+		"Pet store",
 	],
 }
 
