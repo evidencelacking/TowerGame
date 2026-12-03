@@ -107,3 +107,21 @@ Normal is all 100, so it is exactly the game above.
 
 Never scaled, under any preset: star population thresholds, the top rank, unlock order, structural rules, the clock. A
 test asserts the star thresholds are identical under every preset. All the percentages are our own guesses.
+
+## Outdoor spaces (#320)
+
+Our own design; every number is a guess. Four kinds stand on a roof open to the sky: the top of the tower or a setback
+(no floor unit above any unit of the span). Closed in rain, in cold quarters, and for good once a room is built over any
+unit of them. A closed space is no synergy source. Code: `scripts/sim/outdoors.gd`, rules in `scripts/sim/synergy.gd`.
+
+| Kind | Width | Cost | Star | Upkeep/qtr | Boost (open) | Closed in |
+|---|---|---|---|---|---|---|
+| Roof deck | 16 | $120,000 | 2 | $3,000 | office mood +3, restaurant sales +6%, condo mood +2, within 4 floors | rain, Q4 |
+| Terrace garden | 16 | $150,000 | 3 | $4,000 | restaurant sales +8% tower-wide (the old garden rule), office mood +2, condo mood +3 and price +8%, within 5 floors | rain, Q4 |
+| Pool deck | 20 | $300,000 | 3 | $6,000 | hotel mood +4 within 8 floors, restaurant sales +4% within 8 | rain, Q1, Q4 |
+| Playground | 12 | $90,000 | 2 | $2,000 | condo mood +4 and price +10% within 6 floors | rain, Q4 |
+
+Reasons: prices sit between a shop and the observation deck ($800,000) because a roof space has no income of its own,
+only boosts; the pool deck costs most and reaches furthest because it serves the dearest rooms (hotels). Q4 is winter (the
+quarter of the seasonal fly-past); only the pool also stays shut in the cold Q1. Rain closes all four at any tick it
+rains (Weather.is_raining). Totals add up under the existing per-effect caps in `Synergy.CAPS`.

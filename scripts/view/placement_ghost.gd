@@ -65,6 +65,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.NOT_TOP: "The observation deck and helicopter pad go on the top floor, with no room above it",
 	RoomsScript.ONE_HELIPAD: "The tower already has its helicopter pad",
 	RoomsScript.ONE_CASINO: "The tower already has its casino",
+	RoomsScript.NOT_OPEN_SKY: "Needs open sky: the top roof or a setback with nothing built above",
 	RoomsScript.ONE_DECK: "The tower already has its observation deck",
 	RoomsScript.NOT_FLOOR_100: "The cathedral goes on floor 100",
 	RoomsScript.ONE_CATHEDRAL: "The tower already has its cathedral",

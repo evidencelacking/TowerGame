@@ -28,6 +28,7 @@ const CATEGORIES: Array = [
 	["Services", ["housekeeping", "security", "medical", "recycling", "clinic", "emergency_room", "operating_room", "imaging", "patient_ward"]],
 	["Community", ["gym", "daycare", "school", "pool"]],
 	["Parking", ["parking_ramp", "parking_space"]],
+	["Outdoors", ["roof_deck", "garden", "pool_deck", "playground"]],
 	["Landmarks", ["metro", "cathedral", "observation_deck", "helipad"]],
 	["Tools", [Ghost.BULLDOZE, Ghost.REPLACE]],
 ]
@@ -56,6 +57,10 @@ const TOOL_TIPS: Dictionary = {
 	"imaging": "Imaging Suite: scans for half the patients. Needs an Emergency Room within 6 floors, or it serves nobody.",
 	"patient_ward": "Patient Ward: beds for patients after surgery. Needs an Operating Room within 6 floors, or it serves nobody.",
 	"clinic": "Wellness Clinic: lifts the mood of unhappy people. An optional amenity, not the required Medical Center.",
+	"roof_deck": "Roof Deck: 16 wide, from 2 stars, $120,000. Needs open sky: the top roof or a setback with nothing built over it. Lifts office mood (+3) and restaurant takings (+6%) within 4 floors, and condo mood (+2). Closed in rain and in winter (Q4); a room built over it closes it for good.",
+	"garden": "Terrace Garden: 16 wide, from 3 stars, $150,000. Needs open sky. Lifts office mood (+2) and condo mood (+3) and sale price (+8%) within 5 floors, and every restaurant's takings tower-wide (+8%). Closed in rain and in winter (Q4).",
+	"pool_deck": "Pool Deck: 20 wide, from 3 stars, $300,000. Needs open sky. Lifts hotel guest mood (+4) within 8 floors and restaurant takings (+4%). Closed in rain and in the cold quarters (Q1 and Q4).",
+	"playground": "Playground: 12 wide, from 2 stars, $90,000. Needs open sky. Lifts condo mood (+4) and sale price (+10%) within 6 floors, a draw for families. Closed in rain and in winter (Q4).",
 	"helipad": "Helicopter Pad: one on the roof. A reachable pad cuts the fire rescue to $300,000 and half the wait, lets a VIP fly in without a parking space, and earns $5,000 a day (costs $2,000 a day). It is loud for hotels and condos up to 3 floors below.",
 	"service_car": CAR_TIP,
 	"express_car": CAR_TIP + " Holds 36.",

@@ -41,6 +41,7 @@ const StarRulesScript := preload("res://scripts/sim/star_rules.gd")
 const EventsScript := preload("res://scripts/sim/events.gd")
 const FireScript := preload("res://scripts/sim/fire.gd")
 const HelipadScript := preload("res://scripts/sim/helipad.gd")
+const OutdoorsScript := preload("res://scripts/sim/outdoors.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
@@ -104,7 +105,7 @@ class Command:
 		return command
 
 
-const SAVE_VERSION := 55  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 56  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -350,6 +351,11 @@ func repair_room(floor_number: int, x: int) -> int:
 	_reach_sig = -1  # a repaired room is checked again
 	messages.add(tick, MessagesScript.ROOM_REPAIRED, CatalogueScript.IDS.find(kind), floor_number)
 	return RoomsScript.OK
+
+
+## Tells the rooms which outdoor spaces (#320) the weather shuts this tick: rain, or a cold quarter. Derived, not saved.
+func shut_outdoors() -> void:
+	rooms.shut_kinds = OutdoorsScript.shut_kinds(weather.is_raining(clock), clock.quarter())
 
 
 ## Marks every room no route from the ground lobby reaches in Rooms.cut_off (#368), reusing Tenancy.reachable. Derived, so
@@ -605,6 +611,7 @@ func _note_refusal(code: int, detail: int) -> bool:
 func _run_systems() -> void:
 	clock.advance()
 	weather.tick(clock)
+	shut_outdoors()
 	if WeatherScript.flypast_opens(clock):
 		messages.add(tick, MessagesScript.FLYPAST)
 	pipe.tick(clock, stars, grid, events, messages, tick)
