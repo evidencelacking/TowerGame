@@ -9,9 +9,10 @@ const CarsScript := preload("res://scripts/sim/cars.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 
 const GLIDE_LEVELS_PER_SECOND := 10.0  ## Fastest a car is drawn travelling: a sim tick moves it ~11 floors in 33 ms, too quick to see (#366).
+const CAR_KEY := 1024  ## Cars a shaft can hold below this, so a shaft id and a car number make one integer key.
 const MAX_QUEUE_FIGURES := 5  ## Queued people drawn per side; the rest are a count label.
 
-## Last two sim levels of each car, keyed by "shaft id:car number in its shaft".
+## Last two sim levels of each car, keyed by shaft id * CAR_KEY + car number in its shaft (an integer key: a string made per car per tick cost real time on a big tower, #529).
 var _prev: Dictionary = {}
 var _cur: Dictionary = {}
 var _seen_tick: int = -1
@@ -102,14 +103,14 @@ func observe(tower: Object) -> bool:
 	var fresh: Dictionary = {}
 	for car: Array in tower.rooms._cars:
 		var shaft: int = car[CarsScript.SHAFT]
-		var key := "%d:%d" % [shaft, int(number.get(shaft, 0))]
+		var key := shaft * CAR_KEY + int(number.get(shaft, 0))
 		number[shaft] = int(number.get(shaft, 0)) + 1
 		fresh[key] = level_of(car[CarsScript.FLOOR])
 	_prev.clear()
-	for key: String in fresh:
+	for key: int in fresh:
 		_prev[key] = _cur.get(key, fresh[key])
 	_cur = fresh
-	for key: String in _cur:  # a car seen for the first time starts drawn where it stood
+	for key: int in _cur:  # a car seen for the first time starts drawn where it stood
 		if not _shown.has(key):
 			_shown[key] = float(_prev[key])
 	return true
@@ -121,7 +122,7 @@ func glide(delta: float) -> bool:
 	_glided = true
 	var travelling := false
 	var fresh: Dictionary = {}
-	for key: String in _cur:
+	for key: int in _cur:
 		var target := float(_cur[key])
 		var at: float = _shown.get(key, target)
 		at = move_toward(at, target, GLIDE_LEVELS_PER_SECOND * delta)
@@ -142,7 +143,7 @@ func cars(tower: Object, t: float, shaft_list: Array[Dictionary] = []) -> Array[
 	var number: Dictionary = {}
 	for car: Array in tower.rooms._cars:
 		var id: int = car[CarsScript.SHAFT]
-		var key := "%d:%d" % [id, int(number.get(id, 0))]
+		var key := id * CAR_KEY + int(number.get(id, 0))
 		number[id] = int(number.get(id, 0)) + 1
 		var shaft: Dictionary = by_id.get(id, {})
 		if shaft.is_empty():

@@ -251,6 +251,7 @@ func _put_out(id: int, grid: GridScript, messages: MessagesScript, at_tick: int)
 func _burn_down(id: int, grid: GridScript, messages: MessagesScript, at_tick: int) -> void:
 	messages.add(at_tick, MessagesScript.ROOM_BURNED, CatalogueScript.IDS.find(_rooms.kind_of(id)), _rooms.floors_of(grid, id)[0])
 	_rooms.charred[id] = true
+	_rooms.note_changed(id)
 	_burned.append(id)
 
 

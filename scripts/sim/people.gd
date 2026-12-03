@@ -68,6 +68,8 @@ const _LOW_DAYS := 13  ## Consecutive days the mood has been low (mood.gd).
 const _TRIP_LEG := 11  ## Route leg the person is on: the first leg of the walking stretch, or the elevator leg.
 
 var _next_id: int = 0
+## Set by Tower to Rooms.note_changed: whoever's home or work room gains or loses a person is noted for the view (#529).
+var noter: Callable = Callable()
 var _last_minute: int = -1  ## The last minute of day the plan was checked at.
 ## Ids of people whose trip was requested since Grades last took them (derived, not saved): Grades marks a first trip from
 ## this list instead of scanning everyone every tick (#459). Grades drains it every tick and load clears it, so a
@@ -102,6 +104,8 @@ func add_person(home: int, work: int, rng: Object) -> int:
 	_data.append_array([id, home, work, offset, goal, TRIP_IDLE, start, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
 	_wake.append(0)
 	_active.append(0)
+	_note(home)
+	_note(work)
 	return id
 
 
@@ -130,6 +134,7 @@ func add_guest(room: int, rng: Object) -> int:
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
+	_note(room)
 	return id
 
 
@@ -151,6 +156,8 @@ func remove_rooms(rooms: Dictionary) -> int:
 	while b < end:
 		if rooms.has(_data[b + _HOME]) or rooms.has(_data[b + _WORK]):
 			removed += 1
+			_note(_data[b + _HOME])
+			_note(_data[b + _WORK])
 			if b > run_start:
 				kept.append_array(_data.slice(run_start, b))
 			run_start = b + FIELDS
@@ -167,6 +174,8 @@ func remove_rooms(rooms: Dictionary) -> int:
 ## Removes one person by index (they leave town, retire from the tower, ...). Ids are not reused.
 func remove_person(i: int) -> void:
 	var b := i * FIELDS
+	_note(_data[b + _HOME])
+	_note(_data[b + _WORK])
 	var kept: Array[int] = []
 	kept.append_array(_data.slice(0, b))
 	kept.append_array(_data.slice(b + FIELDS))
@@ -176,8 +185,15 @@ func remove_person(i: int) -> void:
 
 ## Moves a person's home to another room (a couple moving in together).
 func set_home(i: int, room: int) -> void:
+	_note(_data[i * FIELDS + _HOME])
+	_note(room)
 	_data[i * FIELDS + _HOME] = room
 	_wake[i] = 0
+
+
+func _note(room: int) -> void:
+	if room != NONE and noter.is_valid():
+		noter.call(room)
 
 
 ## How many people work in this room.
@@ -341,21 +357,28 @@ func inside_ids() -> Array[int]:
 ## current state, built in one pass so the view reads a packed array instead of calling an accessor per
 ## field per person (#434).
 func drawn_rows() -> PackedInt32Array:
+	var d := _data  # a local: each read of the member is a lookup, and this loop reads it a dozen times a person (#529)
+	var n := d.size()
 	var out := PackedInt32Array()
-	var n := _data.size()
+	out.resize(n / FIELDS * DRAWN_ROW)  # room for everyone, trimmed after: indexed stores beat seven appends a person
+	var at := 0
 	var b := 0
+	var person := 0
 	while b < n:
-		var location := _data[b + _LOCATION]
-		var trip := _data[b + _TRIP]
+		var location := d[b + _LOCATION]
+		var trip := d[b + _TRIP]
 		if location != NONE or trip != TRIP_IDLE:
-			out.append(b / FIELDS)
-			out.append(_data[b + _ID])
-			out.append(trip)
-			out.append(location)
-			out.append(_data[b + _WORK])
-			out.append(_data[b + _GOAL])
-			out.append(_data[b + _STRESS])
+			out[at] = person
+			out[at + 1] = d[b + _ID]
+			out[at + 2] = trip
+			out[at + 3] = location
+			out[at + 4] = d[b + _WORK]
+			out[at + 5] = d[b + _GOAL]
+			out[at + 6] = d[b + _STRESS]
+			at += DRAWN_ROW
 		b += FIELDS
+		person += 1
+	out.resize(at)
 	return out
 
 

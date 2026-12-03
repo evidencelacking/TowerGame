@@ -227,6 +227,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	commerce.festival = festival
 	commerce.theatre = theatre
 	mood.districts = districts
+	people.noter = rooms.note_changed
 	events.kinds = [fire.kind(), threat.kind(), vip.kind(), pipe.kind(), stall.kind(), festival.kind()] as Array[Dictionary]  # the VIP, pipe, stall and festival cards are manual: never rolled, so they shift no draw
 	ledger = LedgerScript.new(DifficultyScript.scale(starting_funds, preset, DifficultyScript.FUNDS))
 	set_difficulty(preset)
@@ -334,6 +335,7 @@ func char_room(id: int) -> void:
 	hotel.remove_room(id)
 	pests.remove_room(id)
 	rooms.set_sold(id, false)
+	rooms.note_changed(id)
 	rooms.cut_off.erase(id)  # a charred room is never marked cut off (refresh_reach skips it), whichever way it got there
 
 
@@ -352,6 +354,7 @@ func repair_room(floor_number: int, x: int) -> int:
 	if paid != LedgerScript.OK:
 		return paid
 	rooms.charred.erase(id)
+	rooms.note_changed(id)
 	_reach_sig = -1  # a repaired room is checked again
 	messages.add(tick, MessagesScript.ROOM_REPAIRED, CatalogueScript.IDS.find(kind), floor_number)
 	return RoomsScript.OK
@@ -372,8 +375,11 @@ func refresh_reach() -> void:
 	if sig == _reach_sig:
 		return
 	_reach_sig = sig
+	var was_cut_off := rooms.cut_off
 	rooms.cut_off = {}
 	if not floors.has_lobby():
+		for id: int in was_cut_off:
+			rooms.note_changed(id)
 		return
 	var entry_x := floors.lobby_span()[0]
 	var map := RoutesScript.reach_map(floors, rooms, grid, TenancyScript.GROUND_FLOOR, entry_x)  # one search for every room (#415)
@@ -382,6 +388,12 @@ func refresh_reach() -> void:
 			var run := grid.run_of(id)
 			if run.is_empty() or not RoutesScript.map_reaches(floors, map, run[0], run[1]):
 				rooms.cut_off[id] = true
+	for id: int in was_cut_off:  # a room that was cut off and is not now, or the other way round, looks different (#529)
+		if not rooms.cut_off.has(id):
+			rooms.note_changed(id)
+	for id: int in rooms.cut_off:
+		if not was_cut_off.has(id):
+			rooms.note_changed(id)
 
 
 ## Working parking spaces now, searched once per tick however many suites ask.

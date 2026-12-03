@@ -71,6 +71,7 @@ var _line: String = ""
 var _loop_ticks: int = 0
 var _loop_us: int = 0
 var _view_us: int = 0
+var _work_us: int = 0  ## The frames' real cost, before each is rounded up to the 60 Hz frame (#529).
 var _capped: int = 0
 var _cap: int = 0
 var _loop_n: int = 0
@@ -501,6 +502,7 @@ func _loop_frame() -> bool:
 	_view_us += end - b
 	_delta = maxf(us / 1000000.0, MIN_FRAME_SECONDS)
 	_loop_ticks += ran
+	_work_us += us
 	_loop_us += maxi(us, int(MIN_FRAME_SECONDS * 1000000.0))
 	if _cap > 0 and ran >= _cap:
 		_capped += 1
@@ -509,7 +511,7 @@ func _loop_frame() -> bool:
 		return false
 	print("speed %d, ticks:ms per frame: %s" % [_speed, _line])
 	var target := SimDriver.BASE_TICKS_PER_SECOND * SimDriver.SPEEDS[_speed - 1]
-	print("LOOP speed %d: delivered %.1f ticks/s against %.0f; mean frame %.1f ms (view %.1f ms, %.0f%%); %d of %d frames hit the cap of %d ticks" % [_speed, _loop_ticks * 1000000.0 / _loop_us, target, _loop_us / 1000.0 / _frames, _view_us / 1000.0 / _frames, 100.0 * _view_us / maxi(_loop_us, 1), _capped, _frames, _cap])
+	print("LOOP speed %d: delivered %.1f ticks/s against %.0f; mean frame %.1f ms (work %.1f ms; view %.1f ms, %.0f%%); %d of %d frames hit the cap of %d ticks" % [_speed, _loop_ticks * 1000000.0 / _loop_us, target, _loop_us / 1000.0 / _frames, _work_us / 1000.0 / _frames, _view_us / 1000.0 / _frames, 100.0 * _view_us / maxi(_loop_us, 1), _capped, _frames, _cap])
 	if _map != null:
 		print("MAP: refresh %.2f ms a frame (%d image builds, %d mark redraws in %d frames)" % [_map_us / 1000.0 / _frames, _map.image_builds, _map.mark_draws, _frames])
 	quit(0)

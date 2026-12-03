@@ -927,8 +927,10 @@ func evaluate(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenanc
 			_vacant[id] = int(_vacant[id]) + 1
 			if int(_vacant[id]) >= RELET_DAYS and floors.has_lobby() and tenancy.routed(floors, rooms, grid, id, entry_x):
 				_vacant.erase(id)
+				rooms.note_changed(id)
 		elif grade(rooms, id) == GradesScript.GRADE_C and not rent.never_leaves(rooms, id):
 			_vacant[id] = 0
+			rooms.note_changed(id)
 			_today.erase(id)
 			_last_day.erase(id)
 			var run := grid.run_of(id)

@@ -125,6 +125,8 @@ func is_dirty(room: int) -> bool:
 func mark_clean(room: int) -> void:
 	if _records.has(room):
 		_records[room][_DIRTY_SINCE] = -1
+		if _rooms != null:
+			_rooms.note_changed(room)
 
 
 ## True while the latest stay failed because the guests could not reach the room (a complaint).
@@ -232,6 +234,7 @@ func _vacant(id: int, r: Array[int], minute: int, night: int, lobby: bool, peopl
 	for n in capacity(id):
 		people.add_guest(id, rng)
 	r[_STATE] = ARRIVING
+	_rooms.note_changed(id)
 	r[_CHECKIN_NIGHT] = night
 	r[_CHECKIN_MINUTE] = r[_ARRIVE]  # the planned minute, so patience counts from when they were due
 	r[_ARRIVE] = -1
@@ -250,12 +253,14 @@ func _arriving(id: int, r: Array[int], minute: int, people: PeopleScript, messag
 	if inside >= capacity(id):
 		r[_STATE] = STAYING
 		r[_UNREACHED] = 0
+		_rooms.note_changed(id)
 		return
 	var waited := (minute - r[_CHECKIN_MINUTE] + ClockScript.MINUTES_PER_DAY) % ClockScript.MINUTES_PER_DAY
 	if waited >= GIVE_UP_MINUTES or (waited >= PATIENCE_MINUTES and not moving):
 		_leaving[id] = true  # the guests leave, with whatever stress they took
 		r[_STATE] = VACANT
 		r[_UNREACHED] = 1
+		_rooms.note_changed(id)
 		messages.add(at_tick, MessagesScript.GUEST_UNREACHED, id)
 
 
@@ -273,6 +278,7 @@ func _staying(id: int, r: Array[int], minute: int, night: int, people: PeopleScr
 		ledger.hotel(at_tick, price(id), id)
 	r[_STATE] = VACANT
 	r[_DIRTY_SINCE] = at_tick
+	_rooms.note_changed(id)
 	messages.add(at_tick, MessagesScript.ROOM_DIRTY, id)
 
 

@@ -173,10 +173,22 @@ static func describe(tower: Tower, room_id: int, broken: Variant = null, workers
 	return out
 
 
+## True for the kinds whose facts count people (an office's workers, a rented home's residents).
+static func reads_counts(kind: String) -> bool:
+	return kind == "office" or CatalogueScript.is_rental(kind)
+
+
+## True for the kinds whose look depends on things the sim does not announce room by room (#529): a hospital's degraded
+## service follows other rooms standing, a parking garage's crossing out follows the lifts, and a pool moves with the clock.
+## The renderer compares these every frame instead of waiting for a change note.
+static func is_polled(kind: String) -> bool:
+	return CatalogueScript.is_hospital(kind) or Parking.is_parking(kind) or kind == PoolLifeScript.KIND
+
+
 ## What describe() says of a room without its colours, the part a repaint hangs on: [state, fill, empty,
 ## cut_off]. id is the owning room and kind its kind. One source of truth for describe and the renderer's
 ## cheap per-tick signature, which skips building colours and a dictionary per room (#434).
-static func state_facts(tower: Tower, id: int, kind: String, broken: Variant = null, workers: Variant = null) -> Array:
+static func state_facts(tower: Tower, id: int, kind: String, broken: Variant = null, workers: Variant = null, homes: Variant = null) -> Array:
 	if tower.rooms.is_charred(id):
 		return [CHARRED, 0, false, false]
 	var fill := 0
@@ -204,7 +216,7 @@ static func state_facts(tower: Tower, id: int, kind: String, broken: Variant = n
 	elif CatalogueScript.is_condo(kind):
 		empty = not tower.rooms.is_sold(id)
 	elif CatalogueScript.is_rental(kind):
-		empty = tower.people.homes_in(id) == 0
+		empty = (int((homes as Dictionary).get(id, 0)) if homes != null else tower.people.homes_in(id)) == 0
 	elif kind == "recycling":
 		fill = tower.recycling.fill_of(id) * 1000 / RecyclingScript.CAPACITY
 		if tower.recycling.is_idle(id):

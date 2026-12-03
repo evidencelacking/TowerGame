@@ -52,6 +52,8 @@ func infested_rooms() -> Array[int]:
 
 ## Forgets a room (bulldozed or replaced): demolition is the cure.
 func remove_room(room: int) -> void:
+	if _rooms != null:
+		_rooms.note_changed(room)
 	_infested.erase(room)
 	_warned.erase(room)
 
@@ -90,6 +92,7 @@ func tick(hotel: HotelScript, grid: GridScript, rng: Object, messages: MessagesS
 
 
 func _add(room: int) -> void:
+	_rooms.note_changed(room)
 	_infested.append(room)
 	_infested.sort()
 
