@@ -53,10 +53,37 @@ static func span(entries: Array, group: Array[int]) -> Array[int]:
 static func tenanted_rooms(tower: Object) -> Dictionary:
 	var out: Dictionary = {}
 	var workers: Dictionary = tower.people.worker_counts()  # one pass, not one per room (#399)
+	var joining: Dictionary = {}  # kind -> whether it joins, asked once a kind
 	for id: int in tower.rooms.room_ids():
-		if is_tenanted(tower, id, int(workers.get(id, 0))):
+		var kind: String = tower.rooms.kind_of(id)
+		var joins_here: Variant = joining.get(kind)
+		if joins_here == null:
+			joins_here = joins(kind)
+			joining[kind] = joins_here
+		if not joins_here or tower.rooms.is_charred(id):
+			continue
+		if workers.has(id) or (kind == "retail" and not tower.commerce.is_vacant(id)):
 			out[id] = true
 	return out
+
+
+static var _memo: Dictionary = {}  ## The last tenanted_rooms result, kept for tenanted_memo.
+static var _memo_tower: int = 0  ## The instance id of the tower it was made for.
+static var _memo_tick: int = 0
+static var _memo_revision: int = -1
+
+
+## tenanted_rooms, remembered between callers (the renderer's periodic check and the people view's suites):
+## a result made at most max_age ticks ago, for this tower and layout, is returned as it is (read-only: the
+## same Dictionary goes to every caller). A max_age of 0 always works it out again and keeps the new result.
+static func tenanted_memo(tower: Object, max_age: int) -> Dictionary:
+	var age: int = tower.tick - _memo_tick
+	if max_age <= 0 or _memo_tower != tower.get_instance_id() or _memo_revision != tower.floors.revision or age < 0 or age >= max_age:
+		_memo = tenanted_rooms(tower)
+		_memo_tower = tower.get_instance_id()
+		_memo_tick = tower.tick
+		_memo_revision = tower.floors.revision
+	return _memo
 
 
 ## Whether room id has a tenant, given how many people work in it.
