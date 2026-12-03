@@ -174,6 +174,9 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.ESCALATOR_BUILT: return "Escalator built from floor %s" % _floor_name(a)
 		Msg.ROOM_REMOVED: return "Bulldozed %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.ROOM_REPLACED: return "Replaced with %s on floor %s" % [_kind_name(a), _floor_name(b)]
+		Msg.JOIN_REFUSED: return "Refused: " + _rooms_reason(a)
+		Msg.CONDOS_JOINED: return "Joined condos into a %s on floor %s" % [_kind_name(a), _floor_name(b)]
+		Msg.CONDOS_SPLIT: return "Split a family condo into %d condos on floor %s" % [a, _floor_name(b)]
 		Msg.CONDO_REFUND: return "Condo sale paid back $%d" % a
 		Msg.FRIEND_ARRIVED: return "A friend moved into a %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.TENANT_LEFT: return "Tenants left a %s on floor %s" % [_kind_name(a), _floor_name(b)]

@@ -63,6 +63,9 @@ const WEDDING_FAILED := 65  ## a: guests who arrived, b: guests needed. Retried 
 const WEDDING_DONE := 66  ## a: guests who came, b: 1 if cheats were used (#39). The top rank is reached.
 const DISTRICT_FORMED := 67  ## a: anchor room id (names the district, Districts.name_of), b: rooms in it. Linked rooms became a district (#295).
 const DISTRICT_BROKEN := 68  ## a: anchor room id, b: rooms it had. A district fell apart.
+const CONDOS_JOINED := 69  ## a: catalogue index of the new family condo, b: floor number (#321).
+const CONDOS_SPLIT := 70  ## a: standard condos made, b: floor number (#321).
+const JOIN_REFUSED := 71  ## a: the Rooms reason code (#321).
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
 const CAP := 500  ## Entries kept; the oldest drop first.

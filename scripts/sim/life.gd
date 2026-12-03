@@ -4,9 +4,9 @@ extends RefCounted
 ## evaluation after moods (Tower.evaluate_tenants). Each step draws from the tower's seeded RNG
 ## once per eligible candidate, in id order, so a run is the same everywhere.
 ##   COUPLE      two uncoupled adults who work in the same office or live in the same condo pair up
-##   MOVE_IN     a couple living in two condos moves into one that has room; the other is freed
+##   MOVE_IN     a couple living in two condos moves into one that has room (the bigger home if both do); the other is freed
 ##               (vacant again, the sale price refunded as when an owner leaves; it can be sold again)
-##   CHILD       a couple sharing a condo with a free place gains a child (young, title Child)
+##   CHILD       a couple sharing a condo with a free place gains a child (young, title Child); likelier in a family condo (#321)
 ##   PROMOTION   an adult office worker gets a senior title and a mood lift
 ##   RETIREMENT  a senior office worker leaves the office (the office hires a replacement, so it never
 ##               drains); maybe takes a condo place as a resident
@@ -43,6 +43,7 @@ const LEAVE_LOW_DAYS := 2  ## Days of low mood before someone may leave town.
 const COUPLE_PERCENT := 3  ## Per day, per room with two uncoupled adults.
 const MOVE_IN_PERCENT := 20  ## Per day, per couple living apart.
 const CHILD_PERCENT := 3  ## Per day, per couple sharing a condo with a free place.
+const FAMILY_CHILD_BONUS := 3  ## Family condos (#321, own design): added to CHILD_PERCENT for a couple in a joined home, which has room to grow.
 const PROMOTION_PERCENT := 1  ## Per day, per adult office worker.
 const RETIRE_PER_100000 := 36  ## Per day, per senior office worker: about 1 in 400 per week.
 const LEAVE_PERCENT := 20  ## Per day, per person who has been low long enough.
@@ -254,7 +255,10 @@ func move_in(t: Object) -> void:
 			continue
 		if t.rng.next_below(100) >= move_in_percent:
 			continue
-		if _has_place(t, ha):
+		if _has_place(t, hb) and _has_place(t, ha) and t.rooms.people_in(hb) > t.rooms.people_in(ha):
+			t.people.set_home(ia, hb)  # a couple settles in the bigger home: a family condo over a standard one (#321)
+			_freed(t, ha, hb, a, b)
+		elif _has_place(t, ha):
 			t.people.set_home(ib, ha)
 			_freed(t, hb, ha, a, b)
 		elif _has_place(t, hb):
@@ -293,7 +297,8 @@ func have_children(t: Object) -> void:
 		var home: int = t.people.home_of(ia)
 		if home == PeopleScript.NONE or home != t.people.home_of(ib) or not (CatalogueScript.is_condo(t.rooms.kind_of(home)) and t.rooms.is_sold(home) and int(homes.get(home, 0)) < t.rooms.people_in(home)):
 			continue
-		if t.rng.next_below(100) < child_percent:
+		var chance := child_percent + (FAMILY_CHILD_BONUS if CatalogueScript.condo_units(t.rooms.kind_of(home)) >= 2 else 0)
+		if t.rng.next_below(100) < chance:
 			var kid: int = t.people.add_person(home, PeopleScript.NONE, t.rng)
 			homes[home] = int(homes.get(home, 0)) + 1
 			_kids.append(kid)

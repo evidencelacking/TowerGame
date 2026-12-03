@@ -191,7 +191,7 @@ func _room_cases() -> void:
 	await _room_case("deli", 11, 160)
 	await _room_case("casino", 3, 220)
 	for kind: String in CatalogueScript.IDS:
-		if kind in RoomsScript.PLACEABLE or kind in ["lobby", "floor", "stairs", "escalator"]:
+		if kind in RoomsScript.PLACEABLE or kind in ["lobby", "floor", "stairs", "escalator", "condo_double", "condo_triple"]:  # the family condos are made by joining (#321)
 			continue
 		if CatalogueScript.field(kind, "placement") in [CatalogueScript.PLACE_SHAFT, CatalogueScript.PLACE_CAR]:
 			continue

@@ -302,6 +302,26 @@ static func _build() -> Dictionary:
 			[-66, 22, 34, 8, "furn", "r"], [-66, 20, 34, 2, "gold", "r"], [-60, 24, 6, 6, "white", "r"]] + _win(-70, 4, 30, 14, "r") + _plant(-28, "r") + _wardrobe(-20, "r"),
 		"spots": [[10, 30], [56, 30], [96, 30], [138, 30], [164, 30]],
 	}
+	# Family condo (#321): two condos knocked into one. A main bedroom, a sofa and rug in the middle, a children's bed and a
+	# wardrobe beside a window on the right, a kitchen counter and a plant.
+	out["condo_double"] = {
+		"hue": "condo", "look": "full",
+		"fixed": _bed(2, 34) + _nightstand(38) + _win(50, 4, 28, 12) + [
+			[96, 24, 40, 6, "furn"], [96, 18, 3, 12, "furn"], [133, 21, 3, 9, "furn"], [104, 12, 22, 8, "furn"], [105, 13, 20, 6, "accent"],
+			[-96, 22, 30, 8, "furn", "r"], [-96, 20, 30, 2, "accent", "r"], [-92, 24, 5, 6, "white", "r"]]
+			+ _bed(-66, 22) + _win(-64, 4, 20, 10, "r") + _wardrobe(-24, "r") + _plant(-38, "r"),
+		"spots": [[10, 30], [58, 30], [112, 30], [170, 30], [226, 30]],
+	}
+	# Grand family condo (#321): three condos joined, with a second sofa and a dining table between the bedrooms.
+	out["condo_triple"] = {
+		"hue": "condo", "look": "full",
+		"fixed": _bed(2, 34) + _nightstand(38) + _win(50, 4, 28, 12) + _wardrobe(84, "l") + [
+			[112, 24, 40, 6, "furn"], [112, 18, 3, 12, "furn"], [149, 21, 3, 9, "furn"], [120, 12, 22, 8, "furn"], [121, 13, 20, 6, "accent"],
+			[168, 22, 30, 2, "furn"], [172, 24, 3, 6, "furn"], [192, 24, 3, 6, "furn"], [166, 20, 34, 2, "accent"],
+			[-132, 22, 34, 8, "furn", "r"], [-132, 20, 34, 2, "accent", "r"], [-128, 24, 6, 6, "white", "r"]]
+			+ _bed(-92, 22) + _win(-90, 4, 20, 10, "r") + _bed(-62, 22) + _wardrobe(-30, "r") + _plant(-44, "r"),
+		"spots": [[10, 30], [60, 30], [124, 30], [180, 30], [236, 30], [300, 30]],
+	}
 	# Rental apartment (#379): a compact studio. A bed against the left wall, a desk with a lamp, and a small sofa.
 	out["apartment"] = {
 		"hue": "rental", "look": "full",
