@@ -12,6 +12,9 @@ const DetailExterior := preload("res://scripts/view/detail_exterior.gd")
 const Palette := preload("res://scripts/view/palette.gd")
 const DetailTransport := preload("res://scripts/view/detail_transport.gd")
 const DetailPeople := preload("res://scripts/view/detail_people.gd")
+const DetailShops := preload("res://scripts/view/detail_shops.gd")
+const Furnish := preload("res://scripts/view/detail_furnish.gd")
+const Pen := preload("res://scripts/view/detail_prims.gd")
 
 
 func density() -> int:
@@ -62,6 +65,12 @@ func person(canvas: Object, x: int, feet: int, shirt: Color, skin: Color, apart:
 		super.person(canvas, x, feet, shirt, skin, apart, lift_l, lift_r)
 		return
 	DetailPeople.walker(canvas, x, feet, who, pose, walk)
+
+
+## A car in the street or the garage (#382): the parked car of a space, driven, with a body colour from its id.
+func road_car(canvas: Object, x: int, feet: int, _body: Color, dir: int, seed_v: int = 0) -> void:
+	var pen := Pen.new(canvas, Vector2(x, feet))
+	Furnish.car(pen, 0.0, 0.0, Color(DetailShops.CARS[seed_v % DetailShops.CARS.size()]), dir, true)
 
 
 func activity(canvas: Object, x: int, feet: int, act: int, frame: int, shirt: Color, skin: Color, prop: Color, white: Color, who: Dictionary = {}) -> void:
