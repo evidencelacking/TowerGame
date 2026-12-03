@@ -72,6 +72,8 @@ func tick(clock: ClockScript, inside: int) -> void:
 	_last_hour = hour
 	_prune()
 	if hour == TRUCK_HOUR:
+		for id: int in _fill:
+			_rooms.note_changed(id)
 		_fill.clear()
 		_overflow_before = _overflow_today
 		_overflow_today = false
@@ -104,6 +106,7 @@ func _add(load_units: int) -> void:
 			var id := open[i]
 			var give := share + (1 if i < extra else 0)
 			var room_left := CAPACITY - fill_of(id)
+			_rooms.note_changed(id)
 			if give >= room_left:
 				_fill[id] = CAPACITY
 				left += give - room_left

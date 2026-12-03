@@ -139,8 +139,16 @@ var _seen_floors: Dictionary = {}  ## The floors, links and shafts as they were 
 var _seen_links: Dictionary = {}
 var _seen_shafts: Dictionary = {}
 var _plan_workers: Dictionary = {}  ## Office room id -> workers, for the vacancy look (#358).
-const MARK_SLICE_PIECES := 128  ## Room pieces compared a frame at most, about (#519).
+const SWEEP_SLICE_PIECES := 4  ## Room pieces the safety sweep compares a frame, about: it finds a change no note announced (#529).
 var _mark_phase: int = 0
+var _pieces_by_room: Dictionary = {}  ## Room id -> the pieces drawing it (its own, its owner's), for the change notes (#529).
+var _polled: Array[Piece] = []  ## The pieces of kinds the sim gives no note for.
+var _index_stale: bool = true  ## True when the room pieces changed and the two above must be rebuilt.
+var _sweep_list: Array[Piece] = []  ## The room pieces in order, for the safety sweep.
+var _sweep_at: int = 0
+var _pending: Dictionary = {}  ## Piece -> true: noted as changed, waiting to be compared (an off-screen one waits until it scrolls in).
+var _counts_frame: int = -1  ## The process frame _plan_workers and _plan_homes were counted in.
+var _plan_homes: Dictionary = {}  ## Rental room id -> residents, counted with _plan_workers.
 var _plan_broken: Array[int] = []
 var _frame_due: int = 0  ## Tick at which the frame pieces (shafts and so on) are marked stale again.
 var _dynamic_view: SubViewport = null
@@ -492,6 +500,7 @@ func _apply_wanted(index: int, wanted: Dictionary, list: Array, tenants_now: int
 		if not wanted.has(key) and _room_pieces.has(key):
 			_free_piece(_room_pieces[key] as Piece, player_made)
 			_room_pieces.erase(key)
+			_index_stale = true  # the pieces and their runs changed (#529)
 	for key: Variant in wanted:
 		var spec: Array = wanted[key]
 		var piece: Piece = _room_pieces.get(key)
@@ -506,6 +515,7 @@ func _apply_wanted(index: int, wanted: Dictionary, list: Array, tenants_now: int
 			continue  # the same piece as last time
 		piece.rect = spec[0]
 		piece.runs = spec[1]
+		_index_stale = true
 		piece.suite_kind = spec[2]
 		if fresh:  # the layout frame skips the room comparison (#349), so a new piece is marked here
 			piece.sig = _signature(piece)
@@ -534,13 +544,25 @@ func _free_piece(piece: Piece, urgent: bool = false) -> void:
 	_glow.queue_redraw()
 
 
+## Counts workers and residents per room, at most once a frame and only when a room that reads them is compared (#529).
+func _count_people_once_a_frame() -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _counts_frame:
+		return
+	_counts_frame = frame
+	_plan_workers = tower.people.worker_counts()
+	_plan_homes = tower.people.home_counts()
+
+
 ## What a room piece's look hangs on: the room's state, fill and whether it is lit or dark. A change repaints it.
 func _signature(piece: Piece) -> Array:
 	var out: Array = []
 	for run: Array in piece.runs:
 		var id := tower.rooms.room_of(run[0])
 		var kind := tower.rooms.kind_of(id)
-		out.append_array(RoomLook.state_facts(tower, id, kind, _plan_broken, _plan_workers))
+		if RoomLook.reads_counts(kind):
+			_count_people_once_a_frame()
+		out.append_array(RoomLook.state_facts(tower, id, kind, _plan_broken, _plan_workers, _plan_homes))
 		out.append(_in_use.has(run[1]))
 		out.append(_asleep.has(run[1]))
 		out.append(tower.looks.look_of(id))  # a new look repaints the room (#516)
@@ -549,31 +571,106 @@ func _signature(piece: Piece) -> Array:
 	return out
 
 
-## Marks the room pieces whose state changed since they were last marked. Only the pieces the repair would
-## paint (near the view) are compared, and a big tower is compared a slice a frame (about MARK_SLICE_PIECES
-## pieces each), so a change shows a few frames late; a small one is compared whole every call. A piece
-## scrolled in later is compared then, against the signature it was last painted from (#519).
+## Marks the room pieces whose state changed (#529). The sim notes every room whose look-relevant state changed
+## (Rooms.note_changed: a fire, a repair, a tenant, a guest, a sale, a new look, a route cut), and only those pieces are
+## compared, once, so a change shows within a frame or two however big the tower is. Kinds the sim cannot note room by room
+## (RoomLook.is_polled) are compared every frame while near the view, and a small safety sweep compares a few pieces a frame,
+## so a change nobody noted is still found within a few seconds. A noted piece off screen waits in _pending until it
+## scrolls in, then is compared against the signature it was last painted from (#519).
 func _mark_changed_rooms() -> void:
-	var slices := maxi(1, _room_pieces.size() / MARK_SLICE_PIECES)
-	var slice := _mark_phase % slices
-	_mark_phase = slice + 1
-	if slice == 0:
-		_plan_workers = tower.people.worker_counts()  # one pass a round, so each office's vacancy is a lookup
+	if _index_stale:
+		_rebuild_piece_index()
+	for id: int in tower.rooms.take_changed():
+		_note_room(id)
 	var near := _view_rect()
-	var index := 0
+	for piece: Piece in _polled:
+		if piece.rect.intersects(near):
+			_pending[piece] = true
+	var take := mini(SWEEP_SLICE_PIECES, _sweep_list.size())
+	for _n in take:
+		_sweep_at = (_sweep_at + 1) % _sweep_list.size()
+		var swept: Piece = _sweep_list[_sweep_at]
+		if swept.rect.intersects(near):
+			_pending[swept] = true
+	if _pending.is_empty():
+		return
+	var waiting: Dictionary = {}
+	for piece: Piece in _pending:
+		if piece.rect.intersects(near):
+			_compare_piece(piece)
+		else:
+			waiting[piece] = true
+	_pending = waiting
+
+
+## Compares one piece's signature with the one it was marked for, and marks it stale when they differ.
+func _compare_piece(piece: Piece) -> void:
+	var now := _signature(piece)
+	if now != piece.sig:
+		if _state_changed(piece.sig, now):
+			piece.urgent = true  # burned out, repaired, let, vacated: the player is watching for it (#483)
+		piece.sig = now
+		piece.stale = true
+
+
+## Queues the pieces that draw room `id` to be compared.
+func _note_room(id: int) -> void:
+	if _index_stale:
+		_rebuild_piece_index()
+	for piece: Piece in _pieces_by_room.get(id, []):
+		_pending[piece] = true
+
+
+## Finds which pieces draw which room (both the room a run belongs to and its owner), the pieces of the kinds that are
+## polled, and the list the safety sweep walks. Pieces that are gone leave _pending.
+func _rebuild_piece_index() -> void:
+	_index_stale = false
+	_pieces_by_room = {}
+	_polled = []
+	_sweep_list = []
+	var live: Dictionary = {}
 	for key: Variant in _room_pieces:
-		index += 1
-		if index % slices != slice:
-			continue
 		var piece: Piece = _room_pieces[key]
-		if not piece.rect.intersects(near):
-			continue
-		var now := _signature(piece)
-		if now != piece.sig:
-			if _state_changed(piece.sig, now):
-				piece.urgent = true  # burned out, repaired, let, vacated: the player is watching for it (#483)
-			piece.sig = now
-			piece.stale = true
+		live[piece] = true
+		_sweep_list.append(piece)
+		var polled := false
+		for run: Array in piece.runs:
+			var id := tower.rooms.room_of(run[0])
+			for room: int in [id, run[1]]:
+				if not _pieces_by_room.has(room):
+					_pieces_by_room[room] = [piece]
+				elif not (_pieces_by_room[room] as Array).has(piece):
+					(_pieces_by_room[room] as Array).append(piece)
+			if RoomLook.is_polled(tower.rooms.kind_of(id)):
+				polled = true
+		if polled:
+			_polled.append(piece)
+	if not _pending.is_empty():
+		var kept: Dictionary = {}
+		for piece: Piece in _pending:
+			if live.has(piece):
+				kept[piece] = true
+		_pending = kept
+
+
+## Works out which rooms are in use and asleep (the figures say), and notes the rooms whose lit or dark look changed.
+func _refresh_in_use() -> void:
+	var was_in_use := _in_use
+	var was_asleep := _asleep
+	_in_use = _rooms_in_use()
+	if not is_same(was_in_use, _in_use):
+		_note_set_changes(was_in_use, _in_use)
+	if not is_same(was_asleep, _asleep):
+		_note_set_changes(was_asleep, _asleep)
+
+
+func _note_set_changes(before: Dictionary, now: Dictionary) -> void:
+	for id: int in before:
+		if not now.has(id):
+			_note_room(id)
+	for id: int in now:
+		if not before.has(id):
+			_note_room(id)
 
 
 ## True when a room's named state (the strings in a signature: charred, open, vacant...) differs between two
@@ -783,7 +880,7 @@ func _process(delta: float) -> void:
 		_rebuild_runs()
 		if _canvas != _canvas_bounds():
 			_apply_density(false)
-		_in_use = _rooms_in_use()
+		_refresh_in_use()
 		_note_layout_changes()
 		_sync_pieces(true)
 	var area := _people_area()
@@ -813,7 +910,7 @@ func _process(delta: float) -> void:
 		_checked_tick = tower.tick
 	elif tower.tick - _checked_tick >= IN_USE_CHECK_TICKS or tower.tick < _checked_tick:
 		_checked_tick = tower.tick
-		_in_use = _rooms_in_use()
+		_refresh_in_use()
 		_sync_pieces()  # tenancy can join or split suites without a layout change
 	if not layout_changed:  # a layout frame already did the layout's work; the next frame compares room states (#349)
 		_mark_changed_rooms()
@@ -919,6 +1016,10 @@ func _follow_sky() -> void:
 func set_tower(value: Tower) -> void:
 	tower = value
 	_synced_once = false
+	_pending.clear()
+	_index_stale = true
+	if tower != null:
+		tower.rooms.take_changed()  # the pieces are made from the tower as it is: notes from before are old news (#529)
 	_row_cache.clear()
 	_floor_wanted.clear()
 	_part_pieces.clear()

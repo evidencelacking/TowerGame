@@ -26,11 +26,13 @@ func set_look(rooms: Object, room: int, look: int) -> int:
 		return BAD_LOOK
 	if look == AUTOMATIC:
 		chosen.erase(room)
+		rooms.note_changed(room)
 		return OK
 	var count := CatalogueScript.look_count(kind)
 	if count <= 1 or look < 0 or look >= count:  # a kind with one look takes no choice
 		return BAD_LOOK
 	chosen[room] = look
+	rooms.note_changed(room)
 	return OK
 
 
