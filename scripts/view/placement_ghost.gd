@@ -9,6 +9,11 @@ extends Node2D
 ## (DragGesture): press, drag, release sends. A plain click on a lobby or floor tool is a 1-unit span.
 
 const VC := preload("res://scripts/view/view_consts.gd")
+const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
+const RoomLook := preload("res://scripts/view/room_look.gd")
+const DetailRooms := preload("res://scripts/view/detail_rooms.gd")
+const Palette := preload("res://scripts/view/palette.gd")
+const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const AutoFill := preload("res://scripts/view/auto_fill.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
@@ -99,7 +104,9 @@ var tool: String = ""  ## "" (off), BULLDOZE, or a catalogue id.
 var stars: int:  ## Current star rating, read from the sim.
 	get:
 		return tower.unlocked_stars() if tower != null else TowerSim.START_STARS
-var shop_look: int = -1  ## The look the next placed shop takes (#516): the one last picked in a room window, -1 for automatic.
+var shop_look: int = -1  ## The look the next placed shop takes (#516): the one last picked in a room window or on the toolbar strip, -1 for automatic.
+var build_looks: Dictionary = {}  ## Kind to the look the next room of that kind takes (#525), for the kinds other than shops; absent is automatic.
+const PREVIEW_ID := -1000  ## The room id the ghost's preview is drawn under; no real room has a negative id.
 var last_room: String = "office"  ## The room the replace tool builds: the last room tool chosen.
 const SNAP_GAP := 2  ## A room placed this many units or fewer from a neighbour snaps flush against it (#381).
 var free_place: bool = false  ## True while Alt is held: place without snapping.
@@ -353,7 +360,7 @@ static func command_for(tool_id: String, verdict: Dictionary, tick: int, kind: S
 		"floor": return Cmd.make(due, Cmd.BUILD_FLOOR, [floor_number, x, x + verdict["width"] - 1] as Array[int])
 	if CatalogueScript.has(tool_id):
 		var place_args: Array[int] = [CatalogueScript.IDS.find(tool_id), floor_number, x]
-		if tool_id == "retail" and look >= 0:
+		if look >= 0 and RoomLooks.count(tool_id) > 1 and look < RoomLooks.count(tool_id):
 			place_args.append(look)
 		return Cmd.make(due, Cmd.PLACE_ROOM, place_args)
 	return null
@@ -512,11 +519,31 @@ func hover(floor_number: int, column: int) -> Dictionary:
 	return result
 
 
+## The look the next room of a kind takes (#525): -1 for automatic, or for a kind with no choice.
+func look_for(kind: String) -> int:
+	if RoomLooks.count(kind) <= 1:
+		return -1
+	if kind == "retail":
+		return shop_look
+	return build_looks.get(kind, -1)
+
+
+## Sets the look the next room of a kind takes (-1 automatic); the toolbar's look strip calls it.
+func set_look_for(kind: String, look: int) -> void:
+	if kind == "retail":
+		shop_look = look
+	elif look < 0:
+		build_looks.erase(kind)
+	else:
+		build_looks[kind] = look
+	queue_redraw()
+
+
 ## Sends the current verdict to the sim as a command. Returns true if one was queued.
 func commit() -> bool:
 	if tower == null or tool == "" or result.is_empty():
 		return false
-	var commands := commands_for(tool, result, tower.tick, last_room, shop_look)
+	var commands := commands_for(tool, result, tower.tick, last_room, look_for(tool))
 	_last_key = []  ## The build changes the verdict: recompute on the next frame.
 	if commands.is_empty():
 		return false
@@ -581,8 +608,26 @@ func _draw() -> void:
 		var fill := Rect2i(span[1] * VC.CELL_W, VC.floor_to_row(span[0]) * VC.CELL_H, (span[2] - span[1] + 1) * VC.CELL_W, VC.CELL_H)
 		draw_rect(fill, Color(tint, 0.25))
 		draw_rect(fill, Color(tint, 0.8), false, 1.0)
-	draw_rect(rect, tint)
+	var shown_look := look_for(tool) if CatalogueScript.has(tool) else -1
+	if shown_look >= 0 and result["valid"] and rect.size.y == VC.CELL_H:
+		_draw_look_preview(tool, rect, shown_look)  # the picked look under a light tint (#525)
+		draw_rect(rect, Color(tint, 0.2))
+	else:
+		draw_rect(rect, tint)
 	draw_rect(rect, Color(tint, 1.0), false, 1.0)
+
+
+## The room's art in the picked look inside rect: the same recipes the renderer uses, in the style on screen.
+## RoomRecipes.chosen is borrowed for the draw and handed back, so no real room is touched.
+func _draw_look_preview(kind: String, rect: Rect2i, look: int) -> void:
+	var saved: Dictionary = RoomRecipes.chosen
+	RoomRecipes.chosen = {PREVIEW_ID: look}
+	var hue := Palette.hue(RoomRecipes.hue_key(kind))
+	if ViewSettings.detailed_graphics and DetailRooms.handles(kind):
+		DetailRooms.draw(self, kind, rect, hue, true, false, PREVIEW_ID)
+	else:
+		RoomLook.draw_recipe(self, kind, rect, hue, true, false, PREVIEW_ID)
+	RoomRecipes.chosen = saved
 
 
 ## A hovered shaft's two ends as resize handles: its top and bottom floor, with the machine rooms.

@@ -506,21 +506,58 @@ static func binder_wall(p: Object, x: float, y: float, w: float, h: float, seed_
 ## A round play table centred on cx with two stools and a couple of cards laid out.
 static func play_table(p: Object, cx: float, fy: float, w: float) -> void:
 	p.shadow(cx, fy, w * 0.55, 0.5)
-	p.item(cx - w * 0.5, fy - 18, w, 4, Color("2a6a4a"), 1.5)
-	p.R(cx - 2, fy - 14, 4, 14, Color("5a3a28"))
-	p.R(cx - 6, fy - 2, 12, 2, Color("3a2a1c"))
-	p.R(cx - 6, fy - 21, 4, 3, Color("f4f0e6"))
-	p.R(cx + 3, fy - 21, 4, 3, Color("e0a83a"))
-	for sx: float in [cx - w * 0.5 - 7.0, cx + w * 0.5 + 3.0]:
-		p.item(sx, fy - 10, 5, 3, Color("c8453c"), 0.0, false)
-		p.R(sx + 2, fy - 7, 1, 7, Color("5a3a28"))
+	p.item(cx - w * 0.5, fy - 20, w, 6, Color("2a6a4a"), 1.5)  # a wide green playmat top with a pale rim
+	p.R(cx - w * 0.5 + 2, fy - 19, w - 4, 1, Color("4a9a6a"))
+	for lx: float in [cx - w * 0.5 + 3.0, cx + w * 0.5 - 6.0]:
+		p.R(lx, fy - 14, 3, 14, Color("5a3a28"))
+		p.R(lx - 2, fy - 2, 7, 2, Color("3a2a1c"))
+	for i: int in 3:  # two hands of cards and a draw pile
+		var hx := cx - w * 0.5 + 5.0 + i * (w - 18.0) * 0.5
+		p.R(hx, fy - 25, 5, 5, Color(CARD_BACKS[i % CARD_BACKS.size()]))
+		p.R(hx + 1, fy - 24, 3, 1, Color("f4f0e6"))
+	p.R(cx - 2, fy - 22, 4, 2, Color("e0a83a"))  # dice
+	p.R(cx + 3, fy - 22, 2, 2, Color("f4f0e6"))
+	for sx: float in [cx - w * 0.5 + 1.0, cx + w * 0.5 - 7.0]:  # a stool tucked in at each end
+		p.item(sx, fy - 12, 6, 3, Color("c8453c"), 0.0, false)
+		p.R(sx + 2, fy - 9, 2, 9, Color("5a3a28"))
 
 
-## A padded training mat centred on cx.
-static func training_mat(p: Object, cx: float, fy: float, w: float) -> void:
-	p.item(cx - w * 0.5, fy - 4, w, 4, Color("3a6aa8"), 1.0)
-	p.R(cx - w * 0.5 + 2, fy - 3, w - 4, 1, Color("5a8ac8"))
-	p.R(cx - 1, fy - 4, 2, 4, Color("f4f0e6"))
+## A padded training mat centred on cx, w wide. Mats alternate red and blue by `tone`, with a white border and a
+## centre circle so each reads as a sparring mat, not a bare strip (#525).
+static func training_mat(p: Object, cx: float, fy: float, w: float, tone: int = 0) -> void:
+	var base := Color("3a6aa8") if tone % 2 == 0 else Color("a8403a")
+	var light := base.lightened(0.25)
+	p.item(cx - w * 0.5, fy - 6, w, 6, base, 1.0)
+	p.R(cx - w * 0.5 + 1, fy - 5, w - 2, 1, light)
+	p.R(cx - w * 0.5 + 2, fy - 2, w - 4, 1, Color("f4f0e6"))  # a pale border line along the front edge
+	p.ell(cx, fy - 3, 5, 2, Color("f4f0e6"))
+	p.ell(cx, fy - 3, 3, 1, base)
+	p.R(cx - 1, fy - 6, 2, 6, Color("f4f0e6"))
+
+
+## A sparring ring: corner posts at x0 and x1 and three ropes between, drawn behind the mats and dummies.
+static func sparring_ring(p: Object, x0: float, x1: float, fy: float) -> void:
+	var colours: Array[Color] = [Color("c8453c"), Color("f4f0e6"), Color("3a6aa8")]
+	for i: int in 3:
+		var ry := fy - 14.0 - i * 9.0
+		p.R(x0, ry, x1 - x0, 2, colours[i])
+		p.R(x0, ry + 2, x1 - x0, 1, Color("1a2030"))
+	for px: float in [x0 - 2.0, x1 - 1.0]:
+		p.item(px, fy - 38, 4, 38, Color("5a5a66"), 1.0)
+		p.R(px, fy - 40, 4, 3, Color("e8b830"))
+
+
+## A string of wall pennants over x..x+w from y: little triangles in turn red, gold, blue and white.
+static func pennants(p: Object, x: float, y: float, w: float) -> void:
+	var colours: Array[Color] = [Color("c8453c"), Color("e8b830"), Color("3a6aa8"), Color("f4f0e6")]
+	p.R(x, y, w, 1, Color("5a3a28"))
+	for i: int in maxi(int(w / 10.0), 1):
+		var px := x + 2.0 + i * 10.0
+		var c := colours[i % colours.size()]
+		p.R(px, y + 1, 8, 2, c)
+		p.R(px + 1, y + 3, 6, 2, c)
+		p.R(px + 2, y + 5, 4, 2, c)
+		p.R(px + 3, y + 7, 2, 2, c)
 
 
 ## A training dummy centred on cx: a post, a round torso and head.
@@ -695,13 +732,25 @@ static func rocking_horse(p: Object, cx: float, fy: float) -> void:
 	p.item(cx - 4, fy - 25, 8, 3, Color("3a6aa8"), 0.0, false)
 
 
-## A wall-hung bike: two wheels and a frame, left edge x, top y.
+## A bike wheel centred on (cx, cy): a dark tyre, a pale rim, four spokes and a hub (#525).
+static func bike_wheel(p: Object, cx: float, cy: float, r: float) -> void:
+	p.ell(cx, cy, r, r, Color("1a1a22"))
+	p.ell(cx, cy, r - 2, r - 2, Color("c8ccd4"))
+	p.ell(cx, cy, r - 3, r - 3, Color("e8e2d0"))
+	var spoke := Color("6a6a76")
+	var reach := r - 3.0
+	p.ln(Vector2(cx - reach, cy), Vector2(cx + reach, cy), spoke)
+	p.ln(Vector2(cx, cy - reach), Vector2(cx, cy + reach), spoke)
+	p.ln(Vector2(cx - reach * 0.7, cy - reach * 0.7), Vector2(cx + reach * 0.7, cy + reach * 0.7), spoke)
+	p.ln(Vector2(cx - reach * 0.7, cy + reach * 0.7), Vector2(cx + reach * 0.7, cy - reach * 0.7), spoke)
+	p.ell(cx, cy, 2, 2, Color("3a3a46"))
+	p.R(cx - 1, cy - 1, 2, 2, Color("e8b830"))
+
+
+## A wall-hung bike: two spoked wheels and a frame, left edge x, top y.
 static func hung_bike(p: Object, x: float, y: float, c: Color) -> void:
 	for wx: float in [x + 6.0, x + 26.0]:
-		p.ell(wx, y + 12, 7, 7, Color("1a1a22"))
-		p.ell(wx, y + 12, 5, 5, Color("c8ccd4"))
-		p.ell(wx, y + 12, 4, 4, Color("e8e2d0"))
-		p.R(wx - 1, y + 11, 2, 2, Color("5a5a66"))
+		bike_wheel(p, wx, y + 12.0, 7.0)
 	p.R(x + 6, y + 11, 10, 2, c)
 	p.R(x + 15, y + 5, 2, 7, c)
 	p.R(x + 15, y + 5, 11, 2, c)
@@ -727,21 +776,21 @@ static func repair_stand(p: Object, cx: float, fy: float, seed_v: int) -> void:
 	p.R(cx - 12, fy - 34, 24, 2, c)
 	p.R(cx - 12, fy - 34, 2, 10, c)
 	p.R(cx + 10, fy - 34, 2, 10, c)
-	p.ell(cx - 11, fy - 20, 6, 6, Color("1a1a22"))
-	p.ell(cx - 11, fy - 20, 4, 4, Color("c8ccd4"))
-	p.ell(cx + 11, fy - 20, 6, 6, Color("1a1a22"))
-	p.ell(cx + 11, fy - 20, 4, 4, Color("c8ccd4"))
+	bike_wheel(p, cx - 11, fy - 20, 6.0)
+	bike_wheel(p, cx + 11, fy - 20, 6.0)
 	p.item(cx + 14, fy - 14, 10, 3, Color("a87a4c"), 0.0, false)
 
 
-## A stack of n tyres centred on cx.
+## A stack of n tyres centred on cx: each a rounded dark ring with a pale hub hole and a tread highlight (#525).
 static func tyre_stack(p: Object, cx: float, fy: float, n: int) -> void:
-	p.shadow(cx, fy, 12, 0.45)
+	p.shadow(cx, fy, 13, 0.45)
 	for i: int in n:
-		p.item(cx - 10, fy - 6 - i * 6, 20, 6, Color("2a2a32"), 2.0)
-		p.R(cx - 6, fy - 4 - i * 6, 12, 1, Color("5a5a66"))
-
-
+		var cy := fy - 5.0 - i * 7.0
+		p.ell(cx, cy, 11, 5, Color("1a1a22"))
+		p.ell(cx, cy - 1, 10, 4, Color("3a3a46"))
+		p.ell(cx, cy - 1, 5, 2, Color("c8ccd4"))  # the open middle, seen from a little above
+		p.ell(cx, cy - 1, 3, 1, Color("1a1a22"))
+		p.R(cx - 8, cy + 1, 3, 1, Color("6a6a76"))  # a glint on the tread
 ## A stack of pet cages centred on cx, two tiers, each with a little animal behind the bars.
 static func cage_stack(p: Object, cx: float, fy: float, w: float, seed_v: int) -> void:
 	p.shadow(cx, fy, w * 0.55, 0.5)
