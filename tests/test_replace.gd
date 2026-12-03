@@ -76,6 +76,15 @@ static func run(check: Callable) -> void:
 	check.call(_replace(q, 99, 2, 100) == RoomsScript.UNKNOWN_KIND, "a bad kind index is refused")
 	check.call(q.rooms.room_count() == 1 and q.ledger.balance == q_after, "refusals change nothing")
 
+	# The same kind is refused: no free reset.
+	var k := TestBulldoze._wide()
+	check.call(TestRooms._room(k, TestRooms.OFFICE, 2, 100) == RoomsScript.OK, "an office is placed")
+	var k_balance := k.ledger.balance
+	var k_id := k.grid.cell_at(2, 100)
+	check.call(k.rooms.check_replace(k.grid, k.floors, k.ledger.balance, "office", 2, 100)["reason"] == RoomsScript.SAME_KIND, "the preview refuses the same kind")
+	check.call(_replace(k, TestRooms.OFFICE, 2, 100) == RoomsScript.SAME_KIND, "replacing an office with an office is refused")
+	check.call(k.ledger.balance == k_balance and k.grid.cell_at(2, 100) == k_id and k.rooms.room_count() == 1, "a same-kind refusal changes nothing")
+
 	# Determinism and save/load.
 	var a := TestBulldoze._wide()
 	var b := TestBulldoze._wide()

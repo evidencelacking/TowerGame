@@ -59,6 +59,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.NOT_UNDERGROUND: "Needs two basement floors (B2 or deeper)",
 	RoomsScript.NOT_TOUCHING: "Must touch another recycling centre",
 	RoomsScript.TALL_REPLACE: "Bulldoze first, then build it",
+	RoomsScript.SAME_KIND: "Already that room",
 	RoomsScript.NOT_BASEMENT: "Parking and the metro station go below ground",
 	RoomsScript.ONE_STATION: "The tower already has its metro station",
 	RoomsScript.TOO_LOW: "Penthouses stand above floor 20",

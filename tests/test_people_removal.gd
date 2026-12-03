@@ -7,6 +7,7 @@ const TestPopulation := preload("res://tests/test_population.gd")
 const TestOfficeDay := preload("res://tests/test_office_day.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const TestRooms := preload("res://tests/test_rooms.gd")
+const RoomsScript := preload("res://scripts/sim/rooms.gd")
 
 
 static func _dozer(t: TowerSim, x: int) -> void:
@@ -88,7 +89,8 @@ static func run(check: Callable) -> void:
 	var r := _filled()
 	var old_office := r.grid.cell_at(3, 112)
 	var office_kind := CatalogueScript.IDS.find("office")
-	check.call(TestRooms._send(r, Command.REPLACE_ROOM, [office_kind, 3, 110] as Array[int]) == 0, "the office is replaced by a new office")
+	check.call(TestRooms._send(r, Command.REPLACE_ROOM, [office_kind, 3, 110] as Array[int]) == RoomsScript.SAME_KIND, "replacing an office with an office is refused (#25)")
+	check.call(TestRooms._send(r, Command.BULLDOZE, [3, 110] as Array[int]) == 0 and TestRooms._room(r, office_kind, 3, 110) == 0, "the office is bulldozed and a new office placed")
 	check.call(not _has_room(r, old_office) and r.people.workers_in(old_office) == 0 and r.people.count() - r.people.workers_in(r.grid.cell_at(3, 112)) == 3, "replacing an office removes its 6 workers and no one else (any already hired by the new office aside)")
 	TestPopulation._at(r, 10 * 60, 10)
 	var new_office := r.grid.cell_at(3, 112)
