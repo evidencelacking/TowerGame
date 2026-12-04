@@ -97,6 +97,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("new_year")  # #541
 		62:
 			out.erase("parade")  # #542
+		63:
+			out.erase("fourth")  # #552
 	out["version"] = v - 1
 	return out
 
