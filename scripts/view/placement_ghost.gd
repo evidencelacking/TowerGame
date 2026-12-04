@@ -72,6 +72,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.JOIN_BURNED: "Repair the burned-out condo first",
 	RoomsScript.NOT_TOP: "The observation deck and helicopter pad go on the top floor, with no room above it",
 	RoomsScript.ONE_HELIPAD: "The tower already has its helicopter pad",
+	RoomsScript.GROUP_FULL: "Limit reached: medical and security 10, theatres and halls 16, parking and shops 512",
 	RoomsScript.ONE_CASINO: "The tower already has its casino",
 	RoomsScript.NOT_OPEN_SKY: "Needs open sky: the top roof or a setback with nothing built above",
 	RoomsScript.ONE_DECK: "The tower already has its observation deck",
