@@ -68,6 +68,7 @@ const JOIN_NOT_TOUCHING := 92  ## Join: the condos are not side by side on one f
 const JOIN_TOO_BIG := 93  ## Join: the home would be more than three standard condos.
 const NOT_JOINED := 94  ## Split: the room is not a joined family condo.
 const SAME_KIND := 96  ## Replace: the room is already that kind (no free reset; #25).
+const GROUP_FULL := 97  ## The kind's limit group is at its per-tower limit (medical and security 10, theatres and halls 16, parking and shops 512; #21).
 const JOIN_BURNED := 95  ## Join or split: a burned-out room has to be repaired first.
 const NOT_OPEN_SKY := 84  ## Outdoor space: a floor unit stands over it; it needs open sky (the top roof or a setback, #320).
 const ONE_DECK := 76  ## Observation deck: the tower already has its one deck.
@@ -194,10 +195,13 @@ func kind_of(id: int) -> String:
 ## Checks a placement without changing anything. Returns {"reason", "cost", "floor_units"}:
 ## cost is the room price plus the missing floor units; floor_units is how many it would build.
 ## The placement ghost (#13) uses this. kind is a catalogue id such as "office".
-func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5) -> Dictionary:
+func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5, skip_id: int = -1) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
 	if not PLACEABLE.has(kind):
 		result["reason"] = UNKNOWN_KIND
+		return result
+	if _group_full(kind, skip_id):
+		result["reason"] = GROUP_FULL
 		return result
 	if CatalogueScript.star(kind) > stars:
 		result["reason"] = NEEDS_STARS
@@ -284,6 +288,22 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	result["floor_units"] = new_units
 	result["cost"] = CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
 	return result
+
+
+## True when kind belongs to a shared tower limit group (medical_security, theatres_halls, parking_shops) that already
+## holds its limit of rooms. skip_id is a room about to be replaced, which does not count (#21).
+func _group_full(kind: String, skip_id: int = -1) -> bool:
+	var group: String = CatalogueScript.field(kind, "limit_group")
+	var limit: int = CatalogueScript.field(kind, "limit")
+	if group == "" or limit <= 0 or group == "stairs_escalators" or group == "shafts":
+		return false
+	if CatalogueScript.field(kind, "limit_scope") != "tower":
+		return false
+	var count := 0
+	for id: int in _kind_of:
+		if id != skip_id and CatalogueScript.field(kind_of(id), "limit_group") == group:
+			count += 1
+	return count >= limit
 
 
 ## Places a room by catalogue index (the PLACE_ROOM command's first arg). Returns OK or a reason
@@ -1649,7 +1669,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 		after.remove(id)
 	if TALL_KINDS.has(kind_of(id)):
 		after.remove(id + 1)
-	var placed := check_place(after, floors, kind, floor_number, x_left, stars)
+	var placed := check_place(after, floors, kind, floor_number, x_left, stars, id)
 	result["cost"] = placed["cost"]
 	result["floor_units"] = placed["floor_units"]
 	result["net"] = placed["cost"] + removal["refund"]
