@@ -223,6 +223,11 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.PARADE_SKIPPED: return "No parade this year: the city wants %s" % _parade_wants(a, b)
 		Msg.PARADE_NOTICE: return "The Thanksgiving parade steps off at 09:00: choose to watch or sponsor a float"
 		Msg.PARADE_BEGAN: return "The Thanksgiving parade is marching past the tower%s" % (" (your float leads the way)" if a == 1 else "")
+		Msg.FOURTH_SKIPPED: return "No Fourth of July this year: the city wants %s" % _fourth_wants(a, b)
+		Msg.FOURTH_NOTICE: return "Fourth of July: choose the fireworks, host from your roof or leave it to the city until 17:00" if a == 1 else "Fourth of July: the city's fireworks are tonight (your tower has no deck to host from)"
+		Msg.FOURTH_BEGAN: return "Your tower hosts the fireworks at 21:00" if a == 1 else "Fourth of July: the city's fireworks are tonight"
+		Msg.FOURTH_POSTPONED: return "Rain: the Fourth of July fireworks are moved to tomorrow night"
+		Msg.FOURTH_TAKINGS: return "Fourth of July: the fireworks brought %d extra customers%s" % [a, " to your roof show" if b == 1 else ""]
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"
@@ -251,6 +256,13 @@ static func _nye_wants(why: int, number: int) -> String:
 		1: return "%d stars" % number
 		2: return "%d hotel rooms" % number
 	return "a restaurant or bar"
+
+
+## What a skipped Fourth of July wanted (FourthOfJuly.WHY_*), in words.
+static func _fourth_wants(why: int, number: int) -> String:
+	if why == 1:
+		return "a tower of %d stars" % number
+	return "a population of %d" % number
 
 
 ## What a skipped parade wanted (Parade.WHY_*), in words.

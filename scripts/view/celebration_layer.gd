@@ -6,8 +6,9 @@ extends Node2D
 ##
 ## Shows (play(show)):
 ##  WEDDING  14 plain rings over the upper sky (the original volley, unchanged).
-##  HOSTED   the tower's own roof show: 40 bursts of six kinds (peony, willow, crossette, crackle, heart, star) rising as
-##           comets from the roof and opening over the tower's columns, red, white and blue first, then a finale barrage.
+##  HOSTED   the tower's own roof show: 52 bursts of six kinds (peony, willow, crossette, crackle, heart, star) rising as
+##           comets from the roof and opening over the tower's columns, red, white and blue first, then a 22-burst finale
+##           barrage that overlaps itself and fills the sky.
 ##  CITY     a small distant show behind the tower near the horizon.
 ##  VOLLEY   a short roof volley of 12 bursts with a three-burst finale, for midnight.
 ## HOSTED and VOLLEY also tint the sky, smoke the sky, light the facing windows and cheer a crowd on the roof. The renderer
@@ -42,7 +43,7 @@ const GOLD_SILVER: Array[Color] = [Color("ffcf6a"), Color("e6edf8"), Color("fff0
 const GOLD_KIND_TAB: Array[int] = [1, 3, 0, 1, 3, 2, 1, 0, 3, 1]  ## Willow, crackle (glitter), peony, crossette by n: mostly willows and glitter.
 const COMET := Color("ffe2a8")
 const SHOWS: Dictionary = {
-	Show.HOSTED: {"bursts": 40, "main": 30, "gap": 0.55, "pause": 1.0, "fgap": 0.14, "rise": 0.9, "radius": 104.0},
+	Show.HOSTED: {"bursts": 52, "main": 30, "gap": 0.55, "pause": 1.0, "fgap": 0.1, "rise": 0.9, "radius": 104.0},
 	Show.VOLLEY: {"bursts": 12, "main": 9, "gap": 0.5, "pause": 0.6, "fgap": 0.16, "rise": 0.8, "radius": 90.0},
 	Show.CITY: {"bursts": 18, "main": 18, "gap": 0.8, "pause": 0.0, "fgap": 0.8, "rise": 0.55, "radius": 44.0},
 }
@@ -51,14 +52,19 @@ const COLOR_TAB: Array[int] = [0, 1, 2, 2, 0, 1, 0, 2, 1, 2]  ## Red, white, blu
 const X_TAB: Array[float] = [0.50, 0.22, 0.78, 0.36, 0.64, 0.12, 0.88, 0.44, 0.28, 0.70, 0.56]  ## Share across the span.
 const UP_TAB: Array[float] = [190.0, 270.0, 160.0, 330.0, 230.0, 130.0, 300.0]  ## Pixels above the roof the burst opens.
 const CITY_UP_TAB: Array[float] = [90.0, 150.0, 120.0, 190.0, 110.0, 170.0, 140.0]  ## Pixels above the horizon.
+const FINALE_UP_TAB: Array[float] = [200.0, 270.0, 330.0, 160.0, 240.0]  ## The finale fills the sky from low to high.
 const DRIFT_TAB: Array[float] = [-14.0, 8.0, -6.0, 16.0, 0.0]  ## Sideways offset of a comet's launch from its burst.
+const SMOKE_LOBES: Array[Vector3] = [Vector3(-0.5, 0.0, 1.0), Vector3(0.5, 0.2, 0.85), Vector3(0.0, -0.45, 0.75)]
 const SMOKE_LIFE := 5.5
 const TAIL := 3.0  ## Seconds after the last burst ends that the smoke is still drawn.
+const CORE := 0.45  ## Seconds the bright core flash of an opening burst lasts.
 const FLASH := 1.1  ## Seconds a burst lights the sky and windows.
 const TOWER_MARGIN := 16.0
 const MIN_SPAN := 240.0  ## A narrow tower still gets a show at least this wide.
 const CROWD_IN := 0.5
 const CROWD_OUT := 1.5
+
+static var _spec_cache: Dictionary = {}
 
 var lead: Node2D = null  ## Set on the front instance: the back one whose clock it follows.
 
@@ -135,9 +141,9 @@ static func burst(show: int, n: int, look: int = Look.PATRIOTIC) -> Dictionary:
 	else:
 		var f: int = n - main
 		var count: int = total - main
-		spec["kind"] = [Burst.Kind.PEONY, Burst.Kind.WILLOW, Burst.Kind.CRACKLE][f % 3]
-		spec["x"] = 0.1 + 0.8 * float((f * 7) % count) / float(maxi(count - 1, 1))
-		spec["up"] = 220.0 + float(f % 3) * 50.0
+		spec["kind"] = [Burst.Kind.PEONY, Burst.Kind.WILLOW, Burst.Kind.CRACKLE, Burst.Kind.CROSSETTE][f % 4]
+		spec["x"] = 0.06 + 0.88 * float((f * 7) % count) / float(maxi(count - 1, 1))
+		spec["up"] = FINALE_UP_TAB[f % FINALE_UP_TAB.size()]
 		spec["radius"] = base + 24.0 + float(f % 3) * 8.0
 		if n == total - 2:  # the heart and the star close the show, side by side
 			spec["kind"] = Burst.Kind.HEART
@@ -170,6 +176,18 @@ static func burst(show: int, n: int, look: int = Look.PATRIOTIC) -> Dictionary:
 		color = 1
 	spec["color"] = color
 	return spec
+
+
+## Burst `n` of a show and look from a cache of the table's answers (built on first use): the layer asks for every burst many times a
+## frame, and the answer never changes.
+static func spec_of(show: int, n: int, look: int) -> Dictionary:
+	var key: int = show * 4 + look
+	if not _spec_cache.has(key):
+		var all: Array[Dictionary] = []
+		for k in burst_count(show):
+			all.append(burst(show, k, look))
+		_spec_cache[key] = all
+	return (_spec_cache[key] as Array[Dictionary])[n]
 
 
 func start() -> void:
@@ -314,7 +332,7 @@ func _light(t: float) -> void:
 	var sum := Vector3.ZERO
 	var rise: float = float(SHOWS[_kind]["rise"])
 	for n in burst_count(_kind):
-		var spec: Dictionary = burst(_kind, n, _look)
+		var spec: Dictionary = spec_of(_kind, n, _look)
 		var age: float = t - float(spec["t0"]) - rise
 		if age < 0.0 or age > FLASH:
 			continue
@@ -340,20 +358,22 @@ func _draw_back(t: float) -> void:
 	var city: bool = _kind == Show.CITY
 	# The sky takes the colour of the latest bursts; the city show also lights the horizon.
 	if _glow > 0.01:
-		var tint := Color(_tint, (0.10 if city else 0.22) * _glow)
+		var tint := Color(_tint, (0.10 if city else 0.30) * _glow)
 		draw_rect(Rect2(_left, _top, _size.x, ground - _top), tint)
 		if city:
 			for k in 6:
 				draw_rect(Rect2(_left, ground - (k + 1) * 9, _size.x, 9), Color(_tint, 0.16 * _glow * (1.0 - float(k) / 6.0)))
 	var count: int = burst_count(_kind)
+	var live: int = _live_bursts(t)
+	var stride: int = 1 if live <= 5 else (2 if live <= 11 else 3)
 	# Smoke first, so everything bright is over it.
 	for n in count:
-		var spec: Dictionary = burst(_kind, n, _look)
+		var spec: Dictionary = spec_of(_kind, n, _look)
 		var age: float = t - float(spec["t0"]) - rise
 		if age > 0.0 and age < SMOKE_LIFE:
-			_draw_smoke(spec, age, detailed)
+			_draw_smoke(spec, age, detailed, 3 if stride == 1 else (2 if stride == 2 else 1))
 	for n in count:
-		var spec: Dictionary = burst(_kind, n, _look)
+		var spec: Dictionary = spec_of(_kind, n, _look)
 		var launched: float = t - float(spec["t0"])
 		if launched < 0.0:
 			continue
@@ -362,10 +382,10 @@ func _draw_back(t: float) -> void:
 		else:
 			var age: float = launched - rise
 			if age <= Burst.life(int(spec["kind"])):
-				_draw_burst(spec, age, detailed)
+				_draw_burst(spec, age, detailed, stride)
 
 
-func _draw_smoke(spec: Dictionary, age: float, detailed: bool) -> void:
+func _draw_smoke(spec: Dictionary, age: float, detailed: bool, lobes: int) -> void:
 	var scale: float = float(spec["radius"]) / 104.0
 	var r: float = (10.0 + 4.0 * age) * scale
 	var centre: Vector2 = _centre(spec) + Vector2(7.0 * age, -4.0 * age)
@@ -373,7 +393,8 @@ func _draw_smoke(spec: Dictionary, age: float, detailed: bool) -> void:
 	var fade: float = 1.0 - age / SMOKE_LIFE
 	var color: Color = Color(0.36, 0.38, 0.46).lerp(_tint, lit * 0.65)
 	color.a = clampf(0.07 * fade * (1.0 + lit * 1.6), 0.0, 0.3)
-	for lobe: Vector3 in [Vector3(-0.5, 0.0, 1.0), Vector3(0.5, 0.2, 0.85), Vector3(0.0, -0.45, 0.75)]:
+	for l in lobes:
+		var lobe: Vector3 = SMOKE_LOBES[l]
 		var at: Vector2 = centre + Vector2(lobe.x, lobe.y) * r
 		var rr: float = r * lobe.z
 		if detailed:
@@ -401,39 +422,96 @@ func _draw_comet(spec: Dictionary, s: float, t: float, detailed: bool) -> void:
 			draw_rect(Rect2i(int(at.x) + (k * 5) % 7 - 3, int(at.y) + (k * 3) % 5 - 2, 1, 1), Color(1.0, 1.0, 1.0, a))
 
 
-func _draw_burst(spec: Dictionary, age: float, detailed: bool) -> void:
+## Bursts alive at `t` (opened and not yet burnt out): the layer draws fewer sparks of each when many overlap, so the finale's
+## cost stays flat.
+func _live_bursts(t: float) -> int:
+	var rise: float = float(SHOWS[_kind]["rise"])
+	var live: int = 0
+	for n in burst_count(_kind):
+		var age: float = t - burst_time(_kind, n) - rise
+		if age >= 0.0 and age <= Burst.life(int(spec_of(_kind, n, _look)["kind"])):
+			live += 1
+	return live
+
+
+## One burst: a bright core flash as it opens, then every spark with a streak behind it (a thin dim tail and a bright, thicker
+## head), the willow's long gold trail drooping as the sparks fall. The sparks come from the kind's table, a lookup each; `stride`
+## draws every nth spark (and thickens them) when many bursts overlap.
+func _draw_burst(spec: Dictionary, age: float, detailed: bool, stride: int) -> void:
 	var kind: int = spec["kind"]
 	var radius: float = spec["radius"]
 	var color: Color = _palette()[int(spec["color"])]
 	var centre: Vector2 = _centre(spec)
-	var size: int = Burst.spark_size(kind) + (1 if radius >= 80.0 else 0)
 	var city: bool = _kind == Show.CITY
 	var strength: float = 0.9 if city else 1.0
-	if age < FLASH:  # the flash of the opening
+	if age < FLASH:  # the glow of the opening, and the core: a white flash that shrinks to the burst's colour
 		var flash: float = pow(1.0 - age / FLASH, 2.0)
 		if detailed:
-			draw_circle(centre, radius * 0.8, Color(color, 0.04 * flash * strength))
-			draw_circle(centre, radius * 0.55, Color(color, 0.06 * flash * strength))
-			draw_circle(centre, radius * 0.3, Color(color.lerp(Color.WHITE, 0.5), 0.12 * flash * strength))
-			draw_circle(centre, radius * 0.12, Color(1.0, 1.0, 1.0, 0.3 * flash * strength))
-		elif age < 0.2:
-			draw_rect(Rect2i(int(centre.x) - 4, int(centre.y) - 4, 9, 9), Color(1.0, 1.0, 1.0, 0.7 * strength))
-	var trails: int = 4 if kind == Burst.Kind.WILLOW else (2 if kind == Burst.Kind.PEONY else 0)
-	if not detailed:
-		trails = mini(trails, 1)
-	for i in Burst.count(kind):
-		if not Burst.lit(kind, i, age):
+			if stride < 3:
+				draw_circle(centre, radius * 0.85, Color(color, 0.05 * flash * strength))
+				draw_circle(centre, radius * 0.55, Color(color, 0.08 * flash * strength))
+			draw_circle(centre, radius * 0.3, Color(color.lerp(Color.WHITE, 0.5), 0.14 * flash * strength))
+			if age < CORE:
+				var core: float = 1.0 - age / CORE
+				draw_circle(centre, 8.0 + radius * 0.2 * core, Color(color.lerp(Color.WHITE, 0.6), 0.55 * core * strength))
+				draw_circle(centre, 4.0 + radius * 0.1 * core, Color(1.0, 1.0, 1.0, 0.95 * core * strength))
+		elif age < CORE:
+			var side: int = 7 + int(10.0 * (1.0 - age / CORE))
+			draw_rect(Rect2i(int(centre.x) - side / 2, int(centre.y) - side / 2, side, side), Color(color.lerp(Color.WHITE, 0.6), 0.8 * strength))
+			draw_rect(Rect2i(int(centre.x) - 2, int(centre.y) - 2, 5, 5), Color(1.0, 1.0, 1.0, strength))
+	var n: int = Burst.count(kind)
+	var table: PackedVector2Array = Burst.table(kind)
+	var last: int = Burst.steps(kind) - 1
+	var step: int = mini(int(age * float(Burst.FPS)), last)
+	var reach: int = Burst.TAIL_STEPS[kind] if detailed else maxi(Burst.TAIL_STEPS[kind] / 2, 2)
+	var step_tail: int = maxi(step - reach, 0)
+	var step_old: int = maxi(step - 2 * reach, 0)
+	var g: float = Burst.GRAVITY[kind]
+	var age_tail: float = float(step_tail) / float(Burst.FPS)
+	var age_old: float = float(step_old) / float(Burst.FPS)
+	var drop: Vector2 = Vector2(0.0, g * age * age)
+	var drop_tail: Vector2 = Vector2(0.0, g * age_tail * age_tail)
+	var drop_old: Vector2 = Vector2(0.0, g * age_old * age_old)
+	var willow: bool = kind == Burst.Kind.WILLOW
+	var heads := PackedVector2Array()
+	var head_cols := PackedColorArray()
+	var tails := PackedVector2Array()
+	var tail_cols := PackedColorArray()
+	var olds := PackedVector2Array()
+	var old_cols := PackedColorArray()
+	var lit_kind: bool = kind == Burst.Kind.CRACKLE or kind == Burst.Kind.CROSSETTE
+	var phase: int = int(float(spec["t0"]) * 10.0) % stride
+	var i: int = phase
+	while i < n:
+		var index: int = i
+		i += stride
+		if lit_kind and not Burst.lit(kind, index, age):
 			continue
-		var a: float = Burst.alpha(kind, i, age) * strength
-		var at: Vector2 = centre + Burst.offset(kind, i, age, radius)
+		var a: float = Burst.alpha(kind, index, age) * strength
+		var head_at: Vector2 = centre + table[step * n + index] * radius + drop
+		var tail_at: Vector2 = centre + table[step_tail * n + index] * radius + drop_tail
+		head_at = Vector2(roundf(head_at.x), roundf(head_at.y))
+		tail_at = Vector2(roundf(tail_at.x), roundf(tail_at.y))
+		var mid: Vector2 = tail_at.lerp(head_at, 0.55)
 		var head: Color = Color(color, a)
-		if kind == Burst.Kind.PEONY and i % 2 == 1:
+		if kind == Burst.Kind.PEONY and index % 2 == 1:
 			head = Color(Color.WHITE.lerp(color, 0.3), a)  # the inner ring burns whiter
-		draw_rect(Rect2i(int(roundf(at.x)), int(roundf(at.y)), size, size), head)
-		for k in range(1, trails + 1):
-			var back: float = maxf(age - 0.07 * float(k), 0.0)
-			var prev: Vector2 = centre + Burst.offset(kind, i, back, radius)
-			draw_rect(Rect2i(int(roundf(prev.x)), int(roundf(prev.y)), 2, 2), Color(color, a * (1.0 - float(k) / float(trails + 1)) * 0.6))
+		heads.append(mid)
+		heads.append(head_at)
+		head_cols.append(head)
+		tails.append(tail_at)
+		tails.append(mid)
+		tail_cols.append(Color(head, a * 0.5))
+		if willow and detailed:  # the long drooping trail: where the spark was twice as long ago
+			olds.append(centre + table[step_old * n + index] * radius + drop_old)
+			olds.append(tail_at)
+			old_cols.append(Color(color, a * 0.4))
+	var size: float = float(Burst.spark_size(kind) + (1 if radius >= 80.0 or stride > 1 else 0))
+	if not olds.is_empty():
+		draw_multiline_colors(olds, old_cols, 1.0)
+	if not tails.is_empty():
+		draw_multiline_colors(tails, tail_cols, 2.0 if detailed else 1.0)
+		draw_multiline_colors(heads, head_cols, size)
 
 
 # ---- front: lit windows and the crowd ----
@@ -443,17 +521,19 @@ func _draw_front(t: float) -> void:
 		return
 	var detailed: bool = ViewSettings.detailed_graphics
 	var roof: float = _roof()
-	if _glow > 0.03:
-		_draw_windows(roof, detailed)
 	var total: float = duration(_kind)
 	var fade: float = minf(minf(t / CROWD_IN, 1.0), clampf((total - t) / CROWD_OUT, 0.0, 1.0))
+	_draw_windows(roof, detailed, fade)
 	if fade > 0.0:
 		_draw_crowd(t, roof, fade, detailed)
 
 
-## The windows of the top floors on the side facing the bursts catch the light.
-func _draw_windows(roof: float, detailed: bool) -> void:
-	for k in _spans.size() / 2:
+## The windows of the top floors: they stay lit all night (a warm light for most of them, a few dark, by a fixed pattern), and the
+## bursts wash them in their colour on the side facing them, the glass flaring as a burst opens.
+func _draw_windows(roof: float, detailed: bool, fade: float) -> void:
+	var step: int = 24 if detailed else 32
+	var rows: int = _spans.size() / 2
+	for k in rows:
 		var first: int = _spans[k * 2]
 		var last: int = _spans[k * 2 + 1]
 		if first > last:
@@ -461,15 +541,23 @@ func _draw_windows(roof: float, detailed: bool) -> void:
 		var x0: float = float(first * VC.CELL_W)
 		var x1: float = float((last + 1) * VC.CELL_W)
 		var y: float = roof + float(k * VC.CELL_H)
-		var fall: float = 1.0 - float(k) / float(maxi(_spans.size() / 2, 1)) * 0.6
-		draw_rect(Rect2(x0, y, x1 - x0, VC.CELL_H), Color(_tint, 0.14 * _glow * fall))
-		var step: int = 24 if detailed else 32
+		var fall: float = 1.0 - float(k) / float(maxi(rows, 1)) * 0.6
+		if _glow > 0.03:
+			draw_rect(Rect2(x0, y, x1 - x0, VC.CELL_H), Color(_tint, 0.18 * _glow * fall))
 		var x: float = x0 + 10.0
+		var w: int = 0
 		while x < x1 - 10.0:
 			var near: float = clampf(1.0 - absf(x - _glow_x) / maxf((x1 - x0) * 0.9, 1.0), 0.2, 1.0)
-			var lit: Color = Color(_tint.lerp(Color.WHITE, 0.35), 0.95 * _glow * near * fall)
+			var dark: bool = (w * 7 + k * 3) % 5 == 2  # a few rooms are unlit
+			var warm: Color = Color("ffd98a") if not dark else Color("5a4a40")
+			var wash: float = clampf(_glow * near * fall, 0.0, 1.0)
+			var lit: Color = warm.lerp(_tint.lerp(Color.WHITE, 0.3), wash * (0.75 if not dark else 0.5))
+			lit.a = (0.62 if not dark else 0.4) * fade + 0.4 * wash
 			draw_rect(Rect2i(int(x), int(y) + 9, 6, 11), lit)
+			if detailed and wash > 0.2:  # the glass flares
+				draw_rect(Rect2i(int(x) - 1, int(y) + 8, 8, 13), Color(_tint, 0.18 * wash))
 			x += float(step)
+			w += 1
 
 
 ## A line of silhouettes on the roof: arms down, one arm up or both, cheering all at once in the finale.

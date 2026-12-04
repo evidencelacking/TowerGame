@@ -77,6 +77,11 @@ const NYE_TAKINGS := 79  ## a: dollars the New Year's premium added.
 const PARADE_SKIPPED := 80  ## a: Parade.WHY_*, b: the number wanted. No parade this year: the first requirement the tower misses (#542).
 const PARADE_NOTICE := 81  ## The Thanksgiving parade is announced: the card is open until 09:00.
 const PARADE_BEGAN := 82  ## a: 1 when the owner sponsored a float. The parade steps off.
+const FOURTH_SKIPPED := 83  ## a: FourthOfJuly.WHY_*, b: the number wanted. No Fourth of July this year: the first requirement missed (#552).
+const FOURTH_NOTICE := 84  ## a: 1 when the tower can host. The Fourth of July card is open until 17:00.
+const FOURTH_BEGAN := 85  ## a: 1 when the tower hosts the show at 21:00.
+const FOURTH_POSTPONED := 86  ## Rain: the hosted show moves to tomorrow night.
+const FOURTH_TAKINGS := 87  ## a: extra customers the evening brought, b: 1 when hosted.
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
 const CAP := 500  ## Entries kept; the oldest drop first.

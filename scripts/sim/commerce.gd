@@ -484,6 +484,8 @@ var new_year: Object = null
 var theatre: Object = null
 ## The Thanksgiving parade (#542), set by Tower: on its day food and shops on floors 1 to 3 draw more outside visitors. Null means none.
 var parade: Object = null
+## The Fourth of July (#552), set by Tower: on its evening food and shops (and the hosted rooftop deck) draw more outside visitors. Null means none.
+var fourth: Object = null
 ## Festival visitors served today beyond the ordinary outside crowd (#474). They fill seats and pay like any customer but are not
 ## counted as outside visitors (visitors_inside, visitors_today), so they never reach population or the stars (owner ruling, #456).
 ## Derived and not saved: it is only for the view and tests, and resets at each settle.
@@ -903,6 +905,7 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		_visitors_in += came
 		_visitors_until = maxi(_visitors_until, at_minute + window)
 	_parade_boost(kind, window, raw, cut_percent, shops, served, grid)
+	_fourth_boost(kind, window, raw, cut_percent, shops, served, at_minute)
 	_theatre_boost(kind, window, served, floors, rooms, grid, tenancy, day, at_minute)
 
 
@@ -916,25 +919,46 @@ func _parade_boost(kind: String, window: int, raw: int, cut_percent: int, shops:
 	var percent: int = int(parade.boost_percent(kind))
 	if percent <= 0:
 		return
-	var extra: int = WeatherScript.cut(NewYearScript.boost(raw, percent), cut_percent) - WeatherScript.cut(raw, cut_percent)
 	var street: Array[int] = []
 	for id in shops:  # ascending ids
 		var run := grid.run_of(id)
 		if not run.is_empty() and bool(parade.on_street_floor(run[0])):
 			street.append(id)
+	_seat_extras(kind, window, raw, percent, cut_percent, street, served)
+
+
+## The Fourth of July's boost (#552): on its evening the outside visitors to food and shops rise by the event's percent (the
+## hosted observation deck doubles), then the rain's cut applies to the boosted count. The extras are seated in the same way as the
+## parade's, on every floor, and also counted by the event for its morning line.
+func _fourth_boost(kind: String, window: int, raw: int, cut_percent: int, shops: Array[int], served: Dictionary, at_minute: int) -> void:
+	if fourth == null or raw <= 0:
+		return
+	var percent: int = int(fourth.boost_percent(kind, at_minute))
+	if percent <= 0:
+		return
+	fourth.add_extras(_seat_extras(kind, window, raw, percent, cut_percent, shops, served))
+
+
+## Seats the visitors a boost of `percent` adds over the ordinary crowd `raw` (both after the rain's cut), round and round `shops`
+## in id order while seats last, with no random draw. They are counted in festival_today, never as outside visitors. Returns how many sat.
+func _seat_extras(kind: String, window: int, raw: int, percent: int, cut_percent: int, shops: Array[int], served: Dictionary) -> int:
+	var extra: int = WeatherScript.cut(NewYearScript.boost(raw, percent), cut_percent) - WeatherScript.cut(raw, cut_percent)
+	var seated := 0
 	var seats := seats_per_meal(kind, window)
 	var progress := true
 	while extra > 0 and progress:  # each pass seats at least one visitor or stops
 		progress = false
-		for id in street:
+		for id in shops:
 			if extra <= 0:
 				break
 			if int(served.get(id, 0)) < seats:
 				served[id] = int(served.get(id, 0)) + 1
 				_today[id] = customers_today(id) + 1
 				festival_today += 1
+				seated += 1
 				extra -= 1
 				progress = true
+	return seated
 
 
 ## The theatre's boost (#500): in the hour after a show, each shop within TheatreScript.BOOST_FLOORS of the theatre takes

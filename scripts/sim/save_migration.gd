@@ -37,6 +37,7 @@ extends RefCounted
 ##   59 -> 60  commerce: inserts the lunch walkers (count 0) before its last number, visitors today  (#83)
 ##   60 -> 61  adds "new_year" at rest: no New Year's Eve held or skipped yet                          (#541)
 ##   61 -> 62  adds "parade" at rest: no Thanksgiving parade held or skipped yet                       (#542)
+##   62 -> 63  adds "fourth" at rest: no Fourth of July held or skipped yet                             (#552)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -45,6 +46,7 @@ const StallScript := preload("res://scripts/sim/stall.gd")
 const FestivalScript := preload("res://scripts/sim/festival.gd")
 const NewYearScript := preload("res://scripts/sim/new_year.gd")
 const ParadeScript := preload("res://scripts/sim/parade.gd")
+const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
@@ -138,6 +140,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["new_year"] = NewYearScript.rest_ints()  # no New Year's Eve held or skipped (#541)
 		61:
 			out["parade"] = ParadeScript.rest_ints()  # no parade held or skipped (#542)
+		62:
+			out["fourth"] = FourthScript.rest_ints()  # no Fourth of July held or skipped (#552)
 		_:
 			return {}
 	out["version"] = version + 1

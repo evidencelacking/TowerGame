@@ -167,6 +167,7 @@ var _scene_revision: int = -1  ## The floor revision the fireworks' view of the 
 var _new_year_layer: Node2D = null  ## New Year's Eve dressing (#541): lights, banner, taxis, hats, confetti, streamers; hidden outside the night.
 var _parade_street: Node2D = null  ## The Thanksgiving parade's street half (#542): dressing, crowds, the procession; behind the people and cars.
 var _parade_sky: Node2D = null  ## Its sky half: the giant balloons and the confetti, over the facade.
+var _shows_seen: int = -1  ## FourthOfJuly.shows as the view last saw it, so the show plays at 21:00 when the count rises (#552).
 var _volleys_seen: int = -1  ## NewYear.volleys as the view last saw it, so the midnight volley plays when the count rises.
 var _top_rank_seen: bool = false  ## The flag as the view last saw it, so only a flip while playing starts the fireworks.
 var _flypast: Node2D = null  ## The seasonal lantern craft (#222), behind the rooms; hidden outside its window.
@@ -1014,6 +1015,7 @@ func _follow_celebration() -> void:
 		_scene_revision = tower.floors.revision
 		_place_fireworks_scene()
 	_follow_new_year()
+	_follow_fourth()
 	_follow_parade()
 	var now: bool = tower.wedding.top_rank()
 	if now and not _top_rank_seen and tower.tick > 1:
@@ -1030,6 +1032,15 @@ func _follow_new_year() -> void:
 	if _volleys_seen >= 0 and volleys != _volleys_seen:
 		play_fireworks(CelebrationLayer.Show.HOSTED if tower.new_year.roof() else CelebrationLayer.Show.VOLLEY, CelebrationLayer.Look.GOLD)
 	_volleys_seen = volleys
+
+
+## The Fourth of July (#552): at 21:00, when the show count rises, plays the roof show over the tower (hosted) or the city's
+## small one behind it, in red, white and blue. A loaded save does not replay a show it already held.
+func _follow_fourth() -> void:
+	var shows: int = int(tower.fourth.shows())
+	if _shows_seen >= 0 and shows != _shows_seen:
+		play_fireworks(CelebrationLayer.Show.HOSTED if tower.fourth.hosted() else CelebrationLayer.Show.CITY, CelebrationLayer.Look.PATRIOTIC)
+	_shows_seen = shows
 
 
 ## The Thanksgiving parade (#542): hands both halves the tower, and the street half the fraction of the way to the next tick so
