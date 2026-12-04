@@ -261,7 +261,11 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	hotel.new_year = new_year
 	hotel.reserved_room = vip.reserved_suite
 	hotel.working_spaces = _parking_spaces
-	people.guest_home = hotel.is_hotel
+	theatre.tower_rooms = rooms
+	theatre.grades = grades
+	people.guest_home = _is_guest_home
+	people.guest_goal = theatre.audience_goal
+	people.guest_next = theatre.audience_next
 	people.lunch_room = commerce.lunch_room_of
 
 
@@ -309,7 +313,12 @@ func population() -> int:
 ## The star rules, the goals panel and the save slots read it; population() (inside this minute) feeds recycling,
 ## threat and sound.
 func permanent_population() -> int:
-	return people.count()
+	return people.count() - theatre.audience_count()  # a theatre's audience is passing through (#557)
+
+
+## People's guest seam: a hotel room's guests and a theatre's audience stay in their room rather than keep a resident's day.
+func _is_guest_home(room: int) -> bool:
+	return hotel.is_hotel(room) or theatre.is_theatre(room)
 
 
 ## Population by group, for the top bar (#383). "now" is people in the tower this minute (its total is
@@ -322,6 +331,11 @@ func population_breakdown() -> Dictionary:
 	for i in people.count():
 		var home := people.home_of(i)
 		var group := "residents"
+		if theatre.is_audience(people.id_at(i)):
+			group = "visitors"  # passing through: counted now, never overall
+			if people.location_of(i) != PeopleScript.NONE or people.trip_state(i) != PeopleScript.TRIP_IDLE:
+				now[group] = int(now[group]) + 1
+			continue
 		if home != PeopleScript.NONE and rooms.has_room(home) and HotelScript.is_hotel_kind(rooms.kind_of(home)):
 			group = "guests"
 		elif people.work_of(i) != PeopleScript.NONE:
@@ -1143,6 +1157,7 @@ func load_state(data: Dictionary) -> bool:
 	theatre.load_ints(theatre_ints)
 	looks.load_ints(looks_ints, rooms)
 	districts.load_ints(districts_ints)
+	theatre.rebuild_audience(people)
 	last_refusal = data["last_refusal"]
 	tick = data["tick"]
 	rng.state = data["rng_state"]

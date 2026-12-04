@@ -162,6 +162,9 @@ func _warm_routes(searches_before: int, floors: FloorsScript, rooms: RoomsScript
 	blocked_transfers = blocked
 
 
+const THEATRE_KIND := "movie_theatre"  ## Theatre.KIND (not preloaded here: Theatre reads People and Tenancy, which read Trips).
+
+
 func _spot(room: int, grid: GridScript, entry: Array[int]) -> Array[int]:
 	if room == PeopleScript.NONE:
 		return entry
@@ -193,6 +196,8 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 	var to: Array[int] = entry
 	if goal_room != PeopleScript.NONE:
 		to = grid.run_of(goal_room)
+		if not to.is_empty() and rooms.kind_of(goal_room) == THEATRE_KIND:
+			to[0] = RoomsScript.floor_above(to[0])  # the audience enters at the theatre's top floor (#557)
 	if to.is_empty():
 		return null
 	# A route depends on the two ends, the tower (floors and layout: the cache's key) and which cars are waiting, and on

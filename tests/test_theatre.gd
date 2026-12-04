@@ -196,7 +196,7 @@ static func run(check: Callable) -> void:
 	_steps(d, SHOWS_DONE_TICKS)
 	_steps(e, SHOWS_DONE_TICKS)
 	check.call(d.theatre.outside_today == 3 * Theatre.outside_part(seats), "theatre: with people about, the outside viewers are still 60%% (%d)" % d.theatre.outside_today)
-	check.call(d.permanent_population() == e.permanent_population() and d.people.count() == e.people.count() and d.commerce.visitors_today() == e.commerce.visitors_today(), "theatre: outside viewers are not in the population or the visitors")
+	check.call(d.permanent_population() == e.permanent_population() and d.people.count() - d.theatre.audience_count() == e.people.count() and d.commerce.visitors_today() == e.commerce.visitors_today(), "theatre: outside viewers are not in the population or the visitors")
 	check.call(d.theatre.tower_today > 0 and d.theatre.tower_today <= 3 * (seats - Theatre.outside_part(seats)), "theatre: tower people fill part of the other 40%% (%d)" % d.theatre.tower_today)
 	check.call(_takings(d, _room(d, "movie_theatre")) == (d.theatre.outside_today + d.theatre.tower_today) * Theatre.TICKET, "theatre: every seat sold pays $10")
 
