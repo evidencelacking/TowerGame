@@ -91,4 +91,4 @@ static func run(check: Callable) -> void:
 	check.call(live.demands.is_open(D.SUITE), "a live tower at 3 stars asks for suites (the buildable demand)")
 	var copy := TowerSim.new(5)
 	check.call(copy.load_state(live.save()) and copy.demands.state_ints() == live.demands.state_ints(), "the open demands save and load")
-	check.call(not DemandsScript.valid_ints([99]) and DemandsScript.valid_ints([3]), "bad demand saves are refused")
+	check.call(not DemandsScript.valid_ints([1 << DemandsScript.IDS.size()]) and DemandsScript.valid_ints([3]), "bad demand saves are refused")

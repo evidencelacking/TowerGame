@@ -36,6 +36,7 @@ const BookingsScript := preload("res://scripts/sim/bookings.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const RushScript := preload("res://scripts/sim/rush.gd")
+const NewYearScript := preload("res://scripts/sim/new_year.gd")
 
 ## Meal times (minute of day), windows (minutes a meal lasts) and the percent of people inside
 ## the tower who buy. All tunable.
@@ -477,6 +478,8 @@ const PROFILES: Dictionary = {
 var weather: WeatherScript = null
 ## The street festival (#474), set by Tower: on its day outside visitor arrivals rise. Null means no festival ever.
 var festival: Object = null
+## New Year's Eve (#541), set by Tower: from 21:00 to 01:00 on the night food and bar rooms draw more outside visitors. Null means none.
+var new_year: Object = null
 ## The movie theatre (#500), set by Tower: the hour after a show, shops within 5 floors get more customers. Null means none.
 var theatre: Object = null
 ## Festival visitors served today beyond the ordinary outside crowd (#474). They fill seats and pay like any customer but are not
@@ -716,6 +719,9 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 	for meal: Array in MEALS:
 		if _crossed(prev, minute, meal[0]):
 			_serve(meal[3], meal[1], meal[2], floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), meal[0], life)
+	if new_year != null and _crossed(prev, minute, NewYearScript.SUPPER) and new_year.is_active():
+		for kind in NewYearScript.SUPPER_KINDS:  # New Year's Eve (#541): a late supper that only the party's outside visitors attend, no draws for the tower's own people
+			_serve(kind, NewYearScript.SUPPER_WINDOW, 0, floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), NewYearScript.SUPPER, life)
 	if _crossed(prev, minute, SETTLE_MINUTE):
 		_visitors_in = 0
 		_visitors_until = 0
@@ -867,9 +873,15 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	var raw := arriving
 	var ordinary := WeatherScript.cut(raw, cut_percent)  # the ordinary crowd, after the rain's cut
 	var boost_percent: int = festival.boost_percent(kind) if festival != null else 0
+	var base := raw
+	if new_year != null:
+		var party_percent: int = int(new_year.boost_percent(kind, at_minute))  # New Year's Eve, 21:00 to 01:00 (#541)
+		if party_percent > 0:
+			boost_percent = maxi(boost_percent, party_percent)  # the two never share a day (the festival is not held in Q4)
+			base = maxi(raw, int(new_year.party_visitors(visitors_for(kind, Clock.PERIODS - 1, day))))  # the night brings none of its own: the party carries the evening's crowd on
 	arriving = ordinary
 	if boost_percent > 0:  # the festival's crowd and the rain's cut multiply: boost first, then cut (#474)
-		arriving = WeatherScript.cut(festival.boost(raw, boost_percent), cut_percent)
+		arriving = WeatherScript.cut(NewYearScript.boost(base, boost_percent), cut_percent)
 	var came := 0
 	var v := 0
 	while v < arriving:  # arriving is a count, so the loop ends

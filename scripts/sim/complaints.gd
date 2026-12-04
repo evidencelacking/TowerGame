@@ -30,6 +30,7 @@ const SynergyScript := preload("res://scripts/sim/synergy.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
 const CommerceScript := preload("res://scripts/sim/commerce.gd")
 const ClockScript := preload("res://scripts/sim/clock.gd")
+const NewYearScript := preload("res://scripts/sim/new_year.gd")
 
 const NONE := 0
 const NOISE := 1
@@ -39,9 +40,10 @@ const UNREACHED := 4
 const NO_GROCERY := 5
 const NO_FOOD := 6
 const NO_CARE := 7  ## Assisted living with no clinic or medical center within 5 floors (#378).
+const TURNED_AWAY := 8  ## A hotel room on New Year's Day after the party's guests were turned away (#541).
 
 ## Priority order of the reasons: first match is the main one.
-const PRIORITY: Array[int] = [NOISE, DISTANCE, RENT, NO_FOOD, UNREACHED, NO_GROCERY, NO_CARE]
+const PRIORITY: Array[int] = [NOISE, DISTANCE, RENT, NO_FOOD, UNREACHED, TURNED_AWAY, NO_GROCERY, NO_CARE]
 
 const NOISE_FROM := 3  ## Noise level at or above this is a complaint (unverified, tunable).
 ## A tower with this many condos and no grocery store gives every condo a complaint (#322, our own design, tunable).
@@ -64,6 +66,7 @@ var _rent: RentScript
 var hotel: HotelScript  ## Set by Tower; the source of UNREACHED.
 var clock: ClockScript  ## Set by Tower; food penalties apply on weekdays only.
 var commerce: Object = null  ## Set by Tower; a closed food shop gives no lunch places (#406).
+var new_year: Object = null  ## Set by Tower; New Year's Day's one-step penalty on hotel rooms (#541).
 var _food_vacancies: int = -1  ## Commerce.vacancy_revision the cached coverage is for.
 var _food_revision: int = -1  ## Rooms.layout_revision the cached coverage is for.
 var _food_coverage: int = -1
@@ -80,6 +83,7 @@ func attach(grades: GradesScript, rooms: RoomsScript, grid: GridScript, people: 
 	_rent = rent
 	grades.add_modifier(noise_stress)
 	grades.add_modifier(food_stress)
+	grades.add_modifier(new_year_stress)
 
 
 ## Extra stress for a room from noise (the Grades modifier).
@@ -96,6 +100,13 @@ func food_stress(room: int) -> int:
 	if _food_coverage < FOOD_LOW_PERCENT:
 		return FOOD_LOW_STRESS
 	return 0
+
+
+## Extra stress for a hotel room on New Year's Day after more than a quarter of the party was turned away: one grade band (#541).
+func new_year_stress(room: int) -> int:
+	if new_year == null or not HotelScript.is_hotel_kind(_rooms.kind_of(room)) or not new_year.penalty_active():
+		return 0
+	return NewYearScript.PENALTY_STRESS
 
 
 ## Fills the layout caches a daily evaluation reads (the noise levels, the lunch coverage) ahead of it, so the first
@@ -140,6 +151,8 @@ func has_reason(room: int, reason: int) -> bool:
 			return _rooms.kind_of(room) == "assisted" and not _grid.run_of(room).is_empty() and not SynergyScript.has_care(_grid.run_of(room), SynergyScript.others_of(_grid, _rooms))
 		NO_FOOD:
 			return _rooms.kind_of(room) == "office" and _food_applies() and _food_coverage < FOOD_LOW_PERCENT
+		TURNED_AWAY:
+			return new_year != null and HotelScript.is_hotel_kind(_rooms.kind_of(room)) and new_year.penalty_active()
 	return false
 
 
@@ -187,4 +200,6 @@ static func label(reason: int) -> String:
 			return "No clinic or medical center nearby"
 		NO_FOOD:
 			return "Nowhere to eat lunch"
+		TURNED_AWAY:
+			return "New Year's guests were turned away"
 	return ""

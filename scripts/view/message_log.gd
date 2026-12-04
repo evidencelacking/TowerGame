@@ -214,6 +214,12 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.WEDDING_DONE: return "The cathedral bells ring: %d guests saw the wedding. Your tower has reached the top rank%s" % [a, " (cheats were used)" if b == 1 else ""]
 		Msg.DISTRICT_FORMED: return "A district has formed: %s, %d rooms that lift each other" % [DistrictsScript.name_of(a), b]
 		Msg.DISTRICT_BROKEN: return "%s has broken up: its rooms no longer hold together" % DistrictsScript.name_of(a)
+		Msg.NYE_SKIPPED: return "No New Year's crowd: the city wants %s" % _nye_wants(a, b)
+		Msg.NYE_BOOKED: return "New Year's Eve: hotel bookings are full tonight (%d rooms)%s" % [a, ", and the roof hosts the midnight fireworks" if b == 1 else ""]
+		Msg.NYE_TURNED: return "New Year's crowd: %d guests turned away, build more hotel rooms" % a
+		Msg.NYE_MIDNIGHT: return "Midnight: the New Year's fireworks%s" % (" from the roof" if a == 1 else "")
+		Msg.NYE_SUMMARY: return "New Year's Day: %d stays hosted, %d guests turned away" % [a, b]
+		Msg.NYE_TAKINGS: return "New Year's Day: the party premium added $%d" % a
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"
@@ -231,7 +237,17 @@ static func _demand_name(id: int) -> String:
 		4: return "recycling"
 		5: return "parking"
 		6: return "lunch places"
+		7: return "more hotel rooms for the New Year's crowd"
+		8: return "a restaurant or bar for the New Year's crowd"
 	return "something"
+
+
+## What a skipped New Year's Eve wanted (NewYear.WHY_*), in words: stars, a number of hotel rooms, or somewhere to eat.
+static func _nye_wants(why: int, number: int) -> String:
+	match why:
+		1: return "%d stars" % number
+		2: return "%d hotel rooms" % number
+	return "a restaurant or bar"
 
 
 ## Room placement and replace can also pass on bulldoze refusals; use the table that knows the code.

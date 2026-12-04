@@ -26,12 +26,15 @@ const MEDICAL := 3
 const RECYCLING := 4
 const PARKING := 5
 const FOOD := 6
-const IDS: Array[int] = [SECURITY, SUITE, MEDICAL, RECYCLING, PARKING, FOOD]
+const NYE_ROOMS := 7  ## New Year's Eve (#541): the crowd was turned away. Advice only, like FOOD.
+const NYE_FOOD := 8  ## New Year's Eve: no restaurant or bar to feed the crowd. Advice only.
+const IDS: Array[int] = [SECURITY, SUITE, MEDICAL, RECYCLING, PARKING, FOOD, NYE_ROOMS, NYE_FOOD]
+const ADVICE_MASK := (1 << (FOOD - 1)) | (1 << (NYE_ROOMS - 1)) | (1 << (NYE_FOOD - 1))  ## Demands that never block a star.
 
 const OFFICES_PER_MEDICAL := 20  ## Offices one medical centre serves, no distance (owner ruling, #170; tunable).
 const SUITES_FOR_STAR_4 := 2  ## Mirrors StarRules.REQUIREMENTS[4]["suites"].
 const _REMEDY: Dictionary = {SECURITY: "security", MEDICAL: "medical", RECYCLING: "recycling", PARKING: "parking_space", FOOD: "fast_food"}
-const _MIN_STARS: Dictionary = {SECURITY: 2, SUITE: 3, MEDICAL: 3, RECYCLING: 3, PARKING: 3, FOOD: 1}
+const _MIN_STARS: Dictionary = {SECURITY: 2, SUITE: 3, MEDICAL: 3, RECYCLING: 3, PARKING: 3, FOOD: 1, NYE_ROOMS: 1, NYE_FOOD: 1}
 
 var _open: int = 0
 
@@ -50,9 +53,9 @@ func open_count() -> int:
 
 
 ## True when no star demand is open (the star rules' "demands_met"). FOOD is advice only: it is our own
-## design (#439), so it never blocks a star; its cost is the office stress instead.
+## design (#439), so it never blocks a star (nor do the New Year's two); its cost is the office stress instead.
 func all_met() -> bool:
-	return _open & ~(1 << (FOOD - 1)) == 0
+	return _open & ~ADVICE_MASK == 0
 
 
 ## The demands that hold for a tower: stars, and a count of rooms per kind. Pure.
@@ -69,6 +72,10 @@ static func compute(stars: int, kind_counts: Dictionary, buildable: Array[String
 		elif id == FOOD:
 			# Our own design (#439): lunch places cover under 100 percent of the office workers (kind_counts "lunch_coverage"; absent means unknown, so no demand).
 			wanted = buildable.has(_REMEDY[FOOD]) and offices > 0 and int(kind_counts.get("lunch_coverage", 100)) < 100
+		elif id == NYE_ROOMS:
+			wanted = buildable.has("hotel_single") and int(kind_counts.get("nye_rooms", 0)) > 0  # kind_counts "nye_rooms", NewYear.rooms_short
+		elif id == NYE_FOOD:
+			wanted = buildable.has("restaurant") and int(kind_counts.get("nye_food", 0)) > 0  # kind_counts "nye_food", NewYear.food_wanted
 		elif id == SUITE:
 			wanted = buildable.has("hotel_suite") and int(kind_counts.get("hotel_suite", 0)) < SUITES_FOR_STAR_4
 		else:
