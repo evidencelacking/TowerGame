@@ -10,6 +10,7 @@ const Msg := preload("res://scripts/sim/messages.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const Sec := preload("res://scripts/sim/security.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const TestFire := preload("res://tests/test_fire.gd")
 
 const FLOORS: Array[int] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 27, 28, 29, 30, 31, 32, 33]
 
@@ -186,3 +187,4 @@ static func run(check: Callable) -> void:
 		copy.step()
 	check.call(copy.state_hash() == mid.state_hash() and not _alive(copy, 30), "the loaded tower reaches the same blast")
 	check.call(not ThreatScript.valid_ints([1, 2, 3]), "a malformed threat save is refused")
+	TestFire.refund_check(check, false)
