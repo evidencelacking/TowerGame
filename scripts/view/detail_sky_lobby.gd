@@ -22,11 +22,11 @@ static func draw(p: Object, w: float, y: float, floor_number: int) -> void:
 	var fy: float = y + 58.0
 	Scenes.shell_room(p, 0, y, w, 1, PALETTE)
 	_polish(p, w, y)
+	Lobby.sky(p, w, y, Content.bits)  # wall fittings first, so the pillars and signs stand in front
 	_pillars(p, w, y)
 	_lamps(p, w, y)
 	_signs(p, w, y, floor_number)
 	_banks(p, w, y)
-	Lobby.sky(p, w, y, Content.bits)
 	_seating(p, w, fy)
 
 

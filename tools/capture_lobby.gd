@@ -10,6 +10,8 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const DetailRooms := preload("res://scripts/view/detail_rooms.gd")
+const LobbyContent := preload("res://scripts/view/lobby_content.gd")
 
 const LEFT := 120
 const SETTLE_FRAMES := 12
@@ -21,6 +23,7 @@ var _full: bool = false
 var _tick: int = 700
 var _floors: int = 0
 var _failed: bool = false
+var _sky: bool = false
 var _frames: int = 0
 var _style_set: bool = false
 var _tower: TowerSim = null
@@ -40,12 +43,22 @@ class LitRenderer:
 		return used
 
 
+## A sky lobby hall 480 world px wide on one floor.
+class SkyHall:
+	extends Node2D
+
+	func _draw() -> void:
+		DetailRooms.draw(self, DetailRooms.SKY_LOBBY, Rect2i(8, 8, 960, 32), Color("e8b458"), true, false, 15)
+
+
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("out="):
 			_out = arg.get_slice("=", 1)
 		elif arg == "classic=1":
 			_classic = true
+		elif arg == "sky=1":
+			_sky = true
 		elif arg == "state=full":
 			_full = true
 		elif arg.begins_with("floors="):
@@ -56,6 +69,13 @@ func _initialize() -> void:
 			_zoom = maxi(int(arg.get_slice("=", 1)), 1)
 	if _zoom == 0:
 		_zoom = 2 if _full else 4
+	if _sky:  # a sky lobby hall drawn straight from the recipe, with every part of the tower present
+		LobbyContent.bits = 511
+		root.size = Vector2i(1920, 540)
+		var hall := SkyHall.new()
+		hall.scale = Vector2(float(_zoom), float(_zoom))
+		root.add_child(hall)
+		return
 	_tower = TowerSim.new(7, 2000000000)
 	_build(_tower)
 	_renderer = LitRenderer.new()
@@ -107,6 +127,14 @@ func _row(floor_number: int, kinds: Array, from: int) -> void:
 
 
 func _process(_delta: float) -> bool:
+	if _sky:
+		_frames += 1
+		if _frames < 4:
+			return false
+		var shot := root.get_texture().get_image()
+		shot = shot.get_region(Rect2i(0, 0, shot.get_width(), 40 * _zoom))
+		print("saved ", _out, ".png code ", shot.save_png("%s.png" % _out))
+		return true
 	if _frames == 0 and not _style_set:
 		_style_set = true
 		ViewSettings.detailed_graphics = not _classic

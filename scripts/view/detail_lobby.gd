@@ -397,42 +397,66 @@ static func cart(p: Object, x: float, fy: float) -> void:
 	p.ell(x + 29, fy - 2, 3, 3, Color("2a2f3c"))
 
 
-## The sky lobby's share: a compact directory board and one small fitting per 240 px of wall, chosen from the
-## parts of the tower that exist, so the transfer hall shows what the building holds.
+## True when the wall from x0 to x1 of a sky hall is taken by a lift bank (66 wide every 360 from 40) or the floor
+## plaque (about 60 wide, centred every 480 from 240).
+static func _sky_blocked(x0: float, x1: float) -> bool:
+	var bank: float = 40.0 + floorf((x0 - 40.0) / 360.0) * 360.0
+	if x0 < bank + 76.0 and x1 > bank - 6.0:
+		return true
+	var next_bank: float = bank + 360.0
+	if x1 > next_bank - 6.0:
+		return true
+	var plaque: float = 240.0 + roundf((x0 - 240.0) / 480.0) * 480.0
+	return x0 < plaque + 34.0 and x1 > plaque - 34.0
+
+
+## The sky lobby's share: along the wall, wherever the lift banks and the floor plaque leave room, a directory
+## board and then one small fitting for each part of the tower that exists, repeating, so the transfer hall shows
+## what the building holds. Placed by a left-to-right scan, so a slice paints only what falls in its range.
 static func sky(p: Object, w: float, y: float, bits: int) -> void:
-	var fittings: Array = ["art"]
+	var fittings: Array = ["board"]
 	if bits & Content.CONDO:
 		fittings.append("mail")
 	if bits & Content.HOTEL:
 		fittings.append("keys")
+	fittings.append("art")
 	if bits & (Content.SHOP | Content.FOOD):
 		fittings.append("blades")
 	if bits & Content.MEDICAL:
 		fittings.append("cabinet")
-	var step: float = 240.0
-	var run: Vector2i = p.repeats(150.0, step, int(ceil(w / step)), 120.0)
-	for i: int in range(run.x, run.y):
-		var sx: float = 150.0 + float(i) * step
-		if sx + 100.0 > w:
+	var x: float = 122.0
+	var i: int = 0
+	var steps: int = 0
+	while x < w - 50.0 and steps < 600:
+		steps += 1
+		var kind: String = fittings[i % fittings.size()]
+		var wd: float = 38.0 if kind in ["board", "mail", "keys"] else 30.0
+		if _sky_blocked(x, x + wd):
+			x += 8.0
 			continue
-		board(p, sx, y, bits, 36.0)
-		var fx: float = sx + 48.0
-		match String(fittings[i % fittings.size()]):
+		i += 1
+		var here: float = x
+		x += wd + 20.0
+		if here + wd < p.x_from() or here > p.x_to():
+			continue
+		match kind:
+			"board":
+				board(p, here, y, bits, 36.0)
 			"mail":
-				mailboxes(p, fx, y, 40.0)
+				mailboxes(p, here, y, 40.0)
 			"keys":
-				p.item(fx, y + 14, 38, 22, WALNUT, 1.0)
+				p.item(here, y + 14, 38, 22, WALNUT, 1.0)
 				for r: int in 2:
 					for c: int in 4:
-						p.R(fx + 3.0 + float(c) * 9.0, y + 17.0 + float(r) * 9.0, 7, 7, WALNUT.darkened(0.45))
-						p.R(fx + 6.0 + float(c) * 9.0, y + 18.0 + float(r) * 9.0, 1, 4, BRASS)
-				p.item(fx + 10, y + 10, 18, 3, BRASS, 1.0)
+						p.R(here + 3.0 + float(c) * 9.0, y + 17.0 + float(r) * 9.0, 7, 7, WALNUT.darkened(0.45))
+						p.R(here + 6.0 + float(c) * 9.0, y + 18.0 + float(r) * 9.0, 1, 4, BRASS)
+				p.item(here + 10, y + 10, 18, 3, BRASS, 1.0)
 			"blades":
-				blades(p, fx, y, bits, 30.0)
+				blades(p, here, y, bits, 30.0)
 			"cabinet":
-				cabinet(p, fx + 8.0, y)
+				cabinet(p, here + 8.0, y)
 			_:
-				art(p, fx, y, i)
+				art(p, here, y, i)
 
 
 ## A floor-1 shop or eatery drawn as a storefront of the lobby (#560): over the shop's own interior it lays the
