@@ -1,5 +1,5 @@
 extends RefCounted
-## The fireworks layer (#540): the wedding volley is as it was, the hosted roof show has 40 bursts of six kinds with a
+## The fireworks layer (#540): the wedding volley is as it was, the hosted roof show has 52 bursts of six kinds with a
 ## finale and red, white and blue first, the city show is small and low, the burst tables are deterministic, every burst
 ## shape stays inside its radius and draws something, and a layer plays, seeks and ends.
 
@@ -11,6 +11,7 @@ static func run(check: Callable) -> void:
 	_wedding(check)
 	_hosted(check)
 	_city_and_volley(check)
+	_density(check)
 	_shapes(check)
 	_playback(check)
 
@@ -22,14 +23,14 @@ static func _wedding(check: Callable) -> void:
 
 static func _hosted(check: Callable) -> void:
 	var show: int = Layer.Show.HOSTED
-	check.call(Layer.burst_count(show) == 40, "fireworks: the hosted show has 40 bursts")
+	check.call(Layer.burst_count(show) == 52, "fireworks: the hosted show has 52 bursts")
 	var kinds: Dictionary = {}
 	var rwb: int = 0
 	var finale: int = 0
 	var ordered: bool = true
 	var last_t: float = -1.0
 	var inside: bool = true
-	for n in 40:
+	for n in 52:
 		var spec: Dictionary = Layer.burst(show, n)
 		kinds[spec["kind"]] = true
 		if int(spec["color"]) != Layer.GOLD:
@@ -42,13 +43,13 @@ static func _hosted(check: Callable) -> void:
 		if float(spec["x"]) < 0.0 or float(spec["x"]) > 1.0 or float(spec["up"]) <= 0.0:
 			inside = false
 	check.call(kinds.size() == 6, "fireworks: the hosted show uses all six burst kinds")
-	check.call(rwb * 100 >= 40 * 70, "fireworks: red, white and blue dominate the hosted show (%d of 40)" % rwb)
-	check.call(finale == 10, "fireworks: the last 10 hosted bursts are the finale barrage")
+	check.call(rwb * 100 >= 52 * 70, "fireworks: red, white and blue dominate the hosted show (%d of 52)" % rwb)
+	check.call(finale == 22, "fireworks: the last 22 hosted bursts are the finale barrage")
 	check.call(ordered and inside, "fireworks: hosted bursts launch in order and open over the tower's span")
-	check.call(Layer.burst(show, 38)["kind"] == Burst.Kind.HEART and Layer.burst(show, 39)["kind"] == Burst.Kind.STAR, "fireworks: the heart and the star close the show")
+	check.call(Layer.burst(show, 50)["kind"] == Burst.Kind.HEART and Layer.burst(show, 51)["kind"] == Burst.Kind.STAR, "fireworks: the heart and the star close the show")
 	var gap: float = Layer.burst_time(show, 31) - Layer.burst_time(show, 30)
 	check.call(gap < 0.3 and Layer.finale_time(show) > Layer.burst_time(show, 29) + 0.55, "fireworks: the finale is a faster barrage after a pause")
-	check.call(Layer.duration(show) > Layer.burst_time(show, 39) + 3.0, "fireworks: the show outlasts its last burst so the smoke can drift")
+	check.call(Layer.duration(show) > Layer.burst_time(show, 51) + 3.0, "fireworks: the show outlasts its last burst so the smoke can drift")
 	check.call(var_to_str(Layer.burst(show, 17)) == var_to_str(Layer.burst(show, 17)), "fireworks: a burst's spec is a pure function of the table")
 	for path: String in ["res://scripts/view/celebration_layer.gd", "res://scripts/view/firework_burst.gd"]:
 		var text: String = FileAccess.get_file_as_string(path)
@@ -64,13 +65,42 @@ static func _city_and_volley(check: Callable) -> void:
 		city_max = maxf(city_max, float(Layer.burst(city, n)["radius"]))
 		if float(Layer.burst(city, n)["up"]) > 200.0:
 			low = false
-	for n in 40:
+	for n in 52:
 		hosted_max = maxf(hosted_max, float(Layer.burst(Layer.Show.HOSTED, n)["radius"]))
 	check.call(Layer.burst_count(city) == 18 and city_max < 60.0 and city_max * 2.0 < hosted_max, "fireworks: the city show is smaller than the hosted one (radius %d against %d)" % [int(city_max), int(hosted_max)])
 	check.call(low, "fireworks: the city bursts open near the horizon")
 	var volley: int = Layer.Show.VOLLEY
 	check.call(Layer.burst_count(volley) == 12 and Layer.burst(volley, 11)["finale"] and not Layer.burst(volley, 8)["finale"], "fireworks: the midnight volley is 12 bursts with a three-burst finale")
 	check.call(Layer.duration(volley) < Layer.duration(Layer.Show.HOSTED), "fireworks: the volley is shorter than the hosted show")
+
+
+static func _density(check: Callable) -> void:
+	# The polish (#552): about 2.5x the sparks of the first cut (36, 28, 32, 44, 40, 30), a streak table that matches the shapes.
+	var before: Array[int] = [36, 28, 32, 44, 40, 30]
+	var dense: bool = true
+	var table_ok: bool = true
+	for kind in 6:
+		var ratio: float = float(Burst.count(kind)) / float(before[kind])
+		if ratio < 2.0 or ratio > 3.0:
+			dense = false
+		var table: PackedVector2Array = Burst.table(kind)
+		if table.size() != Burst.steps(kind) * Burst.count(kind):
+			table_ok = false
+		for step in [0, 7, Burst.steps(kind) - 1]:
+			for i in [0, 3, Burst.count(kind) - 1]:
+				var want: Vector2 = Burst.unit(kind, i, float(step) / float(Burst.FPS))
+				if table[step * Burst.count(kind) + i].distance_to(want) > 0.0001:
+					table_ok = false
+	check.call(dense, "fireworks: every burst kind has 2 to 3 times the sparks of the first cut")
+	check.call(table_ok, "fireworks: the lookup tables hold the shapes")
+	check.call(Burst.offset(Burst.Kind.WILLOW, 5, 2.5, 80.0).y > Burst.unit(Burst.Kind.WILLOW, 5, 2.5).y * 80.0 + 20.0, "fireworks: the willow's gold trail droops under gravity")
+	var live_peak: int = 0
+	var layer: Node2D = Layer.new()
+	layer.call("play", Layer.Show.HOSTED)
+	for tenth in range(0, int(Layer.duration(Layer.Show.HOSTED) * 10.0)):
+		live_peak = maxi(live_peak, int(layer.call("_live_bursts", float(tenth) / 10.0)))
+	layer.free()
+	check.call(live_peak >= 12, "fireworks: the finale overlaps many bursts at once (%d)" % live_peak)
 
 
 static func _shapes(check: Callable) -> void:
@@ -97,13 +127,13 @@ static func _shapes(check: Callable) -> void:
 	check.call(strobes, "fireworks: the crackle strobes")
 	# The crossette splits: before it, the four children of an arm share one spot; after, they spread apart.
 	var early: Vector2 = Burst.offset(Burst.Kind.CROSSETTE, 1, 0.3, 80.0)
-	var early_head: Vector2 = Burst.offset(Burst.Kind.CROSSETTE, 0, 0.3, 80.0)
+	var early_head: Vector2 = Burst.offset(Burst.Kind.CROSSETTE, 0, 0.3, 80.0)  # the eight children of an arm
 	var late_a: Vector2 = Burst.offset(Burst.Kind.CROSSETTE, 0, 1.8, 80.0)
-	var late_b: Vector2 = Burst.offset(Burst.Kind.CROSSETTE, 3, 1.8, 80.0)
-	check.call(early == early_head and late_a.distance_to(late_b) > 10.0, "fireworks: a crossette arm splits in four")
+	var late_b: Vector2 = Burst.offset(Burst.Kind.CROSSETTE, 7, 1.8, 80.0)
+	check.call(early == early_head and late_a.distance_to(late_b) > 10.0, "fireworks: a crossette arm splits in eight")
 	check.call(Burst.offset(Burst.Kind.WILLOW, 5, 2.5, 80.0).y > Burst.offset(Burst.Kind.WILLOW, 5, 0.5, 80.0).y + 20.0, "fireworks: willow sparks droop")
-	var left: Vector2 = Burst.offset(Burst.Kind.HEART, 5, 1.0, 80.0)
-	var right: Vector2 = Burst.offset(Burst.Kind.HEART, Burst.count(Burst.Kind.HEART) - 5, 1.0, 80.0)
+	var left: Vector2 = Burst.offset(Burst.Kind.HEART, 15, 1.0, 80.0)
+	var right: Vector2 = Burst.offset(Burst.Kind.HEART, Burst.count(Burst.Kind.HEART) - 15, 1.0, 80.0)
 	check.call(absf(left.x + right.x) < 0.01 and absf(left.y - right.y) < 0.01 and absf(left.x) > 5.0, "fireworks: the heart is symmetric")
 	var tips: int = 0
 	var age: float = 0.5 * Burst.life(Burst.Kind.STAR)

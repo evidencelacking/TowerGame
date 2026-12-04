@@ -20,10 +20,10 @@ const SETTLE_FRAMES := 12  ## Frames to let the renderer draw before a screensho
 const TOP_FLOOR := 12
 const SKY_ABOVE := 440  ## World pixels of sky above the roof.
 const NIGHT_MINUTE := 21 * 60 + 30
-const HOSTED_TIMES: Array[float] = [1.2, 5.0, 9.3, 14.0, 18.2, 20.6]  ## Comets rising, volleys, the finale, the heart and star, the smoke.
+const HOSTED_TIMES: Array[float] = [1.2, 5.0, 9.3, 14.0, 18.9, 19.9, 20.8, 23.0, 25.0]  ## Comets rising, volleys, the finale filling the sky, the heart and star, the smoke.
 const CITY_TIMES: Array[float] = [2.0, 5.5, 9.0, 12.5]
 const COST_FRAMES := 150
-const COST_MOMENTS: Array[float] = [0.0, 9.3, 17.9]  ## Seconds into the hosted show: none (the baseline), a busy middle, the finale.
+const COST_MOMENTS: Array[float] = [0.0, 9.3, 19.9]  ## Seconds into the hosted show: none (the baseline), a busy middle, the finale.
 
 var _zoom: int = 1
 var _out: String = "docs/shots/fireworks_detailed"
