@@ -306,3 +306,38 @@ static func run(check: Callable) -> void:
 		copy.step()
 	check.call(copy.state_hash() == live.state_hash() and copy.fire.state_ints() == live.fire.state_ints(), "the loaded tower and the original stay identical to the end of the fire")
 	check.call(not FireScript.valid_ints([1, 2, 3]) and not FireScript.valid_ints([0, 0, 0, 0, 1]) and not FireScript.valid_ints([0, 0, 0, 0, 0]) and FireScript.valid_ints([0, 0, 0, 0, 0, 0]), "a malformed fire save is refused")
+
+
+## A sold condo (#544) lost to fire (burn) or a bomb (not burn) refunds its sale price through the ledger, even below
+## zero, logs it, and its residents leave; an unsold condo and an office refund nothing.
+static func refund_check(check: Callable, burn: bool) -> void:
+	var what := "fire" if burn else "a bomb"
+	var t := TowerSim.new(5, 1000000000)
+	t.floors.build_lobby(t.ledger, 0, 1, 100, 163, 2)
+	t.floors.fill_span(3, 100, 163)
+	var sold := t.rooms.room_of(_put(t, "condo", 3, 100))
+	var unsold := t.rooms.room_of(_put(t, "condo", 3, 120))
+	var office := t.rooms.room_of(_put(t, "office", 3, 140))
+	check.call(sold != 0 and unsold != 0 and office != 0 and sold != unsold and unsold != office, "%s: the three rooms were placed" % what)
+	t.rooms.set_sold(sold, true)
+	t.people.add_person(sold, -1, t.rng)
+	var price: int = Catalogue.cost("condo")
+	for id in [unsold, office]:
+		var before: int = t.ledger.balance
+		_lose(t, id, burn)
+		check.call(t.ledger.balance == before, "%s: a %s refunds nothing" % [what, "condo that never sold" if id == unsold else "office"])
+	t.ledger.balance = 0  # broke: the refund still goes through, into the red
+	var funds: int = t.ledger.balance
+	var logged: int = t.messages.count()
+	_lose(t, sold, burn)
+	check.call(t.ledger.balance == funds - price, "%s: a sold condo refunds its sale price" % what)
+	check.call(t.ledger.balance < 0, "%s: the balance may go negative" % what)
+	check.call(t.messages.count() == logged + 1 and t.messages.entry(logged)[1] == Msg.CONDO_REFUND, "%s: the refund is logged" % what)
+	check.call(t.people.count() == 0, "%s: the residents leave" % what)
+
+
+static func _lose(t: TowerSim, id: int, burn: bool) -> void:
+	if burn:
+		t.char_room(id)
+	else:
+		t.destroy_room(id)

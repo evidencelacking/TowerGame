@@ -337,8 +337,20 @@ func population_breakdown() -> Dictionary:
 	return {"now": now, "overall": overall, "now_total": total_now, "overall_total": total_overall}
 
 
+## A sold condo (standard or family) lost to fire or a bomb pays its sale price back to the buyer through the
+## ledger, even into a negative balance (the reference's rule, #544), and logs it. Anything else is untouched.
+func _refund_if_sold(id: int) -> void:
+	if not rooms.has_room(id) or not CatalogueScript.is_condo(rooms.kind_of(id)) or not rooms.is_sold(id):
+		return
+	var kind: String = rooms.kind_of(id)
+	var price: int = CatalogueScript.cost(kind)
+	ledger.payout(tick, price, id)
+	messages.add(tick, MessagesScript.CONDO_REFUND, price)
+
+
 ## Removes a room by disaster (fire, #217) and lets go of everything that pointed at it, as a bulldoze does.
 func destroy_room(id: int) -> void:
+	_refund_if_sold(id)
 	if rooms.destroy(grid, floors, id):
 		people.remove_room(id)
 		rent.remove_room(id)
@@ -362,6 +374,7 @@ func _forget_room(id: int) -> void:
 ## Burns a room out (fire, #373): it stays standing but charred, and everything that pointed at it lets go.
 ## A sold condo is unsold, so repairing it lets it sell again. Rooms.charred (set by Fire) keeps it empty.
 func char_room(id: int) -> void:
+	_refund_if_sold(id)
 	people.remove_room(id)
 	rent.remove_room(id)
 	commerce.remove_room(id)
