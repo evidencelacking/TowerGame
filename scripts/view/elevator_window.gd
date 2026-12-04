@@ -13,10 +13,12 @@ const CarsScript := preload("res://scripts/sim/cars.gd")
 const RoomInfo := preload("res://scripts/view/room_info.gd")
 const ElevatorTools := preload("res://scripts/view/elevator_tools.gd")
 const ElevatorView := preload("res://scripts/view/elevator_view.gd")
+const ElevatorStrip := preload("res://scripts/view/elevator_strip.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const ViewSettings := preload("res://scripts/view/view_settings.gd")
 
 var tower: TowerSim = null
 var ghost: Ghost = null  ## Read for the active build tool.
@@ -25,8 +27,10 @@ var panel: PanelContainer
 var title: Label
 var grid: GridContainer
 var schedule_grid: GridContainer
+var strip: ElevatorStrip  ## A picture of the shaft: stops, cars, and the changes queued for the next tick (#559).
 var preview: Label  ## Plain-words summary of the shaft, its cars and its riders.
 var _signature: String = ""
+var _picture_key: Array = []
 
 
 func _init() -> void:
@@ -65,6 +69,8 @@ func _init() -> void:
 	preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	preview.custom_minimum_size = Vector2(300, 0)
 	column.add_child(preview)
+	strip = ElevatorStrip.new()
+	column.add_child(strip)
 	var scroll := ScrollContainer.new()
 	scroll.name = "Floors"
 	scroll.custom_minimum_size = Vector2(300, 320)
@@ -159,12 +165,14 @@ func show_shaft(id: int) -> void:
 		return
 	shaft_id = id
 	_signature = ""
+	_picture_key = []
 	_refresh()
 
 
 func close() -> void:
 	shaft_id = -1
 	_signature = ""
+	_picture_key = []
 	panel.visible = false
 
 
@@ -235,6 +243,11 @@ func _refresh() -> void:
 		close()
 		return
 	panel.visible = true
+	# The picture changes only with a tick or a newly queued command (or the style): rebuilding it every frame cost ms.
+	var picture_key := [tower.tick, tower._queue.size(), ViewSettings.detailed_graphics, shaft_id]
+	if picture_key != _picture_key:
+		_picture_key = picture_key
+		strip.show_model(ElevatorStrip.model(tower, shaft_id))
 	var signature := str(info)
 	if signature == _signature:
 		return
