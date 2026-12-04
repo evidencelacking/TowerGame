@@ -31,6 +31,13 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-11-10 | Graphics start as native Godot shapes so the game is playable first; original art comes in M10. No art or animation from the original game is used |
 | 2026-11-11 | Office hours are tunable constants, starting at arrive 9:00, break 10:30, lunch 12:00, leave 17:00 (#67) |
 | 2026-11-11 | Condo price set before transport (V): fixed for now. A condo cannot sell until people can reach it; may be revisited |
+| 2026-12-04 | Floor 1 beside the lobby takes food and shop kinds (fast food, restaurant, retail, cafe, pizza, sushi, fine dining, bar, grocery, deli), reached from the lobby on foot with no lift; offices, condos, hotels, entertainment and services stay refused there. A lobby cannot be placed over them (#549) |
+| 2026-12-04 | The metro stays at star 3 (the original was star 4) |
+| 2026-12-04 | Metro visitors shop anywhere in the tower; the original limits them to underground shops |
+| 2026-12-04 | Offices leave after 2 days in the red (the original is 1 day): `evaluation.gd OFFICE_RED_DAYS`. Condo mood `LEAVE_DAYS` 5 is also our own number |
+| 2026-12-04 | The rent exploits are not replicated: at the lowest rent tenants can still leave, and toggling rent does not clear "conditions are terrible" (#35, #36) |
+| 2026-12-04 | No 128-shop customer-draw limit: every shop draws customers up to the 512 per-tower cap |
+| 2026-12-04 | The fast food A/B thresholds (25/20, cap 30) are our own; the manual gives restaurant and shop thresholds only |
 
 ## Time
 
@@ -78,7 +85,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 
 | Item | Cost | Unlock | Removable | Size and placement |
 |---|---|---|---|---|
-| Lobby | $5,000 per unit, plus the $500-per-unit floor under it (I, F, K) | 1 | No | Floor 1, then every 15 floors (15, 30 ... 90). Ground lobby may be 2 or 3 floors tall |
+| Lobby | $5,000 per unit, plus the $500-per-unit floor under it (I, F, K) | 1 | No | Floor 1, then every 15 floors (15, 30 ... 90). Ground lobby may be 2 or 3 floors tall. Food and shops may stand on floor 1 beside it (owner, 2026-12-04) |
 | Floor | $500 per unit | 1 | No | No floor wider than the one below (M p50) |
 | Stairs | $5,000 | 1 | Yes | Between two floors; not over elevators |
 | Local elevator | $200,000 shaft, $80,000 car | 1 | Yes | Up to 30 floors including basements |
@@ -101,7 +108,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | Recycling centre | $500,000 | 3 | Yes | 2 floors, underground, must touch other centres |
 | Parking ramp | $50,000 | 3 | Yes | One vertical column under the ground lobby |
 | Parking space | $3,000 | 3 | Yes | Must chain to a ramp; broken chains stop working |
-| Metro station | $1,000,000 | 4 | No | 3 floors, bottom at B10, nothing below; one per tower |
+| Metro station | $1,000,000 | 4 (ours: star 3, owner 2026-12-04) | No | 3 floors, bottom at B10, nothing below; one per tower |
 | Cathedral | $3,000,000 | 5 | No | Floor 100 only; one per tower |
 
 - Limits (I): 24 shafts, 8 cars per shaft, 64 stairs and escalators together, 512 parking
@@ -155,7 +162,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
   (restaurant) and 30 (fast food) (M p64-65). F reports daily income tiers by patron count
   (*unverified*).
 - Theatre audiences enter at the top floor, leave at the bottom, and shop within 5 floors (M p54, 66).
-- Metro visitors shop only underground (M, F).
+- Metro visitors shop only underground (M, F). **Ours differs (owner, 2026-12-04):** they shop anywhere in the tower.
 
 ## Services
 
@@ -199,11 +206,11 @@ happens from its own seeded stream and opens a manual card (#472 to #474):
 | Lobby placed at the bottom-left of a new game doubles funds (K, F, I, S) | A bug. Offer starting funds as a setting instead |
 | Ctrl / Ctrl+Shift for a 2- or 3-floor ground lobby | Keep as a normal option |
 | Shift-click replaces a room in one step (K) | Keep as a "replace" tool |
-| Lowest rent makes tenants stay forever (K) | Replicate first; flag for balance |
-| Lower then restore rent clears "conditions are terrible" (F, V) | Exploit; replicate the rule, then fix |
+| Lowest rent makes tenants stay forever (K) | Not replicated (owner, 2026-12-04): tenants can still leave at the lowest rent (#35, #36) |
+| Lower then restore rent clears "conditions are terrible" (F, V) | Not replicated (owner, 2026-12-04): toggling rent does not clear it (#35, #36) |
 | Escalators in office floors by building before the office (K, V) | Bug; don't replicate |
 | Raising a condo's price before it has transport sells it at the higher price (V) | Fix for now: no sale until the condo is reachable (owner, 2026-11-11) |
-| Only the first 128 shops and food venues draw their own customers (V) | Bug; owner to decide (conflicts with I's 512 limit) |
+| Only the first 128 shops and food venues draw their own customers (V) | Not replicated (owner, 2026-12-04): no 128-shop limit; every shop draws customers up to the 512 per-tower cap |
 | A multi-floor escalator on the ground lobby blocks one directly below (V) | Bug; don't replicate |
 | Building on B10 blocks the metro forever (K) | Don't replicate; reserve or warn |
 | Leaving the game running overnight earns fortunes (K) | Background and fast-forward play are fine |

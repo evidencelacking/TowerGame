@@ -24,7 +24,9 @@ const SHORT_OF_FUNDS := 1
 const BAD_FLOOR := 10  ## Not a real floor number (same code as Floors).
 const UNKNOWN_KIND := 20  ## Not a room kind that can be placed yet.
 const BELOW_GROUND := 21  ## Basements take no office or condo.
-const LOBBY_FLOOR := 22  ## Floor 1 is the lobby floor (unverified).
+const LOBBY_FLOOR := 22  ## Floor 1 is the lobby floor (unverified): only the GROUND_KINDS may stand beside the lobby on it.
+## Food and shop kinds that may stand on floor 1 outside the lobby's span (owner ruling 2026-12-04, #549).
+const GROUND_KINDS: Array[String] = ["fast_food", "restaurant", "retail", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli"]
 const OFF_TOWER := 23  ## The room runs off the tower's width.
 const OVERLAPS_ROOM := 24  ## Another room is in the way.
 const OVERLAPS_LOBBY := 25  ## The ground lobby is in the way.
@@ -242,7 +244,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	if kind == "penthouse" and floor_number < CatalogueScript.PENTHOUSE_MIN_FLOOR:
 		result["reason"] = TOO_LOW
 		return result
-	if floor_number == 1:
+	if floor_number == 1 and not GROUND_KINDS.has(kind):
 		result["reason"] = LOBBY_FLOOR
 		return result
 	var width: int = CatalogueScript.field(kind, "width")
@@ -273,7 +275,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		if floors.has_floor(floor_number, column) or kind == "metro":  # the station carries its own floor (#361)
 			continue
 		new_units += 1
-		if floors.has_floor(floor_above(floor_number) if floor_number < 0 else floor_number - 1, column):  # basements rest on the floor above
+		if floor_number == 1 or floors.has_floor(floor_above(floor_number) if floor_number < 0 else floor_number - 1, column):  # floor 1 rests on the ground; basements rest on the floor above
 			supported += 1
 	if new_units > 0 and supported == 0:
 		result["reason"] = NOTHING_BELOW

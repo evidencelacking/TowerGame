@@ -35,6 +35,7 @@ const LOBBY_GAPPED := 20  ## The drag does not touch the existing ground lobby.
 const SKY_NEEDS_LOBBY := 21  ## A sky lobby needs the ground lobby first.
 const SKY_WIDER_THAN_LOBBY := 22  ## A sky lobby is no wider than the ground lobby.
 const SKY_OCCUPIED := 23  ## A room already stands on the sky lobby floor there.
+const LOBBY_OVER_ROOM := 24  ## The ground lobby drag crosses a room (a shop beside the lobby, #549).
 
 const BUILT := 1  # cell flag bits
 const SHAFT := 2
@@ -262,6 +263,9 @@ func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid:
 			continue
 		new_columns += 1
 		for level in range(1, height + 1):
+			if grid != null and grid.cell_at(level, column) != GridScript.EMPTY:
+				result["reason"] = LOBBY_OVER_ROOM
+				return result
 			if not has_floor(level, column):
 				new_units += 1
 	if new_columns == 0:
