@@ -30,7 +30,7 @@ var schedule_grid: GridContainer
 var strip: ElevatorStrip  ## A picture of the shaft: stops, cars, and the changes queued for the next tick (#559).
 var preview: Label  ## Plain-words summary of the shaft, its cars and its riders.
 var _signature: String = ""
-var _drawn_detailed: bool = false
+var _picture_key: Array = []
 
 
 func _init() -> void:
@@ -165,12 +165,14 @@ func show_shaft(id: int) -> void:
 		return
 	shaft_id = id
 	_signature = ""
+	_picture_key = []
 	_refresh()
 
 
 func close() -> void:
 	shaft_id = -1
 	_signature = ""
+	_picture_key = []
 	panel.visible = false
 
 
@@ -241,10 +243,11 @@ func _refresh() -> void:
 		close()
 		return
 	panel.visible = true
-	var picture := ElevatorStrip.model(tower, shaft_id)  # includes the queued changes, so it can change with no tick
-	if picture != strip.info or ViewSettings.detailed_graphics != _drawn_detailed:
-		_drawn_detailed = ViewSettings.detailed_graphics
-		strip.show_model(picture)
+	# The picture changes only with a tick or a newly queued command (or the style): rebuilding it every frame cost ms.
+	var picture_key := [tower.tick, tower._queue.size(), ViewSettings.detailed_graphics, shaft_id]
+	if picture_key != _picture_key:
+		_picture_key = picture_key
+		strip.show_model(ElevatorStrip.model(tower, shaft_id))
 	var signature := str(info)
 	if signature == _signature:
 		return

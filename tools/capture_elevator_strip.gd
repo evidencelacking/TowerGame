@@ -25,7 +25,7 @@ var _stage: int = 0
 var _tower: TowerSim = null
 var _window: ElevatorWindow = null
 var _id: int = 0
-var _begin_usec: int = 0
+var _spent_usec: int = 0
 
 
 func _initialize() -> void:
@@ -107,11 +107,13 @@ func _save(step: Array) -> void:
 func _measure() -> bool:
 	if _frames == 1:
 		_queue_changes()
-		_begin_usec = Time.get_ticks_usec()
+		_spent_usec = 0
+	var started := Time.get_ticks_usec()
 	_window.strip.show_model(ElevatorStrip.model(_tower, _id))
+	_spent_usec += Time.get_ticks_usec() - started
 	if _frames < COST_FRAMES:
 		return false
-	print("model build + redraw request: %.3f ms per frame (style %s)" % [float(Time.get_ticks_usec() - _begin_usec) / 1000.0 / COST_FRAMES, "detailed" if ViewSettings.detailed_graphics else "classic"])
+	print("model build + redraw request (once per tick, not per frame): %.3f ms per frame (style %s)" % [float(_spent_usec) / 1000.0 / COST_FRAMES, "detailed" if ViewSettings.detailed_graphics else "classic"])
 	if not ViewSettings.detailed_graphics:
 		ViewSettings.detailed_graphics = true
 		_frames = 0
