@@ -84,6 +84,22 @@ static func population_tooltip(breakdown: Dictionary) -> String:
   Residents %d, workers %d, hotel guests %d" % [total, overall["residents"], overall["workers"], overall["guests"]]
 
 
+## The six periods of the day by name (index 0 is period 1).
+const PERIOD_NAMES: Array[String] = ["Morning rush", "Morning", "Lunch rush", "Afternoon", "Evening rush", "Night"]
+const RUSH_TINT := Color(1.0, 0.75, 0.3)
+
+
+## True for a rush-hour period (1 to 6): one that runs longer than the average period, so the clock slows.
+static func is_rush(period: int) -> bool:
+	return Clock.period_ticks(period - 1) * Clock.PERIODS > Clock.DAY_TICKS
+
+
+## "Period 3: Lunch rush", with a clock-slowing mark on a rush hour.
+static func period_text(period: int) -> String:
+	var name := PERIOD_NAMES[clampi(period - 1, 0, Clock.PERIODS - 1)]
+	return "Period %d: %s%s" % [period, name, " >>" if is_rush(period) else ""]
+
+
 ## The group split loops over every person, so it is rebuilt only when the tower or the head count changes.
 var _pop_tower: Object = null
 var _pop_count: int = -1
@@ -93,7 +109,10 @@ func _refresh() -> void:
 	var clock := _driver.tower.clock
 	_date.text = "Y%d Q%d %s  %02d:%02d" % [
 		clock.year(), clock.quarter(), DAY_NAMES[clock.day_of_week()], clock.hour(), clock.minute()]
-	_period.text = "Period %d" % clock.period()
+	_period.text = period_text(clock.period())
+	_period.tooltip_text = "Rush hours run slower on the clock (more ticks per period)." if is_rush(clock.period()) else ""
+	_period.modulate = RUSH_TINT if is_rush(clock.period()) else Color.WHITE
+	_period.mouse_filter = Control.MOUSE_FILTER_STOP
 	_money.text = format_money(_driver.tower.ledger.balance)
 	_stars.text = "Stars %d" % _driver.tower.stars + ("  \u2605 Top rank" if _driver.tower.wedding.top_rank() else "") + ("   DEMO" if DemoMode.active() else "") + ("   Cheats used" if _driver.tower.cheated else "")
 	var count: int = _driver.tower.people.count()
