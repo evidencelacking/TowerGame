@@ -64,6 +64,18 @@ func tick(people: PeopleScript) -> void:
 	people.trip_requests.clear()
 
 
+## Forgets people who left the tower for good (a Dictionary of ids used as a set), so the saved list of those who have
+## travelled does not grow with every show's audience (#557).
+func forget(ids: Dictionary) -> void:
+	var kept: Array[int] = []
+	for id in _order:
+		if not ids.has(id):
+			kept.append(id)
+	_order = kept
+	for id: int in ids:
+		_tripped.erase(id)
+
+
 ## Registers a stress modifier: Callable(room_id: int) -> int, added to the room's average stress.
 ## late is for a modifier that depends on other rooms' grades: the sum of the others is memoised per room during a
 ## batch (EvalTables.base_stress), and a late one is added on top each time. Order does not matter: it is a sum.

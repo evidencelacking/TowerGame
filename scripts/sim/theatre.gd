@@ -15,8 +15,14 @@ extends RefCounted
 ## The audience: OUTSIDE_PERCENT of it comes from the street (visitors: never counted in the population, the stars or
 ## Commerce's visitors), the rest from the people inside the tower, never more than are inside. Tickets are paid at the
 ## start of each show on the SHOP ledger line ("Shop sales"). The film licence is a COST line ("Running costs"). A theatre
-## that is cut off from the lobby, burned out or closed by a pipe earns nothing and boosts nothing. Not modelled: the
-## audience walking in at the top and out at the bottom (ref).
+## that is cut off from the lobby, burned out or closed by a pipe earns nothing and boosts nothing.
+##
+## The audience walks (#557, ref): LEAD_MINUTES before a show the audience is added as real people from outside, one per paid
+## seat up to AUDIENCE_CAP a theatre. Each walks, rides and queues like anyone to the theatre's TOP floor (Trips routes a trip
+## to a theatre to its upper floor), and when the show ends leaves from its BOTTOM floor to the street, where it is removed.
+## Tickets, the shops' boost and the counts above are unchanged. The audience is never counted in the permanent population
+## (Tower.permanent_population) and the stragglers are removed at the next show or the next morning. Derived, so not saved:
+## the audience is told apart from the people table (home is a theatre, no work) when a save loads.
 ##
 ## Saved: the last minute swept, then per theatre with a film: room id, film id, age in days.
 
@@ -51,6 +57,8 @@ const TICKET := 10  ## ref: dollars a seat.
 const OUTSIDE_PERCENT := 60  ## ref: about 60% of the audience comes from the street.
 const WEEKEND_BONUS := 15  ## ref: percentage points added to the fill at the weekend.
 const FADE_STEP := 10  ## ref: percent lost per game week past the run.
+const LEAD_MINUTES := 30  ## The audience sets out this long before the show (#557). Tunable.
+const AUDIENCE_CAP := 128  ## The most people walked in per theatre per show (#557): the seat count, so no cap beyond the seats.
 
 const OK := 0
 const NOT_A_THEATRE := 1
@@ -61,6 +69,10 @@ const SHORT_OF_FUNDS := 4
 var _film: Dictionary = {}  ## Room id -> film id (absent: no film).
 var _age: Dictionary = {}  ## Room id -> days since the film was chosen.
 var _last_minute: int = -1
+var tower_rooms: RoomsScript = null  ## Set by Tower: the audience's home test reads room kinds.
+var grades: RefCounted = null  ## Set by Tower: told when audience members are removed so its saved trip list does not grow.
+var _members: Dictionary = {}  ## Person id -> true for each audience member alive now. Derived (rebuilt on load), not saved.
+var _swept: int = -1  ## The minute the audience was last cleaned up at. Derived.
 ## Today's audience by origin, for the view and tests: derived, not saved or hashed, and reset each morning. Outside viewers
 ## are counted here and nowhere else (never in population, the stars or Commerce.visitors_today).
 var outside_today: int = 0
@@ -68,6 +80,57 @@ var tower_today: int = 0
 
 
 ## The save's ints at rest (the migration step, v50 to v51).
+## True when a room is a theatre: its guests (the audience) are bound to it and leave when the show ends.
+func is_theatre(room: int) -> bool:
+	return tower_rooms != null and tower_rooms.kind_of(room) == KIND
+
+
+## People's guest seam: where an audience member of a theatre wants to be at a minute of the day. HOME (in the theatre) from
+## LEAD_MINUTES before a show until it ends, then AWAY until the next show's lead. -1 for any other room (not our guest).
+func audience_goal(home: int, minute: int) -> int:
+	if not is_theatre(home):
+		return -1
+	var latest := -1
+	for start in SHOW_STARTS:
+		if start - LEAD_MINUTES <= minute:
+			latest = start
+	if latest < 0 or minute < latest + SHOW_MINUTES:
+		return PeopleScript.DEST_HOME
+	return PeopleScript.DEST_AWAY
+
+
+## The first minute after this one at which audience_goal can change, or the end of the day.
+func audience_next(home: int, minute: int) -> int:
+	var next := ClockScript.MINUTES_PER_DAY
+	if not is_theatre(home):
+		return next
+	for start in SHOW_STARTS:
+		for t in [start - LEAD_MINUTES, start + SHOW_MINUTES]:
+			if t > minute and t < next:
+				next = t
+	return next
+
+
+## How many audience members are alive now (never part of the permanent population).
+func audience_count() -> int:
+	return _members.size()
+
+
+func is_audience(person_id: int) -> bool:
+	return _members.has(person_id)
+
+
+## Finds the audience again among the people (after a load): everyone with a theatre for a home and no work.
+func rebuild_audience(people: PeopleScript) -> void:
+	_members.clear()
+	if tower_rooms == null:
+		return
+	for i in people.count():
+		var home := people.home_of(i)
+		if home != PeopleScript.NONE and people.work_of(i) == PeopleScript.NONE and is_theatre(home):
+			_members[people.id_at(i)] = true
+
+
 static func rest_ints() -> Array[int]:
 	return [-1, 0] as Array[int]
 
@@ -165,6 +228,10 @@ func tick(clock: ClockScript, floors: FloorsScript, rooms: RoomsScript, grid: Gr
 		tower_today = 0
 		for room: int in _film.keys():
 			_age[room] = age_of(room) + 1
+		_dismiss(people, true)  # anyone still here from yesterday goes
+	elif not _members.is_empty() and clock.minute_of_day() != _swept:
+		_swept = clock.minute_of_day()
+		_dismiss(people, false)
 	if _film.is_empty():
 		_last_minute = -1  # nothing to sweep: a tower with no film keeps the saved state at rest
 		return
@@ -176,6 +243,8 @@ func tick(clock: ClockScript, floors: FloorsScript, rooms: RoomsScript, grid: Gr
 	if not floors.has_lobby():
 		return
 	for start in SHOW_STARTS:
+		if prev < start - LEAD_MINUTES and start - LEAD_MINUTES <= minute:
+			_walk_in(clock.day_of_week(), floors, rooms, grid, people, tenancy)
 		if prev < start and start <= minute:
 			_show(clock.day_of_week(), floors, rooms, grid, people, tenancy, ledger, at_tick)
 
@@ -198,9 +267,44 @@ func _show(day: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript,
 		ledger.shop_sales(at_tick, (outside + from_tower) * TICKET, room)
 
 
-static func _people_inside(people: PeopleScript) -> int:
+## The audience sets out (#557): real people from outside, one per paid seat up to AUDIENCE_CAP, for every open theatre showing a
+## film, bound for the theatre. Whoever is left from the last show goes first, so the new audience starts clean.
+func _walk_in(day: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript, tenancy: TenancyScript) -> void:
+	_dismiss(people, true)
+	for room in _theatres(rooms, grid):
+		var film_id := film_of(room)
+		if film_id == NO_FILM or not is_open(floors, rooms, grid, tenancy, room):
+			continue
+		for n in mini(AUDIENCE_CAP, audience(film_id, age_of(room), day)):
+			_members[people.add_audience(room)] = true
+
+
+## Removes audience members who are back outside with nowhere left to go (or all of them when everyone is true), and forgets
+## any whose theatre was bulldozed (the people went with it).
+func _dismiss(people: PeopleScript, everyone: bool) -> void:
+	if _members.is_empty():
+		return
+	var gone: Dictionary = {}
+	for id: int in _members.keys():
+		var i := people.index_of(id)
+		if i < 0:
+			_members.erase(id)
+		elif everyone or (people.goal_of(i) == PeopleScript.DEST_AWAY and people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE):
+			gone[id] = true
+	if gone.is_empty():
+		return
+	people.remove_persons(gone)
+	if grades != null:
+		grades.forget(gone)
+	for id: int in gone:
+		_members.erase(id)
+
+
+func _people_inside(people: PeopleScript) -> int:
 	var count := 0
 	for i in people.count():
+		if _members.has(people.id_at(i)):
+			continue  # the audience is not the crowd that buys the tickets
 		if people.location_of(i) != PeopleScript.NONE or people.trip_state(i) != PeopleScript.TRIP_IDLE:
 			count += 1
 	return count

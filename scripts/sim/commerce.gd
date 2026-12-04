@@ -845,6 +845,8 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	for i in people.count():
 		if people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE:
 			continue  # outside the tower
+		if theatre != null and theatre.is_audience(people.id_at(i)):
+			continue  # the audience came for the film: the shops' extra trade is the boost, not new customers (#557)
 		if who == WHO_CHILDREN and (life == null or not life.is_child(people.id_at(i))):
 			continue
 		if who == WHO_CHILDREN and life != null and school_age_split(kind, people.id_at(i), has_school):

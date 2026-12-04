@@ -122,6 +122,11 @@ func skip_id() -> void:
 ## Hotel seam: set by Tower to a Callable(room: int) -> bool that is true for hotel rooms. A guest
 ## stays put in their room, so the resident day plan (out 8:00, back 18:00) does not apply to them.
 var guest_home: Callable = Callable()
+## Set by Tower to Callable(home: int, minute: int) -> int: the destination a guest of that room wants at that minute (DEST_HOME
+## or DEST_AWAY), or -1 for no opinion. A theatre audience (#557) is guest-like: it goes to its theatre and leaves when the show
+## ends. guest_next is Callable(home, minute) -> the first minute after this one at which the answer can change (or NO_MORE_TODAY).
+var guest_goal: Callable = Callable()
+var guest_next: Callable = Callable()
 ## Set by Tower to Commerce.lunch_room_of (#83): person id -> the room they walk to for lunch, NONE (leave the tower), or
 ## Commerce.WALK_DESK (eat at the desk).
 var lunch_room: Callable = Callable()
@@ -135,6 +140,20 @@ func add_guest(room: int, rng: Object) -> int:
 	var offset: int = rng.next_below(ARRIVAL_SPREAD + 1)
 	_index[id] = count()
 	_data.append_array([id, room, NONE, offset, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
+	_wake.append(0)
+	_active.append(1)
+	trip_requests.append(id)
+	_note(room)
+	return id
+
+
+## Adds one member of a theatre audience (#557): like a hotel guest, a person from outside whose home is the theatre and who is
+## bound for it at once, but with no arrival offset to draw, so it takes nothing from the seeded RNG. Returns the person's id.
+func add_audience(room: int) -> int:
+	var id := _next_id
+	_next_id += 1
+	_index[id] = count()
+	_data.append_array([id, room, NONE, 0, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -159,6 +178,32 @@ func remove_rooms(rooms: Dictionary) -> int:
 	var b := 0
 	while b < end:
 		if rooms.has(_data[b + _HOME]) or rooms.has(_data[b + _WORK]):
+			removed += 1
+			_note(_data[b + _HOME])
+			_note(_data[b + _WORK])
+			if b > run_start:
+				kept.append_array(_data.slice(run_start, b))
+			run_start = b + FIELDS
+		b += FIELDS
+	if removed == 0:
+		return 0
+	if run_start < end:
+		kept.append_array(_data.slice(run_start, end))
+	_data = kept
+	_rebuild_index()
+	return removed
+
+
+## Removes the people whose ids are keys of ids (a Dictionary used as a set), in one pass and one index rebuild; the survivors
+## keep their order. The theatre's audience leaves this way once it is back outside (#557). Returns how many went.
+func remove_persons(ids: Dictionary) -> int:
+	var kept: Array[int] = []
+	var removed := 0
+	var run_start := 0
+	var end := _data.size()
+	var b := 0
+	while b < end:
+		if ids.has(_data[b + _ID]):
 			removed += 1
 			_note(_data[b + _HOME])
 			_note(_data[b + _WORK])
@@ -509,6 +554,10 @@ func _goal_at(work: int, home: int, offset: int, day: int, minute: int) -> int:
 					goal = DEST_AWAY
 				if RESIDENT_BACK <= minute:
 					goal = DEST_HOME
+		elif home != NONE and guest_goal.is_valid():
+			var wanted: int = guest_goal.call(home, minute)
+			if wanted >= 0:
+				goal = wanted
 		return goal
 	if day == Clock.WE:
 		return goal
@@ -535,6 +584,8 @@ func _next_change(work: int, home: int, offset: int, day: int, minute: int) -> i
 		if home != NONE and not (guest_home.is_valid() and guest_home.call(home)):
 			next = _first_after(minute, next, WEEKEND_OUT if day == Clock.WE else RESIDENT_OUT)
 			next = _first_after(minute, next, WEEKEND_BACK if day == Clock.WE else RESIDENT_BACK)
+		elif home != NONE and guest_next.is_valid():
+			next = mini(next, int(guest_next.call(home, minute)))
 	elif day != Clock.WE:
 		next = _first_after(minute, next, ARRIVE + offset)
 		next = _first_after(minute, next, BREAK)
