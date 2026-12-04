@@ -482,6 +482,8 @@ var festival: Object = null
 var new_year: Object = null
 ## The movie theatre (#500), set by Tower: the hour after a show, shops within 5 floors get more customers. Null means none.
 var theatre: Object = null
+## The Thanksgiving parade (#542), set by Tower: on its day food and shops on floors 1 to 3 draw more outside visitors. Null means none.
+var parade: Object = null
 ## Festival visitors served today beyond the ordinary outside crowd (#474). They fill seats and pay like any customer but are not
 ## counted as outside visitors (visitors_inside, visitors_today), so they never reach population or the stars (owner ruling, #456).
 ## Derived and not saved: it is only for the view and tests, and resets at each settle.
@@ -900,7 +902,39 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 			_visitors_in = 0
 		_visitors_in += came
 		_visitors_until = maxi(_visitors_until, at_minute + window)
+	_parade_boost(kind, window, raw, cut_percent, shops, served, grid)
 	_theatre_boost(kind, window, served, floors, rooms, grid, tenancy, day, at_minute)
+
+
+## The parade's boost (#542): on the parade day the outside visitors to food and shops on floors 1 to 3 rise by the parade's percent,
+## then the rain's cut applies to the boosted count (Weather.cut). The extra over the ordinary crowd is seated, round and round the
+## kind's shops on those floors in id order (seats permitting), with no random draw. Like the festival's, the extras are counted apart
+## in festival_today and are never outside visitors.
+func _parade_boost(kind: String, window: int, raw: int, cut_percent: int, shops: Array[int], served: Dictionary, grid: GridScript) -> void:
+	if parade == null or raw <= 0:
+		return
+	var percent: int = int(parade.boost_percent(kind))
+	if percent <= 0:
+		return
+	var extra: int = WeatherScript.cut(NewYearScript.boost(raw, percent), cut_percent) - WeatherScript.cut(raw, cut_percent)
+	var street: Array[int] = []
+	for id in shops:  # ascending ids
+		var run := grid.run_of(id)
+		if not run.is_empty() and bool(parade.on_street_floor(run[0])):
+			street.append(id)
+	var seats := seats_per_meal(kind, window)
+	var progress := true
+	while extra > 0 and progress:  # each pass seats at least one visitor or stops
+		progress = false
+		for id in street:
+			if extra <= 0:
+				break
+			if int(served.get(id, 0)) < seats:
+				served[id] = int(served.get(id, 0)) + 1
+				_today[id] = customers_today(id) + 1
+				festival_today += 1
+				extra -= 1
+				progress = true
 
 
 ## The theatre's boost (#500): in the hour after a show, each shop within TheatreScript.BOOST_FLOORS of the theatre takes

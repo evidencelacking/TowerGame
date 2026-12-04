@@ -83,7 +83,7 @@ static func run(check: Callable) -> void:
 	# Save and load round trip, and the loaded tower carries on exactly alike.
 	_send(t, Command.SET_LOOK, [office, 3] as Array[int])
 	var saved := t.save()
-	check.call(int(saved["version"]) == 61 and saved["looks"] == [2, office, 3, retail, 7], "looks: the save is version 61 and holds the chosen looks")
+	check.call(int(saved["version"]) == 62 and saved["looks"] == [2, office, 3, retail, 7], "looks: the save is version 62 and holds the chosen looks")
 	var copy := TowerSim.new(1, 1)
 	check.call(copy.load_state(saved) and copy.looks.look_of(retail) == 7 and copy.looks.look_of(office) == 3 and copy.state_hash() == t.state_hash(), "looks: SET_LOOK round-trips through save and load")
 	for _n in 50:

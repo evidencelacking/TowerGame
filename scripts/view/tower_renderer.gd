@@ -22,6 +22,7 @@ const ExteriorLayer := preload("res://scripts/view/exterior_layer.gd")
 const FlypastLayer := preload("res://scripts/view/flypast_layer.gd")
 const CelebrationLayer := preload("res://scripts/view/celebration_layer.gd")
 const NewYearLayer := preload("res://scripts/view/new_year_layer.gd")
+const ParadeLayer := preload("res://scripts/view/parade_layer.gd")
 ## Draws the tower on a low-resolution canvas (10.2). World space is native pixels (8 px per column,
 ## 24 px per floor, see view_consts.gd). The rooms, links, floors and shafts go into one SubViewport
 ## that is redrawn only when the floors or rooms change or every STATIC_REFRESH_TICKS ticks (the in-use
@@ -164,6 +165,8 @@ var _celebration: Node2D = null  ## The fireworks (#33, #540), over the sky and 
 var _celebration_front: Node2D = null  ## Its front half (#540): the lit windows and the roof crowd, in front of the rooms.
 var _scene_revision: int = -1  ## The floor revision the fireworks' view of the tower was last taken at.
 var _new_year_layer: Node2D = null  ## New Year's Eve dressing (#541): lights, banner, taxis, hats, confetti, streamers; hidden outside the night.
+var _parade_street: Node2D = null  ## The Thanksgiving parade's street half (#542): dressing, crowds, the procession; behind the people and cars.
+var _parade_sky: Node2D = null  ## Its sky half: the giant balloons and the confetti, over the facade.
 var _volleys_seen: int = -1  ## NewYear.volleys as the view last saw it, so the midnight volley plays when the count rises.
 var _top_rank_seen: bool = false  ## The flag as the view last saw it, so only a flip while playing starts the fireworks.
 var _flypast: Node2D = null  ## The seasonal lantern craft (#222), behind the rooms; hidden outside its window.
@@ -200,6 +203,9 @@ func _ready() -> void:
 	_tile_root = Node2D.new()
 	_tile_root.name = "StaticTiles"
 	add_child(_tile_root)  # before the dynamic sprite, so the people draw over the rooms
+	_parade_street = ParadeLayer.new()
+	_parade_street.visible = false
+	add_child(_parade_street)  # before the dynamic sprite too: the procession marches behind the cars of transit_look (#542)
 	_dynamic_layer = _make_layer(_canvas.size, _paint_dynamic)
 	_dynamic_view = _dynamic_layer.get_parent()
 	_dynamic_sprite = _sprite_of(_dynamic_view)
@@ -208,6 +214,12 @@ func _ready() -> void:
 	_new_year_layer = NewYearLayer.new()
 	_new_year_layer.visible = false
 	add_child(_new_year_layer)
+	_parade_sky = ParadeLayer.new()
+	_parade_sky.set("front", true)
+	_parade_sky.set("partner", _parade_street)
+	_parade_sky.visible = false
+	add_child(_parade_sky)  # over the facade and under the HUD: the balloons (#542)
+	_parade_street.set("sky", _parade_sky)
 	_celebration_front = CelebrationLayer.new()
 	_celebration_front.set("lead", _celebration)
 	_celebration_front.visible = false
@@ -1002,6 +1014,7 @@ func _follow_celebration() -> void:
 		_scene_revision = tower.floors.revision
 		_place_fireworks_scene()
 	_follow_new_year()
+	_follow_parade()
 	var now: bool = tower.wedding.top_rank()
 	if now and not _top_rank_seen and tower.tick > 1:
 		_celebration.call("start")
@@ -1017,6 +1030,15 @@ func _follow_new_year() -> void:
 	if _volleys_seen >= 0 and volleys != _volleys_seen:
 		play_fireworks(CelebrationLayer.Show.HOSTED if tower.new_year.roof() else CelebrationLayer.Show.VOLLEY, CelebrationLayer.Look.GOLD)
 	_volleys_seen = volleys
+
+
+## The Thanksgiving parade (#542): hands both halves the tower, and the street half the fraction of the way to the next tick so
+## the procession glides between ticks.
+func _follow_parade() -> void:
+	if _parade_street.get("tower") == null:
+		_parade_street.set("tower", tower)
+		_parade_sky.set("tower", tower)
+	_parade_street.set("blend", clampf(_since_tick / maxf(_tick_len, 0.001), 0.0, 1.0))
 
 
 ## Plays a fireworks show (CelebrationLayer.Show) over the tower: the Fourth of July shows (#540) and the midnight volley (#541).
@@ -1056,6 +1078,8 @@ func _place_fireworks_scene() -> void:
 		for layer: Node2D in [_celebration, _celebration_front]:
 			layer.call("set_scene", roof_y, float(left * VC.CELL_W), float((right + 1) * VC.CELL_W), ground_y, spans)
 		_new_year_layer.call("set_scene", roof_y, float(left * VC.CELL_W), float((right + 1) * VC.CELL_W), ground_y)
+		for layer: Node2D in [_parade_street, _parade_sky]:
+			layer.call("set_scene", float(left * VC.CELL_W), float((right + 1) * VC.CELL_W), ground_y)
 
 
 ## The lantern craft of a Q4 weekend night (#222): placed from the sim's clock and the camera, drawn only while the window is open.

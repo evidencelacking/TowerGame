@@ -74,6 +74,9 @@ const NYE_TURNED := 76  ## a: guests turned away at 18:00. The city wants more h
 const NYE_MIDNIGHT := 77  ## a: 1 when the volley is from the roof. Midnight: the fireworks.
 const NYE_SUMMARY := 78  ## a: stays hosted, b: guests turned away. New Year's Day.
 const NYE_TAKINGS := 79  ## a: dollars the New Year's premium added.
+const PARADE_SKIPPED := 80  ## a: Parade.WHY_*, b: the number wanted. No parade this year: the first requirement the tower misses (#542).
+const PARADE_NOTICE := 81  ## The Thanksgiving parade is announced: the card is open until 09:00.
+const PARADE_BEGAN := 82  ## a: 1 when the owner sponsored a float. The parade steps off.
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
 const CAP := 500  ## Entries kept; the oldest drop first.

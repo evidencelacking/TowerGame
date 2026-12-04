@@ -95,6 +95,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			commerce.remove_at(commerce.size() - 2)  # the lunch walkers (#83): none in the test tower
 		61:
 			out.erase("new_year")  # #541
+		62:
+			out.erase("parade")  # #542
 	out["version"] = v - 1
 	return out
 

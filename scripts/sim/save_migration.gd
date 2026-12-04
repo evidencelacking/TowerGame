@@ -36,6 +36,7 @@ extends RefCounted
 ##             station that has its floor to itself, and removes and refunds ($1,000,000) one that does not  (#361)
 ##   59 -> 60  commerce: inserts the lunch walkers (count 0) before its last number, visitors today  (#83)
 ##   60 -> 61  adds "new_year" at rest: no New Year's Eve held or skipped yet                          (#541)
+##   61 -> 62  adds "parade" at rest: no Thanksgiving parade held or skipped yet                       (#542)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -43,6 +44,7 @@ const PipeScript := preload("res://scripts/sim/pipe.gd")
 const StallScript := preload("res://scripts/sim/stall.gd")
 const FestivalScript := preload("res://scripts/sim/festival.gd")
 const NewYearScript := preload("res://scripts/sim/new_year.gd")
+const ParadeScript := preload("res://scripts/sim/parade.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
@@ -134,6 +136,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			_add_lunch_walkers(out)
 		60:
 			out["new_year"] = NewYearScript.rest_ints()  # no New Year's Eve held or skipped (#541)
+		61:
+			out["parade"] = ParadeScript.rest_ints()  # no parade held or skipped (#542)
 		_:
 			return {}
 	out["version"] = version + 1
