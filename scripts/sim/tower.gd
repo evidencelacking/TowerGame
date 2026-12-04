@@ -112,7 +112,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 63  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 64  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -852,7 +852,7 @@ func star_facts() -> Dictionary:
 
 ## The facts the demands read beyond the room counts (#541 adds the New Year's two).
 func _demand_extras() -> Dictionary:
-	return {"parking_working": Parking.working_spaces(rooms, grid), "recycling_short": 1 if recycling.short() else 0, "lunch_coverage": CommerceScript.lunch_coverage(rooms, commerce), "nye_rooms": 1 if new_year.rooms_short() else 0, "nye_food": 1 if new_year.food_wanted() else 0}
+	return {"day": HotelScript.night_of(clock), "population": permanent_population(), "parking_working": Parking.working_spaces(rooms, grid), "recycling_short": 1 if recycling.short() else 0, "lunch_coverage": CommerceScript.lunch_coverage(rooms, commerce), "nye_rooms": 1 if new_year.rooms_short() else 0, "nye_food": 1 if new_year.food_wanted() else 0}
 
 
 ## Raises stars to what the tower now earns and logs one message per star gained. Never lowers.

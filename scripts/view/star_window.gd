@@ -129,6 +129,8 @@ static func demand_lines(t: Object) -> Array[String]:
 				lines.append("Parking: %d of %d spaces needed" % [Parking.working_spaces(t.rooms, t.grid), Parking.needed(offices, suites)])
 	if not any:
 		lines.append("None")
+	for id: int in t.demands.soon_ids():
+		lines.append("Coming soon: %s" % HudScript.DEMAND_NAMES[id])
 	return lines
 
 

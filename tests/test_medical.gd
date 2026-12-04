@@ -32,6 +32,7 @@ static func run(check: Callable) -> void:
 	var cat := Catalogue.IDS
 	check.call(t.rooms.place_room(t.grid, t.floors, t.ledger, 0, cat.find("office"), 3, 100) == Rooms.OK, "fixture: an office")
 	t.stars = 3
+	t.demands.load_ints([0, 4, -1, 15])  # the stagger (#558) is tested in test_demands
 	t.promote_stars()
 	check.call(t.demands.is_open(D.MEDICAL), "office at 3 stars: the tower needs medical care")
 	check.call(t.rooms.place_room(t.grid, t.floors, t.ledger, 0, cat.find("medical"), 3, 120) == Rooms.OK, "a medical centre places for $500,000")

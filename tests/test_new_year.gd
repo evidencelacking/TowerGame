@@ -184,7 +184,7 @@ static func run(check: Callable) -> void:
 	check.call(_count(night, Messages.NYE_TURNED) == 1 and turned_line[2] == 2 and MessageLog.describe(turned_line[1], 2, 0) == "New Year's crowd: 2 guests turned away, build more hotel rooms", "new year: the turned-away line, once")
 	check.call(night.demands.is_open(Demands.NYE_ROOMS) and not night.demands.is_open(Demands.NYE_FOOD), "new year: the rooms demand opens")
 	var advice := Demands.new()
-	advice.load_ints([(1 << (Demands.NYE_ROOMS - 1)) | (1 << (Demands.NYE_FOOD - 1))])
+	advice.load_ints([(1 << (Demands.NYE_ROOMS - 1)) | (1 << (Demands.NYE_FOOD - 1)), 4, -1, 15])
 	check.call(advice.open_count() == 2 and advice.all_met(), "new year: neither New Year demand ever blocks a star")
 	check.call(Demands.compute(1, {"nye_rooms": 1}, ["hotel_single"] as Array[String]) == 1 << (Demands.NYE_ROOMS - 1) and Demands.compute(1, {"nye_rooms": 1}, [] as Array[String]) == 0, "new year: the rooms demand needs hotel rooms to be buildable")
 	check.call(MessageLog.describe(Messages.DEMAND_RAISED, Demands.NYE_ROOMS, 0).contains("hotel rooms") and MessageLog.describe(Messages.DEMAND_RAISED, Demands.NYE_FOOD, 0).contains("restaurant"), "new year: both demands have words")

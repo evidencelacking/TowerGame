@@ -14,7 +14,7 @@ static func run(check: Callable) -> void:
 	check.call(Hud.format_money(1000) == "$1,000", "exactly four digits get one separator")
 	var demands := DemandsScript.new()
 	check.call(Hud.format_demands(demands) == "", "no open demand shows nothing in the bar")
-	demands.load_ints([(1 << 0) | (1 << 4)])
+	demands.load_ints([(1 << 0) | (1 << 4), 4, -1, 15])
 	check.call(Hud.format_demands(demands) == "Needs: security, parking", "open demands are listed by name in the bar")
 	# The six periods are named and the rush hours (the long, slow-clock periods) are marked (#543).
 	check.call(Hud.PERIOD_NAMES.size() == 6 and Hud.period_text(3) == "Period 3: Lunch rush >>" and Hud.period_text(6) == "Period 6: Night", "hud: periods are named, rush hours get a mark")
