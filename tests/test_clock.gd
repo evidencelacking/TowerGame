@@ -22,6 +22,25 @@ static func _state(clock: Clock) -> Array[int]:
 
 
 static func run(check: Callable) -> void:
+	# Night is the fastest period and the rush hours (longer than the average, as the HUD derives them)
+	# are the slowest, so a retune cannot invert fast nights and slow rush hours.
+	var night := Clock.period_ticks(Clock.PERIODS - 1)
+	var rush_min := 1 << 30
+	var other_max := 0
+	var rush_count := 0
+	for i in Clock.PERIODS:
+		var t := Clock.period_ticks(i)
+		if t * Clock.PERIODS > Clock.DAY_TICKS:
+			rush_count += 1
+			rush_min = mini(rush_min, t)
+		elif i != Clock.PERIODS - 1:
+			other_max = maxi(other_max, t)
+		if i != Clock.PERIODS - 1:
+			check.call(night < t, "night has fewer ticks than period %d" % (i + 1))
+	check.call(rush_count > 0, "at least one period runs longer than the average")
+	check.call(rush_min > night, "every rush period has more ticks than the night")
+	check.call(rush_min > other_max, "every rush period has more ticks than every non-rush daytime period")
+
 	# The initial state is 5:00, period 1, WD1, Q1, year 1.
 	var clock := Clock.new()
 	check.call(_state(clock) == [1, 1, Clock.WD1, 1, 5, 0], "start state is year 1, Q1, WD1, period 1, 5:00")
