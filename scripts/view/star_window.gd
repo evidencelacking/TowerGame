@@ -50,8 +50,7 @@ static func star_lines(t: Object) -> Array[String]:
 	var star: int = t.stars + 1
 	var lines: Array[String] = []
 	if not StarRulesScript.REQUIREMENTS.has(star):
-		lines.append("Top star reached: no further requirements.")
-		return lines
+		return top_rank_lines(t)
 	var facts: Dictionary = t.star_facts()
 	var row: Dictionary = StarRulesScript.REQUIREMENTS[star]
 	lines.append("Needed for star %d:" % star)
@@ -73,6 +72,32 @@ static func star_lines(t: Object) -> Array[String]:
 				text = "VIP verdict: " + verdict
 			_: text = "%s: need %s" % [field, str(need)]
 		lines.append("%s %s" % [MARK_OK if ok else MARK_NO, text])
+	return lines
+
+
+## The top-rank goal (StarRules.TOP_RANK) with progress per part, then the wedding state.
+static func top_rank_lines(t: Object) -> Array[String]:
+	var lines: Array[String] = []
+	if t.wedding.top_rank():
+		lines.append("Top rank reached: the wedding was a success.")
+		return lines
+	var facts: Dictionary = t.star_facts()
+	lines.append("Top star reached. Goal: the top rank")
+	for field: String in StarRulesScript.TOP_RANK:
+		var need: Variant = StarRulesScript.TOP_RANK[field]
+		var ok := bool(facts.get(field, false)) if typeof(need) == TYPE_BOOL else int(facts.get(field, 0)) >= int(need)
+		var have := int(facts.get(field, 0)) if typeof(need) != TYPE_BOOL else 0
+		var text := ""
+		match field:
+			"stars": text = "Stars %d / %d" % [have, int(need)]
+			"population": text = "Population %s / %s" % [group(have), group(int(need))]
+			"cathedral": text = "Cathedral reached and not charred"
+			_: text = "%s: need %s" % [field, str(need)]
+		lines.append("%s %s" % [MARK_OK if ok else MARK_NO, text])
+	if t.wedding.is_scheduled() or t.wedding.is_day():
+		lines.append("The wedding is set: it takes place on the weekend.")
+	else:
+		lines.append("When all three hold, a wedding sets itself for the next weekend.")
 	return lines
 
 

@@ -65,7 +65,7 @@ static func run(check: Callable) -> void:
 	joined = "\n".join(StarWindow.lines_for(s))
 	check.call("Needed for star 5" in joined and "Metro stations 0 / 1" in joined, "star panel: star 5 lists population and metro")
 	s.stars = 5
-	check.call(StarWindow.star_lines(s).size() == 1 and StarWindow.lines_for(s)[0].begins_with("Top star"), "star panel: at the top rank there is nothing more to need")
+	check.call(StarWindow.star_lines(s).size() == 1 + StarRulesScript.TOP_RANK.size() + 1 and StarWindow.lines_for(s)[0].begins_with("Top star"), "star panel: at 5 stars it lists the top-rank goal")
 	var before := s.state_hash()
 	StarWindow.lines_for(s)
 	check.call(s.state_hash() == before, "star panel: reading leaves the sim hash unchanged")
