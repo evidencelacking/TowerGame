@@ -159,7 +159,9 @@ var _figures_for: Rect2 = Rect2()  ## World rect the figures were built for; emp
 var _people_painted_for: Rect2 = Rect2()  ## World rect the people were last drawn for (culled to it); empty when not culled.
 var _dynamic_layer: Node2D = null
 var _outdoors: Array[Node2D] = []  ## The far and near skylines and the street (#306), behind everything else.
-var _celebration: Node2D = null  ## The top-rank fireworks (#33), over the sky; hidden until the wedding succeeds.
+var _celebration: Node2D = null  ## The fireworks (#33, #540), over the sky and behind the rooms; hidden until a show plays.
+var _celebration_front: Node2D = null  ## Its front half (#540): the lit windows and the roof crowd, in front of the rooms.
+var _scene_revision: int = -1  ## The floor revision the fireworks' view of the tower was last taken at.
 var _top_rank_seen: bool = false  ## The flag as the view last saw it, so only a flip while playing starts the fireworks.
 var _flypast: Node2D = null  ## The seasonal lantern craft (#222), behind the rooms; hidden outside its window.
 var _outdoors_todo: Array[Node2D] = []  ## Outdoor layers waiting for their redraw.
@@ -200,6 +202,10 @@ func _ready() -> void:
 	_dynamic_sprite = _sprite_of(_dynamic_view)
 	_glow = DetailLight.new()
 	add_child(_glow)
+	_celebration_front = CelebrationLayer.new()
+	_celebration_front.set("lead", _celebration)
+	_celebration_front.visible = false
+	add_child(_celebration_front)
 	add_child(SynergyOverlay.new())  # the synergy filter (#294), above the layers; idle while off
 	add_child(DisruptionOverlay.new())  # the Disruptions view (#487): who suffers and why; idle while off
 	add_child(HeatOverlay.new())  # the income and mood heat maps (#376); idle while off
@@ -984,11 +990,53 @@ func _motion_in_view() -> bool:
 func _follow_celebration() -> void:
 	var camera := get_viewport().get_camera_2d()
 	if camera != null:
-		_celebration.call("follow", camera.get_screen_center_position(), get_viewport_rect().size / camera.zoom)
+		for layer: Node2D in [_celebration, _celebration_front]:
+			layer.call("follow", camera.get_screen_center_position(), get_viewport_rect().size / camera.zoom)
+	if tower.floors.revision != _scene_revision:
+		_scene_revision = tower.floors.revision
+		_place_fireworks_scene()
 	var now: bool = tower.wedding.top_rank()
 	if now and not _top_rank_seen and tower.tick > 1:
 		_celebration.call("start")
 	_top_rank_seen = now
+
+
+## Plays a fireworks show (CelebrationLayer.Show) over the tower: the Fourth of July shows (#540) and the midnight volley (#541).
+func play_fireworks(show: int) -> void:
+	_place_fireworks_scene()
+	_celebration.call("play", show)
+
+
+## Tells the fireworks where the tower is: the top of its highest floor, its edges, the ground, and the column span of each
+## of the top eight floors, so a roof show opens over the tower and lights its windows.
+func _place_fireworks_scene() -> void:
+	var top_floor: int = 0
+	var left: int = Tower.Grid.WIDTH_UNITS
+	var right: int = -1
+	var spans := PackedInt32Array()
+	for floor_number: int in range(Tower.Grid.FLOOR_MAX, 0, -1):
+		var first: int = -1
+		var last: int = -2
+		for column: int in Tower.Grid.WIDTH_UNITS:
+			if tower.floors.has_floor(floor_number, column):
+				if first < 0:
+					first = column
+				last = column
+		if first < 0:
+			continue
+		if top_floor == 0:
+			top_floor = floor_number
+		left = mini(left, first)
+		right = maxi(right, last)
+		if spans.size() < 16 and floor_number > top_floor - 8:
+			spans.append(first)
+			spans.append(last)
+	var ground_y: float = float(Tower.Grid.FLOOR_MAX * VC.CELL_H)
+	var roof_y: float = ground_y
+	if top_floor > 0:
+		roof_y = float(VC.floor_to_row(top_floor) * VC.CELL_H)
+		for layer: Node2D in [_celebration, _celebration_front]:
+			layer.call("set_scene", roof_y, float(left * VC.CELL_W), float((right + 1) * VC.CELL_W), ground_y, spans)
 
 
 ## The lantern craft of a Q4 weekend night (#222): placed from the sim's clock and the camera, drawn only while the window is open.
