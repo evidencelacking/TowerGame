@@ -25,6 +25,7 @@ static func _current() -> Dictionary:
 	t.weather.load_ints([0, 0, 0, 0])  # likewise the v47 rain stream (Weather.DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.pipe.load_ints(Pipe.rest_ints())  # the v49 streams (DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.stall.load_ints(Stall.rest_ints())
+	t.demands.load_ints([t.demands.state_ints()[0], 4, -1, 15])  # the v64 stagger state: an upgrade releases every demand (#558)
 	t.festival.load_ints(Festival.rest_ints())
 	# The v55 looks (#516) are frozen from the rooms by the step: pin them to what the step appends.
 	t.looks.load_ints(Migration.upgrade_step(54, {"version": 54, "rooms": t.rooms.state_ints()})["looks"])
@@ -97,6 +98,9 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("new_year")  # #541
 		62:
 			out.erase("parade")  # #542
+		64:
+			var dem: Array = out["demands"]
+			out["demands"] = [dem[0]]  # the stagger ints (#558)
 		63:
 			out.erase("fourth")  # #552
 	out["version"] = v - 1

@@ -232,6 +232,7 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"
 		Msg.DEMAND_RAISED: return "Your tower needs %s" % _demand_name(a)
+		Msg.DEMAND_COMING: return "Coming soon: your tower will need %s" % _demand_name(a)
 		Msg.DEMAND_CLEARED: return "Your tower no longer needs %s" % _demand_name(a)
 		Msg.STAR_PROMOTED: return "Your tower has grown to %d stars. New buildings are open to you." % a
 	return "Something happened"

@@ -39,6 +39,7 @@ extends RefCounted
 ##   61 -> 62  adds "parade" at rest: no Thanksgiving parade held or skipped yet                       (#542)
 ##   62 -> 63  adds "fourth" at rest: no Fourth of July held or skipped yet                             (#552)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
+##   63 -> 64  demands: one int becomes four: open mask, all 4 staggered demands released, no release day (-1), all warned  (#558)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const PipeScript := preload("res://scripts/sim/pipe.gd")
@@ -142,10 +143,20 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["parade"] = ParadeScript.rest_ints()  # no parade held or skipped (#542)
 		62:
 			out["fourth"] = FourthScript.rest_ints()  # no Fourth of July held or skipped (#552)
+		63:
+			out["demands"] = _stagger_demands(out.get("demands"))  # every staggered demand already released (#558)
 		_:
 			return {}
 	out["version"] = version + 1
 	return out
+
+
+## The demands ints of v64: the old open mask, then everything released and warned, so an old save changes nothing.
+static func _stagger_demands(old: Variant) -> Array:
+	if old is Array and old.size() == 4:
+		return old  # already in the v64 layout
+	var open: int = int(old[0]) if old is Array and old.size() == 1 and typeof(old[0]) == TYPE_INT else 0
+	return [open, 4, -1, 15]
 
 
 ## The look RoomRecipes.variant_for chose before v55: a multiplicative hash of the room id, modulo the look count.

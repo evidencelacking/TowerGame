@@ -78,6 +78,7 @@ static func run(check: Callable) -> void:
 	# On a live tower the demand counts only working spaces.
 	var live := _tower()
 	live.stars = 3
+	live.demands.load_ints([0, 4, -1, 15])  # staggering (#558) is tested in test_demands
 	live.floors.fill_span(3, 100, 163)
 	live.rooms.place_room(live.grid, live.floors, live.ledger, 0, Catalogue.IDS.find("office"), 3, 100)
 	live.promote_stars()
