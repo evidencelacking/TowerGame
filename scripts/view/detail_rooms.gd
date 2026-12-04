@@ -14,6 +14,8 @@ const Hall := preload("res://scripts/view/detail_hall.gd")
 const Pool := preload("res://scripts/view/detail_pool.gd")
 const Venues := preload("res://scripts/view/detail_venues.gd")
 const SkyLobby := preload("res://scripts/view/detail_sky_lobby.gd")
+const Lobby := preload("res://scripts/view/detail_lobby.gd")
+const Content := preload("res://scripts/view/lobby_content.gd")
 const Palette := preload("res://scripts/view/palette.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const SkyLook := preload("res://scripts/view/sky_look.gd")
@@ -89,6 +91,8 @@ static func draw(canvas: Object, kind: String, rect: Rect2i, hue: Color, lit: bo
 				Hall.draw(pen, kind, w, y0, seats, lit, night, id, upper, pal)
 			else:
 				Shops.draw(pen, kind, w, y0, seats, lit, night, id, variant, upper, pal)
+			if Content.is_storefront(kind, rect.position.y):  # a floor-1 shop or eatery is part of the lobby (#560)
+				Lobby.storefront(pen, kind, w, y0, float((Content.ground_left - rect.position.x) * SUB), hue, id)
 
 
 ## Where people stand or sit in a kind's recipe, as the centre of the figure in mock-up pixels from the room's
