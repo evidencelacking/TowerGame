@@ -19,6 +19,7 @@ const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 
 enum Show { WEDDING, HOSTED, CITY, VOLLEY }
+enum Look { PATRIOTIC, GOLD }  ## The colours and burst mix of a holiday show: red, white and blue (July), or gold and silver (New Year, #541).
 
 # The wedding volley (kept as it was).
 const BURSTS := 14  ## How many bursts in the volley.
@@ -36,6 +37,9 @@ const SPOTS: Array[Vector2] = [
 # The holiday shows. Colours: red, white, blue, gold (the willows' own).
 const RWB: Array[Color] = [Color("ff3b45"), Color("f6f7ff"), Color("4a84ff"), Color("ffcf6a")]
 const GOLD := 3
+## New Year's gold and silver: gold, silver, champagne, and the willows' deep gold (index 3, GOLD, as for the other look).
+const GOLD_SILVER: Array[Color] = [Color("ffcf6a"), Color("e6edf8"), Color("fff0b8"), Color("ffb62e")]
+const GOLD_KIND_TAB: Array[int] = [1, 3, 0, 1, 3, 2, 1, 0, 3, 1]  ## Willow, crackle (glitter), peony, crossette by n: mostly willows and glitter.
 const COMET := Color("ffe2a8")
 const SHOWS: Dictionary = {
 	Show.HOSTED: {"bursts": 40, "main": 30, "gap": 0.55, "pause": 1.0, "fgap": 0.14, "rise": 0.9, "radius": 104.0},
@@ -59,6 +63,7 @@ const CROWD_OUT := 1.5
 var lead: Node2D = null  ## Set on the front instance: the back one whose clock it follows.
 
 var _kind: int = Show.WEDDING
+var _look: int = Look.PATRIOTIC  ## Which colours the show plays in (the back instance's; the front one reads it from `lead`).
 var _elapsed: float = -1.0  ## Seconds since the show began, or -1 when it is not playing.
 var _left: float = 0.0
 var _top: float = 0.0
@@ -111,7 +116,7 @@ static func finale_time(show: int) -> float:
 ## Everything the layer needs to place and colour burst `n` of a holiday show, from the fixed tables: the launch time, the
 ## kind (Burst.Kind), the colour index, where it opens (x as a share across the show's span, height in pixels above the
 ## roof or horizon), its radius and the comet's sideways launch drift.
-static func burst(show: int, n: int) -> Dictionary:
+static func burst(show: int, n: int, look: int = Look.PATRIOTIC) -> Dictionary:
 	var def: Dictionary = SHOWS[show]
 	var total: int = def["bursts"]
 	var main: int = def["main"]
@@ -144,9 +149,18 @@ static func burst(show: int, n: int) -> Dictionary:
 			spec["x"] = 0.62
 			spec["up"] = 320.0
 			spec["radius"] = base + 36.0
+	if look == Look.GOLD and show != Show.CITY:  # glitter and willows, the finale ending on two stars
+		if n >= total - 2:
+			spec["kind"] = Burst.Kind.STAR
+		elif n >= main:
+			spec["kind"] = [Burst.Kind.WILLOW, Burst.Kind.CRACKLE, Burst.Kind.WILLOW][(n - main) % 3]
+		else:
+			spec["kind"] = GOLD_KIND_TAB[n % GOLD_KIND_TAB.size()]
 	var kind: int = spec["kind"]
 	var color: int = COLOR_TAB[n % COLOR_TAB.size()]
-	if kind == Burst.Kind.WILLOW:
+	if look == Look.GOLD and kind == Burst.Kind.STAR:
+		color = n % 2  # a gold star and a silver one
+	elif kind == Burst.Kind.WILLOW:
 		color = GOLD
 	elif kind == Burst.Kind.CRACKLE:
 		color = 1
@@ -163,8 +177,9 @@ func start() -> void:
 
 
 ## Begins a show from its first moment.
-func play(show: int) -> void:
+func play(show: int, look: int = Look.PATRIOTIC) -> void:
 	_kind = show
+	_look = look
 	_elapsed = 0.0
 	visible = true
 	queue_redraw()
@@ -193,6 +208,11 @@ func set_scene(roof_y: float, tower_left: float, tower_right: float, ground_y: f
 	_tower_right = tower_right
 	_ground_y = ground_y
 	_spans = spans
+
+
+## The colours of the show now playing.
+func _palette() -> Array[Color]:
+	return GOLD_SILVER if _look == Look.GOLD else RWB
 
 
 func _time() -> float:
@@ -228,6 +248,7 @@ func _draw() -> void:
 		return
 	if lead != null:
 		_kind = lead._kind
+		_look = lead._look
 	if _kind == Show.WEDDING:
 		if lead == null:
 			_draw_wedding(t)
@@ -293,12 +314,12 @@ func _light(t: float) -> void:
 	var sum := Vector3.ZERO
 	var rise: float = float(SHOWS[_kind]["rise"])
 	for n in burst_count(_kind):
-		var spec: Dictionary = burst(_kind, n)
+		var spec: Dictionary = burst(_kind, n, _look)
 		var age: float = t - float(spec["t0"]) - rise
 		if age < 0.0 or age > FLASH:
 			continue
 		var flash: float = pow(1.0 - age / FLASH, 2.0)
-		var color: Color = RWB[int(spec["color"])]
+		var color: Color = _palette()[int(spec["color"])]
 		total += flash
 		sum += Vector3(color.r, color.g, color.b) * flash
 		if flash > best:
@@ -327,12 +348,12 @@ func _draw_back(t: float) -> void:
 	var count: int = burst_count(_kind)
 	# Smoke first, so everything bright is over it.
 	for n in count:
-		var spec: Dictionary = burst(_kind, n)
+		var spec: Dictionary = burst(_kind, n, _look)
 		var age: float = t - float(spec["t0"]) - rise
 		if age > 0.0 and age < SMOKE_LIFE:
 			_draw_smoke(spec, age, detailed)
 	for n in count:
-		var spec: Dictionary = burst(_kind, n)
+		var spec: Dictionary = burst(_kind, n, _look)
 		var launched: float = t - float(spec["t0"])
 		if launched < 0.0:
 			continue
@@ -383,7 +404,7 @@ func _draw_comet(spec: Dictionary, s: float, t: float, detailed: bool) -> void:
 func _draw_burst(spec: Dictionary, age: float, detailed: bool) -> void:
 	var kind: int = spec["kind"]
 	var radius: float = spec["radius"]
-	var color: Color = RWB[int(spec["color"])]
+	var color: Color = _palette()[int(spec["color"])]
 	var centre: Vector2 = _centre(spec)
 	var size: int = Burst.spark_size(kind) + (1 if radius >= 80.0 else 0)
 	var city: bool = _kind == Show.CITY

@@ -161,6 +161,8 @@ func parking_free() -> int:
 var pests: Object = null
 ## Set by Tower (#173): returns the suite held for the VIP (or -1). It takes no guests meanwhile.
 var reserved_room: Callable = Callable()
+## Set by Tower (#541): New Year's Eve. On its night every bookable room is booked, stays pay a premium and all leave at 07:00.
+var new_year: Object = null
 
 
 func is_infested(room: int) -> bool:
@@ -213,17 +215,38 @@ func tick(clock: ClockScript, floors: FloorsScript, people: PeopleScript, rng: O
 		_leaving = {}
 
 
-func _vacant(id: int, r: Array[int], minute: int, night: int, lobby: bool, people: PeopleScript, rng: Object) -> void:
+## True when a vacant room may take a booking now: clean, not infested, reached, dry and not held for the VIP.
+func _bookable(id: int, r: Array[int], lobby: bool) -> bool:
 	if r[_DIRTY_SINCE] >= 0 or is_infested(id) or not lobby or _rooms.is_cut_off(id) or _rooms.wet.has(id):  # a wet room takes no booking (#472)  # no booking while no route reaches it (#368)
-		return
-	if reserved_room.is_valid() and int(reserved_room.call()) == id:
+		return false
+	return not (reserved_room.is_valid() and int(reserved_room.call()) == id)
+
+
+## Vacant hotel rooms that could take a booking tonight (New Year's Eve counts them at 18:00, #541). A pure read.
+func bookable_count(floors: FloorsScript = null) -> int:
+	var lobby := floors.has_lobby() if floors != null else true
+	var n := 0
+	for id in _rooms.room_ids():  # a finite list
+		if not is_hotel(id) or _rooms.is_charred(id):
+			continue
+		var r: Array[int] = _records[id] if _records.has(id) else [VACANT, -1, -1, CHECK_OUT_FROM, -1, 0, -1, 0]
+		if r[_STATE] == VACANT and _bookable(id, r, lobby):
+			n += 1
+	return n
+
+
+func _vacant(id: int, r: Array[int], minute: int, night: int, lobby: bool, people: PeopleScript, rng: Object) -> void:
+	if not _bookable(id, r, lobby):
 		return
 	if minute >= CHECK_IN_FROM and minute < CHECK_IN_TO and r[_PLANNED_NIGHT] != night:
 		r[_PLANNED_NIGHT] = night
 		r[_ARRIVE] = -1
-		if rng.next_below(100) < BOOK_PERCENT:
+		var percent := BOOK_PERCENT if new_year == null else int(new_year.book_percent(night))  # 100 on New Year's Eve (#541)
+		if rng.next_below(100) < percent:
 			r[_ARRIVE] = CHECK_IN_FROM + rng.next_below(CHECK_IN_TO - CHECK_IN_MARGIN - CHECK_IN_FROM + 1)
 			r[_LEAVE] = CHECK_OUT_FROM + rng.next_below(CHECK_OUT_TO - CHECK_OUT_FROM)
+			if new_year != null and new_year.is_active():
+				r[_LEAVE] = int(new_year.checkout_minute(night, r[_LEAVE]))  # the whole party leaves at 07:00
 	if r[_ARRIVE] < 0 or r[_PLANNED_NIGHT] != night:
 		return
 	if minute >= CHECK_IN_TO + CHECK_IN_LATE or minute < CHECK_IN_FROM:  # the window closed before they came
@@ -235,6 +258,8 @@ func _vacant(id: int, r: Array[int], minute: int, night: int, lobby: bool, peopl
 		people.add_guest(id, rng)
 	r[_STATE] = ARRIVING
 	_rooms.note_changed(id)
+	if new_year != null:
+		new_year.on_check_in()  # counts only on the party's night
 	r[_CHECKIN_NIGHT] = night
 	r[_CHECKIN_MINUTE] = r[_ARRIVE]  # the planned minute, so patience counts from when they were due
 	r[_ARRIVE] = -1
@@ -275,7 +300,12 @@ func _staying(id: int, r: Array[int], minute: int, night: int, people: PeopleScr
 		return
 	_leaving[id] = true
 	if not _rooms.wet.has(id):  # a closed (wet) room loses that night's takings (#472)
-		ledger.hotel(at_tick, price(id), id)
+		var nightly := price(id)
+		if new_year != null:
+			var paid: int = int(new_year.priced(r[_CHECKIN_NIGHT], nightly))  # the New Year's premium (#541)
+			new_year.add_takings(paid - nightly)
+			nightly = paid
+		ledger.hotel(at_tick, nightly, id)
 	r[_STATE] = VACANT
 	r[_DIRTY_SINCE] = at_tick
 	_rooms.note_changed(id)

@@ -21,6 +21,7 @@ const PixelLayer := preload("res://scripts/view/pixel_layer.gd")
 const ExteriorLayer := preload("res://scripts/view/exterior_layer.gd")
 const FlypastLayer := preload("res://scripts/view/flypast_layer.gd")
 const CelebrationLayer := preload("res://scripts/view/celebration_layer.gd")
+const NewYearLayer := preload("res://scripts/view/new_year_layer.gd")
 ## Draws the tower on a low-resolution canvas (10.2). World space is native pixels (8 px per column,
 ## 24 px per floor, see view_consts.gd). The rooms, links, floors and shafts go into one SubViewport
 ## that is redrawn only when the floors or rooms change or every STATIC_REFRESH_TICKS ticks (the in-use
@@ -162,6 +163,8 @@ var _outdoors: Array[Node2D] = []  ## The far and near skylines and the street (
 var _celebration: Node2D = null  ## The fireworks (#33, #540), over the sky and behind the rooms; hidden until a show plays.
 var _celebration_front: Node2D = null  ## Its front half (#540): the lit windows and the roof crowd, in front of the rooms.
 var _scene_revision: int = -1  ## The floor revision the fireworks' view of the tower was last taken at.
+var _new_year_layer: Node2D = null  ## New Year's Eve dressing (#541): lights, banner, taxis, hats, confetti, streamers; hidden outside the night.
+var _volleys_seen: int = -1  ## NewYear.volleys as the view last saw it, so the midnight volley plays when the count rises.
 var _top_rank_seen: bool = false  ## The flag as the view last saw it, so only a flip while playing starts the fireworks.
 var _flypast: Node2D = null  ## The seasonal lantern craft (#222), behind the rooms; hidden outside its window.
 var _outdoors_todo: Array[Node2D] = []  ## Outdoor layers waiting for their redraw.
@@ -202,6 +205,9 @@ func _ready() -> void:
 	_dynamic_sprite = _sprite_of(_dynamic_view)
 	_glow = DetailLight.new()
 	add_child(_glow)
+	_new_year_layer = NewYearLayer.new()
+	_new_year_layer.visible = false
+	add_child(_new_year_layer)
 	_celebration_front = CelebrationLayer.new()
 	_celebration_front.set("lead", _celebration)
 	_celebration_front.visible = false
@@ -995,16 +1001,28 @@ func _follow_celebration() -> void:
 	if tower.floors.revision != _scene_revision:
 		_scene_revision = tower.floors.revision
 		_place_fireworks_scene()
+	_follow_new_year()
 	var now: bool = tower.wedding.top_rank()
 	if now and not _top_rank_seen and tower.tick > 1:
 		_celebration.call("start")
 	_top_rank_seen = now
 
 
+## New Year's Eve (#541): hands the dressing layer the tower, and plays the gold and silver volley when midnight's count rises
+## (from the roof, the bigger show, when a deck hosts it). A loaded save does not replay a volley it already held.
+func _follow_new_year() -> void:
+	if _new_year_layer.get("tower") == null:
+		_new_year_layer.set("tower", tower)
+	var volleys: int = int(tower.new_year.volleys())
+	if _volleys_seen >= 0 and volleys != _volleys_seen:
+		play_fireworks(CelebrationLayer.Show.HOSTED if tower.new_year.roof() else CelebrationLayer.Show.VOLLEY, CelebrationLayer.Look.GOLD)
+	_volleys_seen = volleys
+
+
 ## Plays a fireworks show (CelebrationLayer.Show) over the tower: the Fourth of July shows (#540) and the midnight volley (#541).
-func play_fireworks(show: int) -> void:
+func play_fireworks(show: int, look: int = CelebrationLayer.Look.PATRIOTIC) -> void:
 	_place_fireworks_scene()
-	_celebration.call("play", show)
+	_celebration.call("play", show, look)
 
 
 ## Tells the fireworks where the tower is: the top of its highest floor, its edges, the ground, and the column span of each
@@ -1037,6 +1055,7 @@ func _place_fireworks_scene() -> void:
 		roof_y = float(VC.floor_to_row(top_floor) * VC.CELL_H)
 		for layer: Node2D in [_celebration, _celebration_front]:
 			layer.call("set_scene", roof_y, float(left * VC.CELL_W), float((right + 1) * VC.CELL_W), ground_y, spans)
+		_new_year_layer.call("set_scene", roof_y, float(left * VC.CELL_W), float((right + 1) * VC.CELL_W), ground_y)
 
 
 ## The lantern craft of a Q4 weekend night (#222): placed from the sim's clock and the camera, drawn only while the window is open.

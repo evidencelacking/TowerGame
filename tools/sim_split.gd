@@ -34,7 +34,8 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.stall.tick(t.clock, t.stars, t.people, t.events, t.messages, t.tick)
 	t.festival.tick(t.clock, t.stars, t.people, t.events, t.messages, t.tick, t._slow_due(Tower.EVENTS_AT))
 	t.run_wedding()
-	mark.call("weather/pipe/stall/festival")
+	t.new_year.tick(t.clock, t.stars, t.floors, t.grid, t.hotel, t.people, t.messages, t.tick, t._slow_due(Tower.NEW_YEAR_AT))
+	mark.call("weather/pipe/stall/festival/new_year")
 	t.refresh_reach()
 	mark.call("refresh_reach")
 	if t._slow_due(Tower.TENANCY_AT):

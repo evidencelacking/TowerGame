@@ -68,6 +68,12 @@ const CONDOS_SPLIT := 70  ## a: standard condos made, b: floor number (#321).
 const JOIN_REFUSED := 71  ## a: the Rooms reason code (#321).
 const FOOD_WARNING := 72  ## a: catalogue index, b: floor number. A food shop had a grade C day and closes at tomorrow's evaluation unless trade picks up (#406).
 const FOOD_CLOSED := 73  ## a: catalogue index, b: floor number. A food shop closed after grade C (#406).
+const NYE_SKIPPED := 74  ## a: NewYear.WHY_*, b: the number wanted. No New Year's crowd: the first requirement the tower misses (#541).
+const NYE_BOOKED := 75  ## a: hotel rooms, b: 1 when a deck hosts the volley. Every hotel room is booked tonight.
+const NYE_TURNED := 76  ## a: guests turned away at 18:00. The city wants more hotel rooms.
+const NYE_MIDNIGHT := 77  ## a: 1 when the volley is from the roof. Midnight: the fireworks.
+const NYE_SUMMARY := 78  ## a: stays hosted, b: guests turned away. New Year's Day.
+const NYE_TAKINGS := 79  ## a: dollars the New Year's premium added.
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
 const CAP := 500  ## Entries kept; the oldest drop first.
