@@ -112,7 +112,7 @@ static func run(check: Callable) -> void:
 	check.call(_text(t, "service_shaft", 2, 100, 1) == "Needs 2 stars", "a locked room reads as star locked")
 	check.call(not Ghost.evaluate(t, "service_shaft", 2, 100, 1)["valid"], "a star-locked ghost is invalid")
 	check.call(Ghost.reason_text("rooms", RoomsScript.OFF_TOWER) == "Runs off the tower's edge", "off the tower reads as off the edge")
-	check.call(_text(t, "office", 1, 100) == "Floor 1 is for the lobby", "an office on floor 1 reads as the lobby floor")
+	check.call(_text(t, "office", 1, 100) == "Floor 1 takes only food and shops beside the lobby", "an office on floor 1 reads as the lobby floor")
 	check.call(_text(t, "office", 2, 20) == "Nothing below to rest on", "no floor below reads as nothing below")
 	check.call(_text(t, "lobby", 1, 100) == "Already built", "a lobby tap inside the lobby reads as already built")
 	check.call(_text(t, "lobby", 1, 300) == "Must touch the existing lobby", "a separate second lobby reads as gapped")
