@@ -220,6 +220,9 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.NYE_MIDNIGHT: return "Midnight: the New Year's fireworks%s" % (" from the roof" if a == 1 else "")
 		Msg.NYE_SUMMARY: return "New Year's Day: %d stays hosted, %d guests turned away" % [a, b]
 		Msg.NYE_TAKINGS: return "New Year's Day: the party premium added $%d" % a
+		Msg.PARADE_SKIPPED: return "No parade this year: the city wants %s" % _parade_wants(a, b)
+		Msg.PARADE_NOTICE: return "The Thanksgiving parade steps off at 09:00: choose to watch or sponsor a float"
+		Msg.PARADE_BEGAN: return "The Thanksgiving parade is marching past the tower%s" % (" (your float leads the way)" if a == 1 else "")
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"
@@ -248,6 +251,15 @@ static func _nye_wants(why: int, number: int) -> String:
 		1: return "%d stars" % number
 		2: return "%d hotel rooms" % number
 	return "a restaurant or bar"
+
+
+## What a skipped parade wanted (Parade.WHY_*), in words.
+static func _parade_wants(why: int, number: int) -> String:
+	match why:
+		1: return "a tower of %d stars" % number
+		2: return "a ground lobby %d wide" % number
+		3: return "%d food or shop rooms on floors 1 to 3" % number
+	return "a population of %d" % number
 
 
 ## Room placement and replace can also pass on bulldoze refusals; use the table that knows the code.
