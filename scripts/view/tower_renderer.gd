@@ -2,6 +2,7 @@ class_name TowerRenderer
 extends Node2D
 const VC := preload("res://scripts/view/view_consts.gd")
 const Suites := preload("res://scripts/view/suites.gd")
+const LobbyContent := preload("res://scripts/view/lobby_content.gd")
 const PeopleView := preload("res://scripts/view/people_view.gd")
 const ElevatorView := preload("res://scripts/view/elevator_view.gd")
 const RoomLook := preload("res://scripts/view/room_look.gd")
@@ -428,6 +429,7 @@ func _sync_pieces(layout: bool = false) -> void:
 			continue  # this floor's rooms and their tenancy are as they were: its pieces stand
 		_apply_wanted(index, _floor_specs(list), list, tenants_now)
 	var extra: Dictionary = {}
+	var content := LobbyContent.scan(tower)  # what the lobbies show of the tower (#560): a change remakes their pieces
 	var span := tower.floors.lobby_span()
 	if not span.is_empty():  # the lobby: one piece, or in Detailed slices side by side (#346)
 		var lobby := Rect2i(span[0] * VC.CELL_W, VC.floor_to_row(span[2]) * VC.CELL_H, (span[1] - span[0] + 1) * VC.CELL_W, span[2] * VC.CELL_H)
@@ -435,7 +437,7 @@ func _sync_pieces(layout: bool = false) -> void:
 		var from := lobby.position.x
 		while from < lobby.end.x:
 			var to := mini(from + slice, lobby.end.x)
-			extra["lobby_%d_%d_%d_%d" % [from, to, lobby.position.y, lobby.size.y]] = [Rect2i(from, lobby.position.y, to - from, lobby.size.y), [], "lobby"]
+			extra["lobby_%d_%d_%d_%d_%d" % [from, to, lobby.position.y, lobby.size.y, content]] = [Rect2i(from, lobby.position.y, to - from, lobby.size.y), [], "lobby"]
 			from = to
 	if GraphicsStyle.current().density() > 1:  # sky lobbies (#357): Detailed only, each run of lobby cells in slices
 		_want_sky_lobbies(extra)
@@ -1332,6 +1334,7 @@ func _want_sky_lobbies(wanted: Dictionary) -> void:
 	var key: Array = []
 	for floor_number: int in tower.floors.SKY_LOBBY_FLOORS:
 		key.append(tower.floors.row_flags(floor_number))
+	key.append(LobbyContent.bits)  # what the halls show of the tower (#560)
 	if key != _sky_key:  # the scan walks every cell of six floors: redone only when one of them changed (#349)
 		_sky_key = key
 		_sky_wanted = {}
@@ -1354,7 +1357,7 @@ func _scan_sky_lobbies(wanted: Dictionary) -> void:
 			var from := run.position.x
 			while from < run.end.x:
 				var to := mini(from + LOBBY_SLICE, run.end.x)
-				wanted["sky_%d_%d_%d" % [floor_number, from, to]] = [Rect2i(from, row_y, to - from, VC.CELL_H), [[floor_number, run]], DetailRooms.SKY_LOBBY]
+				wanted["sky_%d_%d_%d_%d" % [floor_number, from, to, LobbyContent.bits]] = [Rect2i(from, row_y, to - from, VC.CELL_H), [[floor_number, run]], DetailRooms.SKY_LOBBY]
 				from = to
 
 

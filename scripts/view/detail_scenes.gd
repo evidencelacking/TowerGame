@@ -6,6 +6,9 @@ extends RefCounted
 ## A furniture group that stands at a spot is placed from that spot, so people (drawn elsewhere, at the same
 ## spots) sit at the desks and sleep in the beds. Pieces are static functions on a DetailPrims `p`.
 
+const Lobby := preload("res://scripts/view/detail_lobby.gd")
+const Content := preload("res://scripts/view/lobby_content.gd")
+
 const SLAB_H: int = 4
 const FLOOR: int = 64
 const WARM: Color = Color("ffcf8a")
@@ -385,6 +388,9 @@ static func lobby(p: Object, w: float, y: float, seats: Array) -> void:
 	for i: int in range(run.x, run.y):
 		if i % 2 == 0:
 			p.R(i * 8, y + 58, 8, 2, Color("9a948f"))
+	var bits: int = Content.bits
+	var items: Array = Lobby.layout(w, bits)
+	Lobby.wall(p, w, y, bits, items)  # fittings on the wall, so the columns stand in front of them
 	var px: float = 100.0
 	if p.x_from() > 108.0:  # columns every 100: jump to the first one that can touch the slice
 		px = 100.0 + floorf((p.x_from() - 108.0) / 100.0) * 100.0
@@ -402,10 +408,6 @@ static func lobby(p: Object, w: float, y: float, seats: Array) -> void:
 		p.GR(lx - 3, y + 12, 6, 6, Color("fff2c8"))
 		p.glow(lx, y + 15, 100.0, 80.0, WARM, 0.65)
 		lx += 103.0
-	if w >= 200.0:
-		p.item(14, y + 12, 22, 28, Color("2e3a52"), 1.5)
-		for i: int in 5:
-			p.R(17, y + 16 + i * 5, 5.0 + floorf(p.hn(i, 9) * 8.0), 2, Color("e8d8a0"))
 	var dx: float = floorf(w * 0.5) - 36.0
 	p.shadow(dx + 36, fy, 40, 0.55)
 	p.item(dx, fy - 20, 72, 20, Color("8a5a3c"), 2.0)
@@ -417,8 +419,20 @@ static func lobby(p: Object, w: float, y: float, seats: Array) -> void:
 	p.GR(dx + 47, fy - 33, 12, 6, Color("78c8e8"))
 	p.R(dx + 51, fy - 25, 4, 2, Color("2a2f3c"))
 	p.item(dx + 6, fy - 31, 4, 7, Color("c9a85c"), 1.5)
+	var taken: Array = Lobby.floor_taken(items)
+	Lobby.floor_items(p, w, y, bits, items)
+	if bits & Content.HOTEL and w >= 200.0:
+		p.item(dx + 36, fy - 25, 7, 3, Color("c9a85c"), 1.0)  # the desk bell
+		p.R(dx + 38, fy - 27, 3, 2, Color("e8d098"))
 	for c: float in seats:
 		if absf(c - w * 0.5) < 90.0 or c < 40.0 or c > w - 70.0:
+			continue
+		var blocked: bool = false
+		for t: Vector2 in taken:
+			if c + 60.0 > t.x and c - 30.0 < t.y:
+				blocked = true
+				break
+		if blocked:
 			continue
 		sofa(p, c - 28.0, fy, Color("3f6f8c"))
 		side_table(p, c + 38.0, fy)

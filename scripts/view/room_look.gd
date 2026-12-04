@@ -10,6 +10,7 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const CommerceScript := preload("res://scripts/sim/commerce.gd")
 const RecyclingScript := preload("res://scripts/sim/recycling.gd")
 const Palette := preload("res://scripts/view/palette.gd")
+const LobbyContent := preload("res://scripts/view/lobby_content.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 const SkyLook := preload("res://scripts/view/sky_look.gd")
@@ -335,6 +336,10 @@ static func draw_suite(canvas: Object, kind: String, rect: Rect2i, id: int) -> v
 ## The room body and recipe shapes in rect. A rect taller than a floor (the lobby) gets the recipe on its
 ## bottom floor and plain wall above. base is the room colour; lit picks the in-use or empty look.
 static func draw_recipe(canvas: Object, kind: String, rect: Rect2i, base: Color, lit: bool, upper: bool = false, id: int = 0, suite: bool = false) -> void:
+	var sign_hue := base
+	var storefront := LobbyContent.is_storefront(kind, rect.position.y)
+	if storefront:  # a floor-1 shop is part of the lobby (#560): the lobby's colour, with the shop's own on its sign
+		base = Palette.hue("lobby")
 	var p := Palette.get_palette()
 	var mode: int = p["mode"]
 	var body := base if lit else base.darkened(SkyLook.dim_at(p["dim"], SkyLook.daylight))
@@ -354,6 +359,67 @@ static func draw_recipe(canvas: Object, kind: String, rect: Rect2i, base: Color,
 		if gate != "" and (gate == "use") != lit:  # "use" shapes show only while in use, "idle" ones only while empty
 			continue
 		_box(canvas, Rect2i(rect.position.x + (shape[0] as int), top + (shape[1] as int), shape[2] as int, shape[3] as int), colors[shape[4]], mode, p["outline"], shape[4] == "furn")
+	if kind == "lobby":
+		_lobby_content(canvas, rect, top, colors, mode, p["outline"])
+	elif storefront:
+		var line: Color = p["outline"]
+		_box(canvas, Rect2i(rect.position.x + 3, top + 1, rect.size.x - 6, 4), sign_hue if lit else sign_hue.darkened(0.3), mode, line, false)
+		for i in 3:  # a few lit letter blocks on the sign
+			canvas.draw_rect(Rect2i(rect.position.x + 6 + i * 6, top + 2, 4, 2), colors["white"])
+		canvas.draw_rect(Rect2i(rect.position.x + rect.size.x / 2 - 5, top + 9, 10, interior_h - 9), (colors["window"] as Color), true)  # the shop door, glass
+		_box(canvas, Rect2i(rect.position.x + 3, top + 6, 2, interior_h - 6), colors["accent"], mode, line, false)  # a pier at each end
+		_box(canvas, Rect2i(rect.end.x - 5, top + 6, 2, interior_h - 6), colors["accent"], mode, line, false)
+
+
+## The lobby's fittings in Classic (#560): one small mark for each part of the tower that exists, from the centre outward
+## so a bigger lobby shows more. Hotel: a key rack. Condos: a block of mailboxes. Offices: turnstile posts. Shops and
+## food: a directory board. Medical: a cross. Entertainment: a poster. Lifts: a door pair, always.
+static func _lobby_content(canvas: Object, rect: Rect2i, top: int, colors: Dictionary, mode: int, line: Color) -> void:
+	var bits: int = LobbyContent.bits
+	var marks: Array[String] = ["lifts"]
+	for pair: Array in [[LobbyContent.HOTEL, "keys"], [LobbyContent.CONDO, "mail"], [LobbyContent.OFFICE, "gates"], [LobbyContent.SHOP | LobbyContent.FOOD, "board"], [LobbyContent.MEDICAL, "cross"], [LobbyContent.FUN, "poster"]]:
+		if bits & (pair[0] as int):
+			marks.append(pair[1] as String)
+	var mid := rect.position.x + rect.size.x / 2
+	var slot := 0
+	for mark: String in marks:
+		var side := 1 if slot % 2 == 0 else -1
+		var reach := 40 + (slot / 2) * 28
+		var x := mid + side * reach - (12 if side < 0 else 0)
+		slot += 1
+		if x < rect.position.x + 6 or x + 12 > rect.end.x - 14:
+			continue
+		match mark:
+			"lifts":
+				_box(canvas, Rect2i(x, top + 10, 12, 18), colors["ink"], mode, line, false)
+				canvas.draw_rect(Rect2i(x + 5, top + 10, 1, 18), colors["accent"])
+				canvas.draw_rect(Rect2i(x + 3, top + 7, 6, 2), colors["gold"])
+			"keys":
+				_box(canvas, Rect2i(x, top + 8, 12, 8), colors["wood"], mode, line, false)
+				for k in 3:
+					canvas.draw_rect(Rect2i(x + 2 + k * 3, top + 10, 1, 3), colors["gold"])
+				_box(canvas, Rect2i(x + 4, top + 21, 4, 3), colors["gold"], mode, line, false)  # the desk bell
+			"mail":
+				_box(canvas, Rect2i(x, top + 8, 12, 8), colors["wood"], mode, line, false)
+				for k in 4:
+					canvas.draw_rect(Rect2i(x + 1 + k * 3, top + 9, 2, 2), colors["gold"])
+					canvas.draw_rect(Rect2i(x + 1 + k * 3, top + 12, 2, 2), colors["gold"])
+				_box(canvas, Rect2i(x + 13, top + 17, 3, 8), colors["accent"], mode, line, false)  # the doorman
+			"gates":
+				for k in 2:
+					_box(canvas, Rect2i(x + k * 7, top + 18, 3, 9), colors["white"], mode, line, false)
+					canvas.draw_rect(Rect2i(x + k * 7, top + 19, 3, 1), colors["green"])
+			"board":
+				_box(canvas, Rect2i(x, top + 7, 12, 10), colors["ink"], mode, line, false)
+				for k in 3:
+					canvas.draw_rect(Rect2i(x + 2, top + 9 + k * 3, 3 + k * 2, 1), colors["gold"])
+			"cross":
+				_box(canvas, Rect2i(x + 2, top + 12, 8, 8), colors["white"], mode, line, false)
+				canvas.draw_rect(Rect2i(x + 5, top + 13, 2, 6), colors["red"])
+				canvas.draw_rect(Rect2i(x + 3, top + 15, 6, 2), colors["red"])
+			"poster":
+				_box(canvas, Rect2i(x + 2, top + 8, 8, 12), colors["accent"], mode, line, false)
+				canvas.draw_rect(Rect2i(x + 4, top + 11, 4, 4), colors["gold"])
 
 
 ## Role -> colour for one room in the palette in use.
