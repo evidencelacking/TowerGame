@@ -5,6 +5,8 @@ extends RefCounted
 ## fixed period from the left wall, so the hall tiles across any width and a slice paints only its share.
 
 const Scenes := preload("res://scripts/view/detail_scenes.gd")
+const Lobby := preload("res://scripts/view/detail_lobby.gd")
+const Content := preload("res://scripts/view/lobby_content.gd")
 
 const PALETTE: Array = ["e3e0d6", "6f7f98", "ebe6d8", "bcb6ae", "c9a85c"]  ## Wall, dado, floor, alt tile, trim: the lobby's, cooler.
 const PILLAR_STEP := 120.0
@@ -20,6 +22,7 @@ static func draw(p: Object, w: float, y: float, floor_number: int) -> void:
 	var fy: float = y + 58.0
 	Scenes.shell_room(p, 0, y, w, 1, PALETTE)
 	_polish(p, w, y)
+	Lobby.sky(p, w, y, Content.bits)  # wall fittings first, so the pillars and signs stand in front
 	_pillars(p, w, y)
 	_lamps(p, w, y)
 	_signs(p, w, y, floor_number)
