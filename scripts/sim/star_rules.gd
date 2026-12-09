@@ -3,8 +3,8 @@ extends RefCounted
 ## Star requirements as data, and the promotion check. Integers only.
 ##
 ## REQUIREMENTS maps a star rating to what a tower needs to reach it (docs/gameplay-reference.md). What each star unlocks is the "star" column of the room catalogue.
-## Population counts people in the tower at the moment of the check, not residents, so it
-## swings with the time of day. Stars never drop (owner ruling 2026-11-14): promotion only.
+## Population is the permanent population, everyone registered with the tower, in or out (#456),
+## so it does not swing with the time of day. Stars never drop (owner ruling 2026-11-14): promotion only.
 
 ## Each row lists what a tower needs for that star. A tower meets a row when every field holds:
 ##   population    the permanent population at the check: everyone registered with the tower, in or out (#456).

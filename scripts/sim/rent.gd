@@ -9,8 +9,8 @@ extends RefCounted
 ## the nightly price, paid at check-out by Hotel (never by collect); shops are not rented by level.
 ##
 ## The levels run lowest (blue), green, yellow (default, "average"), highest (red). The lowest
-## level is meant to make tenants effectively never leave (never_leaves); nothing moves tenants out
-## yet, so that is a query for later work (#36, review in M12).
+## level gives no immunity: tenants there follow the normal leave rules, and toggling rent clears
+## nothing but the rent's own stress (owner ruling 2026-12-04, #36).
 ##
 ## All amounts here and in the catalogue are UNVERIFIED tunables: the reference gives no per-level
 ## rents (only $15,000 for an office at the top level), and no stress numbers.
@@ -77,11 +77,6 @@ func stress_offset(rooms: RoomsScript, room: int) -> int:
 	if not is_rentable(rooms.kind_of(room)):
 		return 0
 	return STRESS_OFFSET[level_of(room)]
-
-
-## True if the room is at the lowest rent level, whose tenants never leave (reference).
-func never_leaves(rooms: RoomsScript, room: int) -> bool:
-	return is_rentable(rooms.kind_of(room)) and level_of(room) == LEVEL_LOW
 
 
 ## Sets the room's level. Returns OK or a refusal reason; changes nothing on a refusal.

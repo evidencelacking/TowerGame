@@ -326,14 +326,14 @@ static func run_retail(check: Callable) -> void:
 	low.evaluate_tenants()
 	check.call(not low.commerce.is_vacant(_store(low)) and not low.commerce.has_settled(_store(low)), "a new renter takes the shop after 3 evaluations, as a fresh B")
 
-	# At the lowest rent level renters never leave.
+	# The lowest rent level gives no immunity: a C shop leaves like any other (#36).
 	var cheap := _retail_tower(true)
 	var cheap_id := _store(cheap)
 	cheap.enqueue(TowerSim.Command.make(cheap.tick + 1, TowerSim.Command.SET_RENT, [cheap_id, 0] as Array[int]))
 	cheap.step()
 	_set_last_day(cheap, cheap_id, 0)
 	cheap.evaluate_tenants()
-	check.call(not cheap.commerce.is_vacant(cheap_id), "a C shop at the lowest rent never leaves")
+	check.call(cheap.commerce.is_vacant(cheap_id), "a C shop at the lowest rent still leaves")
 
 	# An unreachable shop earns no customers, settles a C day and then leaves.
 	var cut := _retail_tower(false)

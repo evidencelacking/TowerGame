@@ -158,8 +158,8 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
   neighbours above, below and beside (M p27).
 - Complaints spread by word of mouth (M p61). Complaint messages include "neighbours too noisy",
   "elevator too far" and "conditions are terrible" (rent too high) (K, F, S).
-- Rent has 4 levels. At the lowest, tenants effectively never leave (K): the strongest
-  known exploit.
+- Rent has 4 levels. In the original, at the lowest tenants effectively never leave (K): the
+  strongest known exploit. Not replicated (owner, 2026-12-04, #36).
 - Food and shops are graded by daily customers, not stress. Manual: restaurant A over 25,
   B 18-25, C under 18; shop A over 20, B 15-20, C under 15; daily customers capped at 40
   (restaurant) and 30 (fast food) (M p64-65). F reports daily income tiers by patron count

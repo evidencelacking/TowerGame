@@ -104,13 +104,7 @@ static func run(check: Callable) -> void:
 		elif churn.people.homes_in(home) > was and left > 0:
 			refilled = true
 	check.call(left > 0 and refilled, "turnover: residents leave over 400 days (%d days with a leaver) and the vacancy refills" % left)
-	var loyal := _tower()
-	var loyal_room := _room(loyal, "apartment")
-	loyal.rent.set_rent(loyal.rooms, loyal_room, Rent.LEVEL_LOW)
-	_move_in(loyal, loyal_room, 2)
-	for day in 400:
-		loyal.apartments.daily(loyal)
-	check.call(loyal.people.homes_in(loyal_room) == 2, "turnover: at the lowest rent nobody leaves")
+	check.call(_departures(true, Rent.LEVEL_LOW) > 0, "turnover: at the lowest rent residents in bad conditions still leave (#36)")
 	var calm := _departures(false)
 	var stressed := _departures(true)
 	check.call(calm > 0 and stressed > calm * 2 and Apartments.LEAVE_PERCENT_C > Apartments.LEAVE_PERCENT, "turnover: a grade C apartment loses far more residents (%d against %d)" % [stressed, calm])
@@ -168,9 +162,10 @@ static func run(check: Callable) -> void:
 
 
 ## Residents lost to 1,000 turnover checks on a full apartment, topped up after each; stressed makes the room grade C.
-static func _departures(stressed: bool) -> int:
+static func _departures(stressed: bool, level: int = Rent.DEFAULT_LEVEL) -> int:
 	var t := _tower()
 	var room := _room(t, "apartment")
+	t.rent.set_rent(t.rooms, room, level)
 	_move_in(t, room, 2)
 	var lost := 0
 	for n in 1000:

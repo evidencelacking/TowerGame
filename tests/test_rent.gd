@@ -93,7 +93,18 @@ static func run(check: Callable) -> void:
 	check.call(t.quality(a) > base_quality, "a lower rent raises quality")
 	t.rent.set_rent(t.rooms, a, Rent.LEVEL_LOW)
 	check.call(t.quality(a) > base_quality and t.grade(a) == Grades.GRADE_A, "the lowest rent raises the grade for the same stress")
-	check.call(t.rent.never_leaves(t.rooms, a) and not t.rent.never_leaves(t.rooms, b), "only the lowest level is flagged as never leaving")
+
+	# Toggling rent does not clear "conditions are terrible" (owner ruling 2026-12-04, #36): the room's
+	# stress is untouched, so it stays grade C at every level, and restoring the rent restores the state.
+	var rough := _two_offices()
+	var ra: int = rough.rooms.room_ids()[0]
+	_set_all(rough, 200)
+	var terrible_hash := rough.state_hash()
+	check.call(rough.grade(ra) == Grades.GRADE_C, "stress 200 at the default rent is grade C")
+	rough.rent.set_rent(rough.rooms, ra, Rent.LEVEL_LOW)
+	check.call(rough.grade(ra) == Grades.GRADE_C, "the lowest rent does not lift a terrible room out of C")
+	rough.rent.set_rent(rough.rooms, ra, Rent.DEFAULT_LEVEL)
+	check.call(rough.grade(ra) == Grades.GRADE_C and rough.state_hash() == terrible_hash, "toggling rent leaves the terrible state as it was")
 
 	# Refusals: condos are locked, bad levels, unknown rooms.
 	check.call(t.rent.set_rent(t.rooms, a, 4) == Rent.BAD_LEVEL and t.rent.set_rent(t.rooms, a, -1) == Rent.BAD_LEVEL, "levels outside 0 to 3 are refused")
