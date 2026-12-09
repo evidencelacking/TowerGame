@@ -20,7 +20,10 @@ func follow() -> void:
 	if tower == null:
 		return
 	var gathered: Array = []
-	for space: Array in tower.fourth.crowd_spaces(tower.grid, tower.floors, tower.clock.minute_of_day()):  # a finite list, empty off the evening
+	var spaces: Array = []
+	if tower.fourth.crowd_counted():  # only a crowd the sim counted at 20:00 (none after loading a save)
+		spaces = tower.fourth.crowd_spaces(tower.grid, tower.floors, tower.clock.minute_of_day())
+	for space: Array in spaces:  # a finite list, empty off the evening
 		var id: int = space[0]
 		var count: int = space[1]
 		if id == FourthScript.LOBBY_SPACE:
