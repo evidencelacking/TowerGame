@@ -37,6 +37,7 @@ const WeatherScript := preload("res://scripts/sim/weather.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const RushScript := preload("res://scripts/sim/rush.gd")
 const NewYearScript := preload("res://scripts/sim/new_year.gd")
+const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 
 ## Meal times (minute of day), windows (minutes a meal lasts) and the percent of people inside
 ## the tower who buy. All tunable.
@@ -726,6 +727,8 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 	if new_year != null and _crossed(prev, minute, NewYearScript.SUPPER) and new_year.is_active():
 		for kind in NewYearScript.SUPPER_KINDS:  # New Year's Eve (#541): a late supper that only the party's outside visitors attend, no draws for the tower's own people
 			_serve(kind, NewYearScript.SUPPER_WINDOW, 0, floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), NewYearScript.SUPPER, life)
+	if fourth != null and _crossed(prev, minute, FourthScript.CROWD_AT):
+		_fourth_crowds(floors, grid, minute)
 	if _crossed(prev, minute, SETTLE_MINUTE):
 		_visitors_in = 0
 		_visitors_until = 0
@@ -939,6 +942,24 @@ func _fourth_boost(kind: String, window: int, raw: int, cut_percent: int, shops:
 	if percent <= 0:
 		return
 	fourth.add_extras(_seat_extras(kind, window, raw, percent, cut_percent, shops, served))
+
+
+## The Fourth of July's onlookers (#561): at CROWD_AT, on a show night, outside visitors go to every public space (the roof deck,
+## garden, pool deck, playground, observation deck and the lobby), each a crowd scaled to its size. They join the same visitor
+## accounting as the observation deck's own (visitors_inside until the settle, visitors_today), so they never reach the population or
+## the stars, and the event counts them for its morning line. No draw is made.
+func _fourth_crowds(floors: FloorsScript, grid: GridScript, minute: int) -> void:
+	var total := 0
+	for space: Array in fourth.crowd_spaces(grid, floors, minute):
+		total += int(space[1])
+	if total <= 0:
+		return
+	_visitors_today += total
+	if minute >= _visitors_until:
+		_visitors_in = 0
+	_visitors_in += total
+	_visitors_until = maxi(_visitors_until, SETTLE_MINUTE)
+	fourth.add_extras(total)
 
 
 ## Seats the visitors a boost of `percent` adds over the ordinary crowd `raw` (both after the rain's cut), round and round `shops`
