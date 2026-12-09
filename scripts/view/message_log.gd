@@ -227,7 +227,7 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.FOURTH_NOTICE: return "Fourth of July: choose the fireworks, host from your roof or leave it to the city until 17:00" if a == 1 else "Fourth of July: the city's fireworks are tonight (your tower has no deck to host from)"
 		Msg.FOURTH_BEGAN: return "Your tower hosts the fireworks at 21:00" if a == 1 else "Fourth of July: the city's fireworks are tonight"
 		Msg.FOURTH_POSTPONED: return "Rain: the Fourth of July fireworks are moved to tomorrow night"
-		Msg.FOURTH_TAKINGS: return "Fourth of July: the fireworks brought %d extra customers%s" % [a, " to your roof show" if b == 1 else ""]
+		Msg.FOURTH_TAKINGS: return "Fourth of July: the fireworks brought %d extra customers and onlookers to your shops, roofs, decks and lobby%s" % [a, " (your roof show)" if b == 1 else ""]
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"

@@ -134,9 +134,9 @@ const _ROWS: Dictionary = {
 	"housekeeping": {"upkeep": 5000, "width": 16, "height": 1, "cost": 50000, "per_unit": false, "star": 2,
 		"removable": false, "placement": PLACE_ANYWHERE, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
-	# tune later (#9: 10 vs 8). The reference gives 10 (I) for medical and security together; S says 8.
+	# Medical and security share 15 (owner decision 2026-12-09, #561).
 	"security": {"upkeep": 5000, "width": 16, "height": 1, "cost": 100000, "per_unit": false, "star": 2,
-		"removable": false, "placement": PLACE_ANYWHERE, "limit": 10,
+		"removable": false, "placement": PLACE_ANYWHERE, "limit": 15,
 		"limit_group": "medical_security", "limit_scope": "tower"},
 	"escalator": {"upkeep": 2000, "width": 8, "height": 2, "cost": 20000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ESCALATOR, "limit": 64,
@@ -166,7 +166,7 @@ const _ROWS: Dictionary = {
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 16,
 		"limit_group": "theatres_halls", "limit_scope": "tower"},
 	"medical": {"width": 16, "height": 1, "cost": 500000, "per_unit": false, "star": 3,
-		"removable": false, "placement": PLACE_ABOVE_GROUND, "limit": 10,
+		"removable": false, "placement": PLACE_ABOVE_GROUND, "limit": 15,
 		"limit_group": "medical_security", "limit_scope": "tower"},
 	"recycling": {"upkeep": 10000, "width": 16, "height": 2, "cost": 500000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_UNDERGROUND, "limit": 0,

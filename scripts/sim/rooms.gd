@@ -27,6 +27,8 @@ const BELOW_GROUND := 21  ## Basements take no office or condo.
 const LOBBY_FLOOR := 22  ## Floor 1 is the lobby floor (unverified): only the GROUND_KINDS may stand beside the lobby on it.
 ## Food and shop kinds that may stand on floor 1 outside the lobby's span (owner ruling 2026-12-04, #549).
 const GROUND_KINDS: Array[String] = ["fast_food", "restaurant", "retail", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli"]
+const NOT_ON_LOBBY := 98  ## A floor-1 shop must touch the lobby, directly or through a chain of floor-1 shops (#561).
+const STRANDS_SHOPS := 99  ## Removing this floor-1 shop would leave shops beside it cut off from the lobby (#561).
 const OFF_TOWER := 23  ## The room runs off the tower's width.
 const OVERLAPS_ROOM := 24  ## Another room is in the way.
 const OVERLAPS_LOBBY := 25  ## The ground lobby is in the way.
@@ -68,7 +70,7 @@ const JOIN_NOT_TOUCHING := 92  ## Join: the condos are not side by side on one f
 const JOIN_TOO_BIG := 93  ## Join: the home would be more than three standard condos.
 const NOT_JOINED := 94  ## Split: the room is not a joined family condo.
 const SAME_KIND := 96  ## Replace: the room is already that kind (no free reset; #25).
-const GROUP_FULL := 97  ## The kind's limit group is at its per-tower limit (medical and security 10, theatres and halls 16, parking and shops 512; #21).
+const GROUP_FULL := 97  ## The kind's limit group is at its per-tower limit (medical and security 15, theatres and halls 16, parking and shops 512; #21).
 const JOIN_BURNED := 95  ## Join or split: a burned-out room has to be repaired first.
 const NOT_OPEN_SKY := 84  ## Outdoor space: a floor unit stands over it; it needs open sky (the top roof or a setback, #320).
 const ONE_DECK := 76  ## Observation deck: the tower already has its one deck.
@@ -281,6 +283,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		new_units += 1
 		if floor_number == 1 or floors.has_floor(floor_above(floor_number) if floor_number < 0 else floor_number - 1, column):  # floor 1 rests on the ground; basements rest on the floor above
 			supported += 1
+	if floor_number == 1 and not _touches_lobby(grid, floors, x_left, width, skip_id):
+		result["reason"] = NOT_ON_LOBBY
+		return result
 	if new_units > 0 and supported == 0:
 		result["reason"] = NOTHING_BELOW
 	elif supported < new_units:
@@ -288,6 +293,46 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	result["floor_units"] = new_units
 	result["cost"] = CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
 	return result
+
+
+## The columns [left, right] the lobby and the chain of floor-1 shops touching it cover, ignoring room skip_id.
+## Empty when there is no lobby. A floor-1 shop is reached only inside this run (#561).
+func _ground_run(grid: GridScript, floors: FloorsScript, skip_id: int) -> Array[int]:
+	var span := floors.lobby_span()
+	var run: Array[int] = []
+	if span.is_empty():
+		return run
+	var left: int = span[0]
+	var right: int = span[1]
+	while right + 1 < GridScript.WIDTH_UNITS and _is_ground_shop(grid, right + 1, skip_id):
+		right += 1
+	while left > 0 and _is_ground_shop(grid, left - 1, skip_id):
+		left -= 1
+	run.append(left)
+	run.append(right)
+	return run
+
+
+func _is_ground_shop(grid: GridScript, column: int, skip_id: int) -> bool:
+	var id := grid.cell_at(1, column)
+	return id != GridScript.EMPTY and id != skip_id and _kind_of.has(id) and GROUND_KINDS.has(kind_of(id))
+
+
+## True when a floor-1 room at [x_left, x_left + width) touches the lobby or its chain of shops.
+func _touches_lobby(grid: GridScript, floors: FloorsScript, x_left: int, width: int, skip_id: int) -> bool:
+	var run := _ground_run(grid, floors, skip_id)
+	return not run.is_empty() and (x_left == run[1] + 1 or x_left + width == run[0])
+
+
+## True when taking room `id` away would leave another floor-1 shop outside the lobby's run (#561).
+func _would_strand(grid: GridScript, floors: FloorsScript, id: int) -> bool:
+	if not _kind_of.has(id) or not GROUND_KINDS.has(kind_of(id)):
+		return false
+	var run := _ground_run(grid, floors, id)
+	for column in GridScript.WIDTH_UNITS:
+		if _is_ground_shop(grid, column, id) and (run.is_empty() or column < run[0] or column > run[1]):
+			return true
+	return false
 
 
 ## True when kind belongs to a shared tower limit group (medical_security, theatres_halls, parking_shops) that already
@@ -1578,6 +1623,9 @@ func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x:
 	var kind := kind_of(id)
 	if not CatalogueScript.field(kind, "removable"):
 		result["reason"] = PERMANENT
+		return result
+	if floor_number == 1 and links_first and _would_strand(grid, floors, id):
+		result["reason"] = STRANDS_SHOPS
 		return result
 	result["room_id"] = id
 	result["occupants"] = people_in(id)

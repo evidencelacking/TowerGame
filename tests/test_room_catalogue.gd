@@ -17,7 +17,7 @@ const EXPECTED: Array = [
 	["service_car", 50000, 2, true, 8, ""],
 	["hotel_single", 20000, 2, true, 0, ""],
 	["housekeeping", 50000, 2, false, 0, ""],
-	["security", 100000, 2, false, 10, "medical_security"],
+	["security", 100000, 2, false, 15, "medical_security"],
 	["escalator", 20000, 3, true, 64, "stairs_escalators"],
 	["express_shaft", 400000, 3, true, 24, "shafts"],
 	["express_car", 150000, 3, true, 8, ""],
@@ -27,7 +27,7 @@ const EXPECTED: Array = [
 	["retail", 100000, 3, true, 512, "parking_shops"],
 	["movie_theatre", 500000, 3, false, 16, "theatres_halls"],
 	["party_hall", 100000, 3, true, 16, "theatres_halls"],
-	["medical", 500000, 3, false, 10, "medical_security"],
+	["medical", 500000, 3, false, 15, "medical_security"],
 	["recycling", 500000, 3, true, 0, ""],
 	["parking_ramp", 50000, 3, true, 0, ""],
 	["parking_space", 3000, 3, true, 512, "parking_shops"],
@@ -109,7 +109,7 @@ static func run(check: Callable) -> void:
 	check.call(Catalogue.cost("local_shaft") != Catalogue.cost("express_shaft"), "shafts are priced per kind")
 	check.call(Catalogue.cost("local_car") != Catalogue.cost("service_car"), "cars are priced per kind")
 	check.call(Catalogue.field("stairs", "limit") == Catalogue.field("escalator", "limit"), "stairs and escalators share a limit")
-	check.call(Catalogue.field("security", "limit") == 10, "security limit is 10")
+	check.call(Catalogue.field("security", "limit") == 15, "security limit is 15")
 
 	# Resolved values: passengers per car and the rescue cost.
 	check.call(Catalogue.field("local_car", "capacity") == 17, "a local car carries 17")

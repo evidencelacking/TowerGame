@@ -1,5 +1,5 @@
 extends RefCounted
-## The shared per-tower limits (#21): medical and security share 10, movie theatres and party halls share 16, retail and
+## The shared per-tower limits (#21): medical and security share 15, movie theatres and party halls share 16, retail and
 ## parking spaces share 512. Each group places up to its limit and refuses one more; a replace counts as the new kind.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
@@ -52,7 +52,7 @@ static func _fill(t: TowerSim, kinds: Array[String], count: int, spot: Array) ->
 
 static func run(check: Callable) -> void:
 	check.call(Ghost.ROOM_TEXT.has(Rooms.GROUP_FULL), "group limits: the ghost explains the refusal")
-	var groups := {"medical_security": 10, "theatres_halls": 16, "parking_shops": 512}
+	var groups := {"medical_security": 15, "theatres_halls": 16, "parking_shops": 512}
 	for group: String in groups:
 		var limit: int = groups[group]
 		var members: Array[String] = []

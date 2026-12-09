@@ -23,6 +23,7 @@ const ExteriorLayer := preload("res://scripts/view/exterior_layer.gd")
 const FlypastLayer := preload("res://scripts/view/flypast_layer.gd")
 const CelebrationLayer := preload("res://scripts/view/celebration_layer.gd")
 const NewYearLayer := preload("res://scripts/view/new_year_layer.gd")
+const FourthCrowdLayer := preload("res://scripts/view/fourth_crowd_layer.gd")
 const ParadeLayer := preload("res://scripts/view/parade_layer.gd")
 ## Draws the tower on a low-resolution canvas (10.2). World space is native pixels (8 px per column,
 ## 24 px per floor, see view_consts.gd). The rooms, links, floors and shafts go into one SubViewport
@@ -163,6 +164,7 @@ var _people_painted_for: Rect2 = Rect2()  ## World rect the people were last dra
 var _dynamic_layer: Node2D = null
 var _outdoors: Array[Node2D] = []  ## The far and near skylines and the street (#306), behind everything else.
 var _celebration: Node2D = null  ## The fireworks (#33, #540), over the sky and behind the rooms; hidden until a show plays.
+var _fourth_crowd: Node2D = null  ## The Fourth of July onlookers at every public space (#561); hidden off the evening.
 var _celebration_front: Node2D = null  ## Its front half (#540): the lit windows and the roof crowd, in front of the rooms.
 var _scene_revision: int = -1  ## The floor revision the fireworks' view of the tower was last taken at.
 var _new_year_layer: Node2D = null  ## New Year's Eve dressing (#541): lights, banner, taxis, hats, confetti, streamers; hidden outside the night.
@@ -226,6 +228,9 @@ func _ready() -> void:
 	_celebration_front.set("lead", _celebration)
 	_celebration_front.visible = false
 	add_child(_celebration_front)
+	_fourth_crowd = FourthCrowdLayer.new()
+	_fourth_crowd.visible = false
+	add_child(_fourth_crowd)
 	add_child(SynergyOverlay.new())  # the synergy filter (#294), above the layers; idle while off
 	add_child(DisruptionOverlay.new())  # the Disruptions view (#487): who suffers and why; idle while off
 	add_child(HeatOverlay.new())  # the income and mood heat maps (#376); idle while off
@@ -1043,6 +1048,9 @@ func _follow_fourth() -> void:
 	if _shows_seen >= 0 and shows != _shows_seen:
 		play_fireworks(CelebrationLayer.Show.HOSTED if tower.fourth.hosted() else CelebrationLayer.Show.CITY, CelebrationLayer.Look.PATRIOTIC)
 	_shows_seen = shows
+	if _fourth_crowd.get("tower") == null:
+		_fourth_crowd.set("tower", tower)
+	_fourth_crowd.call("follow")
 
 
 ## The Thanksgiving parade (#542): hands both halves the tower, and the street half the fraction of the way to the next tick so
