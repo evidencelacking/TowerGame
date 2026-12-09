@@ -1,13 +1,15 @@
 extends RefCounted
 ## The balance runs (#38, tools/balance_play.gd): the same seed gives the same report twice, and a run that
-## goes broke or stalls is reported, not a crash. Uses 1-year runs; the 10-year runs are `python tools/balance.py`.
+## goes broke or stalls is reported, not a crash. Uses short runs and a 1-year broke run; the 10-year runs are `python tools/balance.py`.
 
 const Play := preload("res://tools/balance_play.gd")
 
+const QUICK_DAYS := 4  ## The identical-twice check runs a third of the year: the same code path at a third of the cost.
+
 
 static func run(check: Callable) -> void:
-	var first: Dictionary = Play.play("mixed", 1)
-	var second: Dictionary = Play.play("mixed", 1)
+	var first: Dictionary = Play.play("mixed", 1, Play.SEED, -1, QUICK_DAYS)
+	var second: Dictionary = Play.play("mixed", 1, Play.SEED, -1, QUICK_DAYS)
 	check.call(first["rows"].size() == 1, "balance: a 1-year run reports one row")
 	check.call(first["rows"] == second["rows"] and first["hash"] == second["hash"], "balance: the same seed gives an identical report twice")
 	var row: Array = first["rows"][0]

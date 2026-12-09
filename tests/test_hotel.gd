@@ -95,12 +95,21 @@ static func _evening(seed_value: int, kind: String, linked: bool, parking: bool,
 	return t
 
 
+static var _winners: Dictionary = {}  ## The first seed that booked the room, by the arguments of _booked.
+
+
 ## The first seed from 1 to 40 on which the room is booked that evening, or null.
 static func _booked(kind: String, linked: bool, parking: bool, meta: Array, ungated: bool = false) -> TowerSim:
+	# The seeds that found nothing are never played twice: the first winner for these arguments is remembered (#571).
+	var key := [kind, linked, parking, ungated]
+	if _winners.has(key):
+		meta.clear()
+		return _evening(_winners[key], kind, linked, parking, meta, ungated)
 	for seed_value in range(1, 41):
 		meta.clear()
 		var t := _evening(seed_value, kind, linked, parking, meta, ungated)
 		if t != null:
+			_winners[key] = seed_value
 			return t
 	return null
 

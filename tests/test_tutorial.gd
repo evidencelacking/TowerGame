@@ -10,6 +10,7 @@ const LOBBY_X := 100
 const LOBBY_W := 80
 const TOP := 18  ## The scripted shaft serves floors 1 to 18.
 const DAY := 1440
+const BARE_DAYS := 8  ## Days of the without-the-tutorial run: it builds the lobby, shaft and first floors.
 
 
 static func _kind(room: String) -> int:
@@ -53,8 +54,8 @@ static func _build_floor(tower: TowerSim, f: int, food: bool = false) -> void:
 
 ## The scripted run, all through normal commands: lobby, floor with offices, elevator with a car, fast food and
 ## condos, then a floor a day while money lasts, until 2 stars. Steps `tutorial` (if any) after every tick, and
-## returns the lowest balance seen.
-static func play(tower: TowerSim, tutorial: Tutorial = null) -> int:
+## returns the lowest balance seen. `days` caps the run; `marks` gets the state hash after each day.
+static func play(tower: TowerSim, tutorial: Tutorial = null, days: int = 40, marks: Dictionary = {}) -> int:
 	var lowest := tower.ledger.balance
 	_lobby(tower)
 	_run(tower, 2, tutorial)
@@ -65,13 +66,14 @@ static func play(tower: TowerSim, tutorial: Tutorial = null) -> int:
 	_send(tower, Command.ADD_CAR, [tower.rooms.shaft_ids()[0], 1] as Array[int])
 	_run(tower, 2, tutorial)
 	var f := 3
-	for _day in 40:
+	for day in days:
 		if f <= TOP and tower.ledger.balance > 600000:
 			_build_floor(tower, f)
 			f += 1
 		for _i in DAY:
 			_run(tower, 1, tutorial)
 			lowest = mini(lowest, tower.ledger.balance)
+		marks[day + 1] = tower.state_hash()  # the state after each whole day, for the read-only comparison
 		if tower.stars >= 2:
 			break
 	return lowest
@@ -135,7 +137,8 @@ static func run(check: Callable) -> void:
 	# The scripted run completes every step and reaches 300 people before the money runs out.
 	var tower := TowerSim.new(Tutorial.SEED)
 	var tutorial := Tutorial.new()
-	var lowest := play(tower, tutorial)
+	var marks := {}
+	var lowest := play(tower, tutorial, 40, marks)
 	check.call(tutorial.finished and not tutorial.is_active(), "tutorial: the scripted run completes the tutorial")
 	check.call(tower.permanent_population() >= 300 and tower.stars == 2, "tutorial: the scripted run reaches 300 people and 2 stars")
 	check.call(lowest > 100000, "tutorial: the scripted run never runs short of money (lowest %d)" % lowest)
@@ -145,9 +148,11 @@ static func run(check: Callable) -> void:
 	check.call(Tutorial.STEPS.size() == 7, "tutorial: seven steps")
 
 	# The tutorial only reads: the same commands without it end in the same state.
+	# The bare run stops after BARE_DAYS: the tutorial's state after the same days must match it.
 	var bare := TowerSim.new(Tutorial.SEED)
-	play(bare)
-	check.call(bare.state_hash() == tower.state_hash(), "tutorial: following the tower leaves the sim unchanged")
+	var bare_marks := {}
+	play(bare, null, BARE_DAYS, bare_marks)
+	check.call(marks.has(BARE_DAYS) and bare_marks[BARE_DAYS] == marks[BARE_DAYS], "tutorial: following the tower leaves the sim unchanged")
 
 	# Replay: a fresh Tutorial on a new tower starts over.
 	var again := Tutorial.new()

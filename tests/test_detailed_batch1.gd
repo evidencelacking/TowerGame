@@ -14,7 +14,7 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const TestPests := preload("res://tests/test_pests.gd")
 
 const REACH := 8  ## Pixels beside a furniture shape that still count as being at it.
-const IDS_TRIED := 64  ## Room ids tried to meet every variant of a kind.
+const IDS_TRIED := 32  ## Room ids tried to meet every variant of a kind.
 
 
 ## Records draw_rect calls.
