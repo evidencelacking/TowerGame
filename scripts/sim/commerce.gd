@@ -959,6 +959,7 @@ func _fourth_crowds(floors: FloorsScript, grid: GridScript, minute: int) -> void
 		_visitors_in = 0
 	_visitors_in += total
 	_visitors_until = maxi(_visitors_until, SETTLE_MINUTE)
+	fourth.mark_crowd_counted()
 	fourth.add_extras(total)
 
 

@@ -34,6 +34,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-12-04 | Floor 1 beside the lobby takes food and shop kinds (fast food, restaurant, retail, cafe, pizza, sushi, fine dining, bar, grocery, deli), reached from the lobby on foot with no lift; offices, condos, hotels, entertainment and services stay refused there. A lobby cannot be placed over them (#549) |
 | 2026-12-09 | Medical and security share a limit of 15 per tower (the original gave 10 or 8) (#561) |
 | 2026-12-09 | A floor-1 food or shop room must touch the lobby, directly or through a chain of floor-1 shops; a free-standing one is refused, and bulldozing a shop that would strand others is refused (#549, #561) |
+| 2026-12-09 | Fourth of July onlookers are ours, not source-verified, tune later: 75% of a space's width, cap 48, the city show half, from 20:00 (#561) |
 | 2026-12-04 | The metro stays at star 3 (the original was star 4) |
 | 2026-12-04 | Metro visitors shop anywhere in the tower; the original limits them to underground shops |
 | 2026-12-04 | Offices leave after 2 days in the red (the original is 1 day): `evaluation.gd OFFICE_RED_DAYS`. Condo mood `LEAVE_DAYS` 5 is also our own number |
@@ -173,7 +174,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 - Rooms left dirty get pests, which spread along the floor; the only fix is to demolish (M p55, K).
 - Recycling fills each day and empties next morning; full centres stop working (K). Centres
   need no transport link, and about 9 serve a full tower (V).
-- Medical centres serve office workers (M p56). The cap of 10 counts bulldozed ones (V).
+- Medical centres serve office workers (M p56). The cap of 15 (shared with security; our owner decision, the original gave 10) counts bulldozed ones (V).
 - Parking: office workers demand it from 3 stars; each suite needs a space (M p53, K).
   Office and suite demand can share spaces, as their hours are opposite (V).
 
