@@ -72,7 +72,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.JOIN_BURNED: "Repair the burned-out condo first",
 	RoomsScript.NOT_TOP: "The observation deck and helicopter pad go on the top floor, with no room above it",
 	RoomsScript.ONE_HELIPAD: "The tower already has its helicopter pad",
-	RoomsScript.GROUP_FULL: "Limit reached: medical and security 10, theatres and halls 16, parking and shops 512",
+	RoomsScript.GROUP_FULL: "Limit reached: medical and security 15, theatres and halls 16, parking and shops 512",
 	RoomsScript.ONE_CASINO: "The tower already has its casino",
 	RoomsScript.NOT_OPEN_SKY: "Needs open sky: the top roof or a setback with nothing built above",
 	RoomsScript.ONE_DECK: "The tower already has its observation deck",
@@ -83,6 +83,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.RAMP_NOT_UNDER_LOBBY: "The first ramp goes on B1 under the lobby",
 	RoomsScript.RAMP_NOT_BELOW_RAMP: "A ramp goes directly below a ramp",
 	RoomsScript.LOBBY_FLOOR: "Floor 1 takes only food and shops beside the lobby",
+	RoomsScript.NOT_ON_LOBBY: "Ground-floor shops must open onto the lobby",
 	RoomsScript.OFF_TOWER: "Runs off the tower's edge",
 	RoomsScript.OVERLAPS_ROOM: "Overlaps another room",
 	RoomsScript.OVERLAPS_LOBBY: "Overlaps the lobby",
@@ -104,6 +105,7 @@ const BULLDOZE_TEXT: Dictionary = {
 	RoomsScript.NOTHING_THERE: "Nothing to remove here",
 	RoomsScript.PERMANENT: "Permanent: cannot be removed",
 	RoomsScript.NOT_A_ROOM: "Not a room",
+	RoomsScript.STRANDS_SHOPS: "Ground-floor shops beside it would lose their way to the lobby",
 }
 
 var tower: TowerSim = null

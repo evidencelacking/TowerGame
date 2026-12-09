@@ -73,9 +73,9 @@ var _last_day_end: String = ""
 
 ## Plays `strategy` for `years` game years from `seed_value` (funds < 0: the normal starting funds). Returns {"rows": [[year, funds, people, stars, status]],
 ## "notes": [String], "hash": int}. status is "ok", "bankrupt" (funds below zero: the run stops there) or "stalled".
-static func play(strategy: String, years: int = YEARS, seed_value: int = SEED, funds: int = -1) -> Dictionary:
+static func play(strategy: String, years: int = YEARS, seed_value: int = SEED, funds: int = -1, max_days: int = -1) -> Dictionary:
 	var run: RefCounted = (load("res://tools/balance_play.gd") as GDScript).new()
-	return run.call("_play", strategy, years, seed_value, funds)
+	return run.call("_play", strategy, years, seed_value, funds, max_days)
 
 
 func _setup(strategy: String, seed_value: int, funds: int) -> void:
@@ -85,12 +85,12 @@ func _setup(strategy: String, seed_value: int, funds: int) -> void:
 	_add_shaft(WING / 2)
 
 
-func _play(strategy: String, years: int, seed_value: int, funds: int) -> Dictionary:
+func _play(strategy: String, years: int, seed_value: int, funds: int, max_days: int = -1) -> Dictionary:
 	_setup(strategy, seed_value, funds)
 	var rows: Array = []
 	for year in range(1, years + 1):
 		var status := "ok"
-		for day in DAYS_PER_YEAR:
+		for day in (DAYS_PER_YEAR if max_days < 0 else mini(max_days, DAYS_PER_YEAR)):
 			_build_day()
 			for _i in DAY_TICKS:
 				_t.step()

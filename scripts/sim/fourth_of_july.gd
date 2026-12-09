@@ -14,6 +14,9 @@ extends RefCounted
 ##   1 host     HOST_COST dollars: the tower launches the show from its roof at 21:00; food and shops rise HOST_PERCENT, the
 ##              rooftop spaces draw double (the observation deck, the one rooftop space with outside visitors of its own, takes
 ##              DECK_PERCENT more: +100%), and at 21:00 every condo and hotel resident's mood rises one step (Mood.STEP) once.
+##              On the show night outside visitors also go to every public space (CROWD_KINDS and the lobby), from CROWD_AT to the
+##              settle, each a crowd scaled to its width (crowd_for; half as big for the city's show), counted as outside visitors the
+##              way the observation deck's are (Commerce visitors_inside and visitors_today) and drawn looking up (#561).
 ##              Offered only when the tower has a roof deck, garden, pool deck or observation deck that stands, is reached and is not
 ##              built over (DECK_KINDS); the card says why when it has none, and offers only "ignore". Hosting needs HOST_COST in
 ##              funds: without it the choice is refused and the card stays open (Tower's CHOOSE_EVENT).
@@ -39,6 +42,7 @@ const ClockScript := preload("res://scripts/sim/clock.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const FloorsScript := preload("res://scripts/sim/floors.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const OutdoorsScript := preload("res://scripts/sim/outdoors.gd")
@@ -55,6 +59,11 @@ const IGNORE_PERCENT := 10
 const HOST_PERCENT := 30
 const DECK_PERCENT := 100  ## The observation deck's outside visitors when hosted: double.
 const DECK_KIND := "observation_deck"
+const CROWD_KINDS: Array[String] = ["roof_deck", "garden", "pool_deck", "playground", "observation_deck"]  ## Public spaces with a crowd on show night (#561); the lobby too.
+const CROWD_AT := 1200  ## 20:00: onlookers gather at every public space, to the settle.
+const CROWD_PER_CELL_PERCENT := 75  ## Hosted: a space draws this percent of its width in onlookers (the city show: half of that).
+const CROWD_CAP := 48  ## No space draws more than this.
+const LOBBY_SPACE := 0  ## The id crowd_spaces gives the lobby.
 const CALL_AT := 1020  ## 17:00: the card is read, the rain asked about, the boost begins.
 const SHOW_AT := 1260  ## 21:00: the fireworks.
 const BOOST_TO := 1380  ## 23:00, the settle.
@@ -88,6 +97,7 @@ var _rooms: RoomsScript
 var _phase: int = IDLE
 var _event: int = 0
 var _level: int = LEVEL_NONE
+var _crowd_counted := false  ## Commerce counted tonight's onlookers at the 20:00 crossing. Not saved: a loaded game has counted none, so the view draws none.
 var _armed: int = 0
 var _why: int = WHY_NONE
 var _shows: int = 0
@@ -179,6 +189,43 @@ func boost_percent(kind: String, minute: int) -> int:
 	return HOST_PERCENT if _level == LEVEL_HOST else IGNORE_PERCENT
 
 
+## Onlookers at a public space `width` cells wide on a show night: a share of its width, capped; the city's own show draws half.
+static func crowd_for(width: int, hosted: bool) -> int:
+	var hosted_crowd := mini(width * CROWD_PER_CELL_PERCENT / 100, CROWD_CAP)
+	return hosted_crowd if hosted else hosted_crowd / 2
+
+
+## The public spaces with a crowd at `minute`, as [room id, onlookers] in id order, the lobby (LOBBY_SPACE) last. Empty off the
+## evening, before CROWD_AT and for a space that is burned, cut off, closed up, shut by the weather or built over (#561).
+func crowd_spaces(grid: GridScript, floors: FloorsScript, minute: int) -> Array:
+	var out: Array = []
+	if not in_evening(minute) or minute < CROWD_AT:
+		return out
+	for id in _rooms.room_ids():  # a finite list, in id order
+		var kind := _rooms.kind_of(id)
+		if not CROWD_KINDS.has(kind) or _rooms.is_charred(id) or _rooms.is_cut_off(id) or not grid.has_occupant(id) or _rooms.is_closed_up(grid, id):
+			continue
+		var count := crowd_for(int(CatalogueScript.field(kind, "width")), _level == LEVEL_HOST)
+		if count > 0:
+			out.append([id, count])
+	var span := floors.lobby_span()
+	if not span.is_empty():
+		var lobby_crowd := crowd_for(span[1] - span[0] + 1, _level == LEVEL_HOST)
+		if lobby_crowd > 0:
+			out.append([LOBBY_SPACE, lobby_crowd])
+	return out
+
+
+## Commerce calls this when it counts the evening's onlookers (the 20:00 crossing).
+func mark_crowd_counted() -> void:
+	_crowd_counted = true
+
+
+## True when the sim counted tonight's onlookers, so the view may draw them (read-only; see crowd_spaces).
+func crowd_counted() -> bool:
+	return _crowd_counted
+
+
 ## Adds extra customers to the day's count (Commerce calls it as it seats them).
 func add_extras(n: int) -> void:
 	_extras += n
@@ -247,6 +294,7 @@ func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScrip
 	if _phase == ACTIVE and _wait == WAIT_POSTPONED:  # rained off yesterday: tonight is the show
 		_wait = WAIT_MOVED
 		_shown = 0
+		_crowd_counted = false
 		messages.add(at_tick, MessagesScript.FOURTH_BEGAN, 1)
 		return
 	if _phase == ACTIVE:
@@ -257,6 +305,7 @@ func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScrip
 		_wait = WAIT_NONE
 		_shown = 0
 		_extras = 0
+		_crowd_counted = false
 	elif _phase == NOTICE:
 		if not events.event_of(_event).is_empty():
 			events.withdraw(_event)
@@ -357,6 +406,7 @@ static func valid_ints(ints: Array) -> bool:
 
 
 func load_ints(ints: Array) -> void:
+	_crowd_counted = false
 	_phase = ints[0]
 	_event = ints[1]
 	_level = ints[2]

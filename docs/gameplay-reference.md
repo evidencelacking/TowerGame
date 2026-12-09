@@ -32,6 +32,9 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-11-11 | Office hours are tunable constants, starting at arrive 9:00, break 10:30, lunch 12:00, leave 17:00 (#67) |
 | 2026-11-11 | Condo price set before transport (V): fixed for now. A condo cannot sell until people can reach it; may be revisited |
 | 2026-12-04 | Floor 1 beside the lobby takes food and shop kinds (fast food, restaurant, retail, cafe, pizza, sushi, fine dining, bar, grocery, deli), reached from the lobby on foot with no lift; offices, condos, hotels, entertainment and services stay refused there. A lobby cannot be placed over them (#549) |
+| 2026-12-09 | Medical and security share a limit of 15 per tower (the original gave 10 or 8) (#561) |
+| 2026-12-09 | A floor-1 food or shop room must touch the lobby, directly or through a chain of floor-1 shops; a free-standing one is refused, and bulldozing a shop that would strand others is refused (#549, #561) |
+| 2026-12-09 | Fourth of July onlookers are ours, not source-verified, tune later: 75% of a space's width, cap 48, the city show half, from 20:00 (#561) |
 | 2026-12-04 | The metro stays at star 3 (the original was star 4) |
 | 2026-12-04 | Metro visitors shop anywhere in the tower; the original limits them to underground shops |
 | 2026-12-04 | Offices leave after 2 days in the red (the original is 1 day): `evaluation.gd OFFICE_RED_DAYS`. Condo mood `LEAVE_DAYS` 5 is also our own number |
@@ -112,8 +115,8 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | Cathedral | $3,000,000 | 5 | No | Floor 100 only; one per tower |
 
 - Limits (I): 24 shafts, 8 cars per shaft, 64 stairs and escalators together, 512 parking
-  spaces and shops, 10 medical and security, 16 theatres and party halls, 1 metro,
-  1 cathedral. S says 8 security offices; I and V say 10, so 10 wins.
+  spaces and shops, 15 medical and security (owner decision 2026-12-09), 16 theatres and party halls, 1 metro,
+  1 cathedral. S says 8 security offices; I and V say 10; the owner set 15.
 - A 3-floor ground lobby uses up floors 2 and 3, so rooms start on floor 4 (V). Its price
   per floor of height is *unverified*; proposal: the per-unit price once per floor.
 - The tower is 100 floors up and 10 down (M p26). There is no floor 0: floor 1 is the ground
@@ -171,7 +174,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 - Rooms left dirty get pests, which spread along the floor; the only fix is to demolish (M p55, K).
 - Recycling fills each day and empties next morning; full centres stop working (K). Centres
   need no transport link, and about 9 serve a full tower (V).
-- Medical centres serve office workers (M p56). The cap of 10 counts bulldozed ones (V).
+- Medical centres serve office workers (M p56). The cap of 15 (shared with security; our owner decision, the original gave 10) counts bulldozed ones (V).
 - Parking: office workers demand it from 3 stars; each suite needs a space (M p53, K).
   Office and suite demand can share spaces, as their hours are opposite (V).
 

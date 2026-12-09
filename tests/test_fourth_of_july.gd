@@ -97,6 +97,7 @@ static func run(check: Callable) -> void:
 	_gates(check)
 	_card_and_choices(check)
 	_crowd(check)
+	_spaces(check)
 	_rain_postpone(check)
 	_stress_and_mood(check)
 	_saving(check)
@@ -243,11 +244,21 @@ static func _expected(kind: String, percent: int, cut: int) -> int:
 	return total
 
 
+static var _day_cache: Dictionary = {}  ## Days already played by their arguments: the same day is never simulated twice (#571).
+
+
 ## One July day (05:00 to just before the next) in a tower with a single shop of `kind` on floor 3 and `high` on floor 4:
 ## the customers the shop served (or the first room of `kind` on floor 4 when there is none below), the extra visitors counted
 ## apart, and what the tower counted as visitors, population and stars. `choice` is -1 for no event (too few stars), else the
 ## card's choice, answered as soon as the card opens.
 static func _day(kind: String, choice: int, rain: bool, high: Array[String]) -> Dictionary:
+	var key := [kind, choice, rain, high]
+	if not _day_cache.has(key):
+		_day_cache[key] = _play_day(kind, choice, rain, high)
+	return _day_cache[key]
+
+
+static func _play_day(kind: String, choice: int, rain: bool, high: Array[String]) -> Dictionary:
 	var low: Array[String] = []
 	if not high.has(kind):
 		low.append(kind)
@@ -303,8 +314,9 @@ static func _crowd(check: Callable) -> void:
 				seated += mini(NewYear.boost(raw, Fourth.HOST_PERCENT), Commerce.seats_per_meal(kind, meal[1]))
 		capped_somewhere = capped_somewhere or uncapped > seated
 		# The crowd is never counted as visitors or the stars, and the registered people are the same either way.
-		check.call(host["visitors"] == none["visitors"] and host["population"] == none["population"] and host["permanent"] == none["permanent"] and host["stars"] == 3, "fourth: %s crowd leaves visitors, population and stars as they were" % kind)
-		check.call(none["extra"] == 0 and host["extra"] >= host["customers"] - none["customers"] and host["extra"] > 0 and host["counted"] == host["extra"], "fourth: %s extras are counted apart, and by the event (%d, %d)" % [kind, host["extra"], host["counted"]])
+		var onlookers: int = Fourth.crowd_for(16, true) + Fourth.crowd_for(100, true)  # the roof deck and the 100-wide lobby
+		check.call(host["visitors"] == none["visitors"] + onlookers and city["visitors"] == none["visitors"] + Fourth.crowd_for(16, false) + Fourth.crowd_for(100, false) and host["permanent"] == none["permanent"] and host["stars"] == 3, "fourth: %s crowd adds the onlookers to the visitors (%d, %d) and leaves the permanent population and stars" % [kind, host["visitors"], none["visitors"]])
+		check.call(none["extra"] == 0 and host["extra"] >= host["customers"] - none["customers"] and host["extra"] > 0 and host["counted"] == host["extra"] + onlookers, "fourth: %s extras are counted apart, and by the event (%d, %d)" % [kind, host["extra"], host["counted"]])
 	check.call(not capped_somewhere, "fourth: the real crowd fits the seats")
 
 	# Rain and the show multiply: boost first, then the cut.
@@ -322,6 +334,50 @@ static func _crowd(check: Callable) -> void:
 	var obs_host := _day("observation_deck", Fourth.CHOICE_HOST, false, obs)
 	check.call(obs_none["customers"] == _expected("observation_deck", 0, 0) and obs_city["customers"] == obs_none["customers"], "fourth: an ignored show leaves the observation deck's crowd alone (%d)" % obs_none["customers"])
 	check.call(obs_host["customers"] == _expected("observation_deck", Fourth.DECK_PERCENT, 0) and obs_host["customers"] > obs_none["customers"], "fourth: hosted, the observation deck's evening crowd doubles (%d against %d)" % [obs_host["customers"], obs_none["customers"]])
+
+
+## Onlookers at every public space (#561): from 20:00 on a show night each space draws a crowd scaled to its width (half for the
+## city's show), in the visitor accounting, and none before 20:00, with no event or after rain closes the space.
+static func _spaces(check: Callable) -> void:
+	var high: Array[String] = ["roof_deck", "garden", "pool_deck", "playground", "observation_deck"]
+	check.call(Fourth.crowd_for(16, true) == 12 and Fourth.crowd_for(32, true) == 24 and Fourth.crowd_for(16, false) == 6 and Fourth.crowd_for(100, true) == Fourth.CROWD_CAP, "fourth: a crowd is three quarters of the width, capped, and half for the city's show")
+	var baseline := _tower([] as Array[String], 2, 1000, high)  # too few stars: no event
+	_run_at(baseline, JULY_DAY - 5, 8)
+	_to_minute(baseline, 1230)
+	check.call(MessageLog.describe(Messages.FOURTH_TAKINGS, 40, 1).contains("onlookers"), "fourth: the takings line mentions the onlookers")
+	for choice: int in [Fourth.CHOICE_HOST, Fourth.CHOICE_IGNORE]:
+		var hosted: bool = choice == Fourth.CHOICE_HOST
+		var t := _tower([] as Array[String], 3, 1000, high)
+		_run_at(t, JULY_DAY - 5, 8)
+		_answer(t, choice)
+		_to_minute(t, 1150)
+		check.call(t.fourth.is_active() and t.fourth.crowd_spaces(t.grid, t.floors, t.clock.minute_of_day()).is_empty(), "fourth: no onlookers before 20:00")
+		_to_minute(t, 1230)
+		var spaces: Array = t.fourth.crowd_spaces(t.grid, t.floors, t.clock.minute_of_day())
+		var total := 0
+		var kinds := {}
+		for space: Array in spaces:
+			total += int(space[1])
+			kinds[Fourth.LOBBY_SPACE if int(space[0]) == Fourth.LOBBY_SPACE else t.rooms.kind_of(int(space[0]))] = int(space[1])
+			if int(space[0]) != Fourth.LOBBY_SPACE:
+				check.call(int(space[1]) == Fourth.crowd_for(int(Catalogue.field(t.rooms.kind_of(int(space[0])), "width")), hosted), "fourth: %s crowd scales to its width" % t.rooms.kind_of(int(space[0])))
+		check.call(spaces.size() == 6 and kinds.has(Fourth.LOBBY_SPACE) and kinds.has("roof_deck") and kinds.has("garden") and kinds.has("pool_deck") and kinds.has("playground") and kinds.has("observation_deck"), "fourth: every public space and the lobby has a crowd (%d spaces)" % spaces.size())
+		check.call(int(kinds["garden"]) > 0 and int(kinds["observation_deck"]) > int(kinds["playground"]), "fourth: the bigger deck draws the bigger crowd")
+		check.call(t.commerce.visitors_today() - baseline.commerce.visitors_today() == total and t.commerce.visitors_inside(t.clock.minute_of_day()) >= total, "fourth: the onlookers are in the visitor accounting (%d of %d)" % [t.commerce.visitors_today() - baseline.commerce.visitors_today(), total])
+		check.call(t.fourth.extras() >= total and t.permanent_population() == baseline.permanent_population(), "fourth: the event counts them, the permanent population is unchanged")
+		check.call(t.fourth.crowd_counted(), "fourth: the view may draw the crowd once the sim has counted it")
+		var loaded := TowerSim.new(1, 1000)
+		check.call(loaded.load_state(t.save()) and not loaded.fourth.crowd_counted(), "fourth: a loaded save after 20:00 has counted no crowd, so the view draws none")
+		if not hosted:
+			continue
+		# Rain shuts the outdoor spaces: only the observation deck (glazed) and the lobby keep a crowd.
+		var wet := _tower([] as Array[String], 3, 1000, high)
+		_run_at(wet, JULY_DAY - 5, 8)
+		_answer(wet, Fourth.CHOICE_IGNORE)
+		_rain(wet)
+		_to_minute(wet, 1230)
+		var open: Array = wet.fourth.crowd_spaces(wet.grid, wet.floors, wet.clock.minute_of_day())
+		check.call(open.size() < spaces.size() and not open.is_empty(), "fourth: a rainy night closes the outdoor spaces' crowds (%d of %d)" % [open.size(), spaces.size()])
 
 
 static func _rain_postpone(check: Callable) -> void:
@@ -442,6 +498,16 @@ static func _outsider_mood(t: TowerSim) -> int:
 	return sum
 
 
+## Sets the tick and clock to the first tick of the day starting at `day_start` that reads `minute` or later (stepping 25 at a time).
+static func _jump_to(t: TowerSim, day_start: int, minute: int) -> void:
+	var at := day_start + 100
+	t.clock.set_to_tick(at)
+	while t.clock.minute_of_day() < minute and at < day_start + DAY_TICKS:
+		at += 25
+		t.clock.set_to_tick(at)
+	t.tick = at
+
+
 ## The stress of a person who joins the lobby queue of a shaft with no car at minute `from` of the July day and is read at `to`,
 ## with the event at `level` (0 none, 1 city, 2 hosted: put in place at 06:20, long before).
 static func _queued_stress(level: int, from: int, to: int) -> int:
@@ -451,8 +517,7 @@ static func _queued_stress(level: int, from: int, to: int) -> int:
 	var office := t.grid.cell_at(3, 176)
 	t.people.add_person(-1, office, t.rng)
 	var shaft: int = t.rooms.shaft_ids()[0]
-	t.tick = JULY_DAY + 100
-	t.clock.set_to_tick(JULY_DAY + 100)
+	_jump_to(t, JULY_DAY, from - SPAN)  # nothing happens in this tower before `from`, so the clock goes there directly (#571)
 	if level > 0:
 		t.fourth.load_ints([Fourth.ACTIVE, 0, level, 0, 0, 0, 0, 0, 1, 0, 1])
 	_to_minute(t, from)

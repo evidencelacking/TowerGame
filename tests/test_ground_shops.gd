@@ -6,6 +6,7 @@ const TowerSim := preload("res://scripts/sim/tower.gd")
 const Rooms := preload("res://scripts/sim/rooms.gd")
 const Floors := preload("res://scripts/sim/floors.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
+const Ghost := preload("res://scripts/view/placement_ghost.gd")
 
 const ALLOWED: Array[String] = ["fast_food", "restaurant", "retail", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli"]
 const REFUSED: Array[String] = ["office", "condo", "hotel_single", "hotel_twin", "hotel_suite", "movie_theatre", "party_hall", "medical", "gym", "daycare", "nightclub", "pool", "bowling", "arcade", "security", "housekeeping", "coworking"]
@@ -39,13 +40,43 @@ static func run(check: Callable) -> void:
 
 	# A lobby drag over a shop is refused and changes nothing; a drag touching it only at the edge is fine.
 	var t2 := _tower()
-	check.call(_put(t2, "deli", 1, SHOP_X + 2) == Rooms.OK, "a deli beside the lobby, one gap column away")
+	check.call(_put(t2, "deli", 1, SHOP_X) == Rooms.OK, "a deli beside the lobby")
 	var before_units: int = t2.floors.unit_count()
 	var drag: Dictionary = t2.floors.check_lobby(1, SHOP_X, SHOP_X + 5, 2, t2.grid)
 	check.call(drag["reason"] == Floors.LOBBY_OVER_ROOM, "widening the lobby over the deli is refused (%d)" % int(drag["reason"]))
 	check.call(t2.floors.build_lobby(t2.ledger, 0, 1, SHOP_X, SHOP_X + 5, 2, t2.grid) == Floors.LOBBY_OVER_ROOM and t2.floors.unit_count() == before_units, "the refused lobby drag builds nothing")
-	var clear: Dictionary = t2.floors.check_lobby(1, SHOP_X, SHOP_X + 1, 2, t2.grid)
-	check.call(clear["reason"] == Floors.OK, "a drag that stops short of the deli widens the lobby (%d)" % int(clear["reason"]))
+	var clear: Dictionary = t2.floors.check_lobby(1, 96, 99, 2, t2.grid)
+	check.call(clear["reason"] == Floors.OK, "a drag on the far side widens the lobby (%d)" % int(clear["reason"]))
+
+	# #561: a floor-1 shop must touch the lobby, directly or through a chain of floor-1 shops.
+	var t3 := _tower()
+	check.call(_put(t3, "deli", 1, SHOP_X + 2) == Rooms.NOT_ON_LOBBY, "a free-standing floor-1 shop is refused")
+	var ghost: Dictionary = t3.rooms.check_place(t3.grid, t3.floors, "deli", 1, SHOP_X + 2)
+	check.call(Ghost.reason_text("rooms", ghost["reason"]) == "Ground-floor shops must open onto the lobby", "the ghost says why")
+	check.call(_put(t3, "deli", 1, 300) == Rooms.NOT_ON_LOBBY and t3.rooms.room_count() == 0, "a shop far from the lobby is refused and nothing is built")
+	check.call(_put(t3, "fast_food", 1, SHOP_X) == Rooms.OK and _put(t3, "retail", 1, SHOP_X + 16) == Rooms.OK and _put(t3, "deli", 1, SHOP_X + 28) == Rooms.OK, "a chain of shops touching the lobby builds")
+	check.call(_put(t3, "cafe", 1, 100 - 12) == Rooms.OK, "a shop touching the lobby's left edge is allowed")
+	check.call(_put(t3, "bar", 1, SHOP_X + 28 + 12) == Rooms.NOT_ON_LOBBY, "a gap past the end of the chain is refused")
+	# Bulldozing the lobby, or a shop that would strand others, is refused with a reason.
+	check.call(t3.rooms.bulldoze(t3.grid, t3.floors, t3.ledger, 0, 1, 120) == Rooms.PERMANENT, "the lobby cannot be bulldozed")
+	var middle: Dictionary = t3.rooms.check_bulldoze(t3.grid, t3.floors, 1, SHOP_X + 16)
+	check.call(middle["reason"] == Rooms.STRANDS_SHOPS and Ghost.reason_text("bulldoze", middle["reason"]) != "Cannot build here", "bulldozing the middle shop would strand the deli: refused with a reason")
+	var count: int = t3.rooms.room_count()
+	check.call(t3.rooms.bulldoze(t3.grid, t3.floors, t3.ledger, 0, 1, SHOP_X + 16) == Rooms.STRANDS_SHOPS and t3.rooms.room_count() == count, "the refused bulldoze removes nothing")
+	check.call(t3.rooms.bulldoze(t3.grid, t3.floors, t3.ledger, 0, 1, SHOP_X + 28) == Rooms.OK, "the end of the chain can go")
+	check.call(t3.rooms.bulldoze(t3.grid, t3.floors, t3.ledger, 0, 1, SHOP_X + 16) == Rooms.OK, "then the middle shop can go")
+
+	# Replace runs the same strand guard against the post-replace layout (#561).
+	var t4 := _tower()
+	check.call(_put(t4, "fast_food", 1, SHOP_X) == Rooms.OK and _put(t4, "retail", 1, SHOP_X + 16) == Rooms.OK and _put(t4, "deli", 1, SHOP_X + 28) == Rooms.OK, "a chain for the replace checks")
+	var narrow_mid: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "deli", 1, SHOP_X + 16)
+	check.call(narrow_mid["reason"] == Rooms.STRANDS_SHOPS, "replacing the middle shop with a narrower one strands the deli (%d)" % int(narrow_mid["reason"]))
+	var narrow_first: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "deli", 1, SHOP_X)
+	check.call(narrow_first["reason"] == Rooms.STRANDS_SHOPS, "replacing the lobby-adjacent shop with a narrower one strands the rest (%d)" % int(narrow_first["reason"]))
+	var same_width: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "cafe", 1, SHOP_X + 16)
+	check.call(same_width["reason"] == Rooms.OK, "a same-width swap in the middle is still allowed (%d)" % int(same_width["reason"]))
+	var end_narrow: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "pizza", 1, SHOP_X + 28)
+	check.call(end_narrow["reason"] != Rooms.STRANDS_SHOPS, "swapping the end of the chain strands nothing")
 
 	# Reached on foot: shops flush against the lobby, with no lift or stairs, are never marked cut off.
 	var t := _tower()

@@ -79,6 +79,7 @@ static func _morning(t: TowerSim) -> void:
 
 
 static func run(check: Callable) -> void:
+	refund_check(check, true)  # the bomb path runs from test_threat
 	# Gate: no fire without a security office, whatever the odds.
 	var bare := _tower(1)
 	_put(bare, "office", 4, 100)
@@ -191,6 +192,8 @@ static func run(check: Callable) -> void:
 		for _i in 2000:
 			s.step()
 			most = maxi(most, s.fire.burning_rooms().size())
+			if most > 1:
+				break  # it spread: the rest of the run shows nothing more
 		if most > 1:
 			spread += 1
 		else:

@@ -5,6 +5,7 @@ extends RefCounted
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const Bench := preload("res://tools/bench_tower.gd")
+const QUARTER_TICKS := 3 * 2550  ## Three days of the six clock periods.
 const Driver := preload("res://scripts/view/sim_driver.gd")
 
 ## Files of this run only (process id and clock), so two test runs at once never share one.
@@ -82,13 +83,12 @@ static func run(check: Callable) -> void:
 		d.tower.step()
 	check.call(not d.autosave_enabled, "save: autosave is off by default")
 	var slots: Array[int] = []
+	var clock := d.tower.clock
 	for q in 4:
-		var clock := d.tower.clock
 		slots.append(SaveFiles.autosave_slot(clock))
-		while not clock.quarter_started:
-			d.tower.step()
-		d.tower.step()
+		clock.set_to_tick((q + 1) * QUARTER_TICKS)  # the next quarter's first tick, without stepping through it (#571)
 	check.call(slots[0] != slots[1] and slots[1] != slots[2] and slots[3] == slots[0], "save: autosave slots rotate through %d files" % SaveFiles.AUTOSAVE_SLOTS)
+	clock.set_to_tick(5 * QUARTER_TICKS - 40)  # a few ticks before a quarter begins
 	d.autosave_enabled = true
 	for slot in SaveFiles.AUTOSAVE_SLOTS:
 		DirAccess.remove_absolute(SaveFiles.autosave_path(slot))
