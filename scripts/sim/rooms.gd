@@ -297,23 +297,25 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 
 ## The columns [left, right] the lobby and the chain of floor-1 shops touching it cover, ignoring room skip_id.
 ## Empty when there is no lobby. A floor-1 shop is reached only inside this run (#561).
-func _ground_run(grid: GridScript, floors: FloorsScript, skip_id: int) -> Array[int]:
+func _ground_run(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Array[int] = []) -> Array[int]:
 	var span := floors.lobby_span()
 	var run: Array[int] = []
 	if span.is_empty():
 		return run
 	var left: int = span[0]
 	var right: int = span[1]
-	while right + 1 < GridScript.WIDTH_UNITS and _is_ground_shop(grid, right + 1, skip_id):
+	while right + 1 < GridScript.WIDTH_UNITS and _is_ground_shop(grid, right + 1, skip_id, extra):
 		right += 1
-	while left > 0 and _is_ground_shop(grid, left - 1, skip_id):
+	while left > 0 and _is_ground_shop(grid, left - 1, skip_id, extra):
 		left -= 1
 	run.append(left)
 	run.append(right)
 	return run
 
 
-func _is_ground_shop(grid: GridScript, column: int, skip_id: int) -> bool:
+func _is_ground_shop(grid: GridScript, column: int, skip_id: int, extra: Array[int] = []) -> bool:
+	if not extra.is_empty() and column >= extra[0] and column < extra[1]:
+		return true  # the room being placed, counted as a ground shop: extra is [x_left, x_left + width)
 	var id := grid.cell_at(1, column)
 	return id != GridScript.EMPTY and id != skip_id and _kind_of.has(id) and GROUND_KINDS.has(kind_of(id))
 
@@ -328,9 +330,14 @@ func _touches_lobby(grid: GridScript, floors: FloorsScript, x_left: int, width: 
 func _would_strand(grid: GridScript, floors: FloorsScript, id: int) -> bool:
 	if not _kind_of.has(id) or not GROUND_KINDS.has(kind_of(id)):
 		return false
-	var run := _ground_run(grid, floors, id)
+	return _strands(grid, floors, id)
+
+
+## True when, with room skip_id gone and a ground shop over `extra` ([x_left, x_left + width), or none), a floor-1 shop lies outside the lobby's run.
+func _strands(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Array[int] = []) -> bool:
+	var run := _ground_run(grid, floors, skip_id, extra)
 	for column in GridScript.WIDTH_UNITS:
-		if _is_ground_shop(grid, column, id) and (run.is_empty() or column < run[0] or column > run[1]):
+		if _is_ground_shop(grid, column, skip_id, extra) and (run.is_empty() or column < run[0] or column > run[1]):
 			return true
 	return false
 
@@ -1721,6 +1728,12 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 	result["cost"] = placed["cost"]
 	result["floor_units"] = placed["floor_units"]
 	result["net"] = placed["cost"] + removal["refund"]
+	if placed["reason"] == OK and floor_number == 1:
+		var span: Array[int] = []  # the new room counts as a ground shop in the post-replace layout (#561)
+		if GROUND_KINDS.has(kind):
+			span = [x_left, x_left + int(CatalogueScript.field(kind, "width"))] as Array[int]
+		if _strands(grid, floors, id, span):
+			placed["reason"] = STRANDS_SHOPS
 	if placed["reason"] != OK:
 		result["reason"] = placed["reason"]
 	elif result["net"] > balance:

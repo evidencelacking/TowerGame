@@ -66,6 +66,18 @@ static func run(check: Callable) -> void:
 	check.call(t3.rooms.bulldoze(t3.grid, t3.floors, t3.ledger, 0, 1, SHOP_X + 28) == Rooms.OK, "the end of the chain can go")
 	check.call(t3.rooms.bulldoze(t3.grid, t3.floors, t3.ledger, 0, 1, SHOP_X + 16) == Rooms.OK, "then the middle shop can go")
 
+	# Replace runs the same strand guard against the post-replace layout (#561).
+	var t4 := _tower()
+	check.call(_put(t4, "fast_food", 1, SHOP_X) == Rooms.OK and _put(t4, "retail", 1, SHOP_X + 16) == Rooms.OK and _put(t4, "deli", 1, SHOP_X + 28) == Rooms.OK, "a chain for the replace checks")
+	var narrow_mid: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "deli", 1, SHOP_X + 16)
+	check.call(narrow_mid["reason"] == Rooms.STRANDS_SHOPS, "replacing the middle shop with a narrower one strands the deli (%d)" % int(narrow_mid["reason"]))
+	var narrow_first: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "deli", 1, SHOP_X)
+	check.call(narrow_first["reason"] == Rooms.STRANDS_SHOPS, "replacing the lobby-adjacent shop with a narrower one strands the rest (%d)" % int(narrow_first["reason"]))
+	var same_width: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "cafe", 1, SHOP_X + 16)
+	check.call(same_width["reason"] == Rooms.OK, "a same-width swap in the middle is still allowed (%d)" % int(same_width["reason"]))
+	var end_narrow: Dictionary = t4.rooms.check_replace(t4.grid, t4.floors, t4.ledger.balance, "pizza", 1, SHOP_X + 28)
+	check.call(end_narrow["reason"] != Rooms.STRANDS_SHOPS, "swapping the end of the chain strands nothing")
+
 	# Reached on foot: shops flush against the lobby, with no lift or stairs, are never marked cut off.
 	var t := _tower()
 	check.call(_put(t, "fast_food", 1, SHOP_X) == Rooms.OK and _put(t, "retail", 1, SHOP_X + 16) == Rooms.OK, "a fast food and a shop beside the lobby")

@@ -355,6 +355,9 @@ static func _spaces(check: Callable) -> void:
 		check.call(int(kinds["garden"]) > 0 and int(kinds["observation_deck"]) > int(kinds["playground"]), "fourth: the bigger deck draws the bigger crowd")
 		check.call(t.commerce.visitors_today() - baseline.commerce.visitors_today() == total and t.commerce.visitors_inside(t.clock.minute_of_day()) >= total, "fourth: the onlookers are in the visitor accounting (%d of %d)" % [t.commerce.visitors_today() - baseline.commerce.visitors_today(), total])
 		check.call(t.fourth.extras() >= total and t.permanent_population() == baseline.permanent_population(), "fourth: the event counts them, the permanent population is unchanged")
+		check.call(t.fourth.crowd_counted(), "fourth: the view may draw the crowd once the sim has counted it")
+		var loaded := TowerSim.new(1, 1000)
+		check.call(loaded.load_state(t.save()) and not loaded.fourth.crowd_counted(), "fourth: a loaded save after 20:00 has counted no crowd, so the view draws none")
 		if not hosted:
 			continue
 		# Rain shuts the outdoor spaces: only the observation deck (glazed) and the lobby keep a crowd.

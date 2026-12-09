@@ -97,6 +97,7 @@ var _rooms: RoomsScript
 var _phase: int = IDLE
 var _event: int = 0
 var _level: int = LEVEL_NONE
+var _crowd_counted := false  ## Commerce counted tonight's onlookers at the 20:00 crossing. Not saved: a loaded game has counted none, so the view draws none.
 var _armed: int = 0
 var _why: int = WHY_NONE
 var _shows: int = 0
@@ -215,6 +216,16 @@ func crowd_spaces(grid: GridScript, floors: FloorsScript, minute: int) -> Array:
 	return out
 
 
+## Commerce calls this when it counts the evening's onlookers (the 20:00 crossing).
+func mark_crowd_counted() -> void:
+	_crowd_counted = true
+
+
+## True when the sim counted tonight's onlookers, so the view may draw them (read-only; see crowd_spaces).
+func crowd_counted() -> bool:
+	return _crowd_counted
+
+
 ## Adds extra customers to the day's count (Commerce calls it as it seats them).
 func add_extras(n: int) -> void:
 	_extras += n
@@ -283,6 +294,7 @@ func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScrip
 	if _phase == ACTIVE and _wait == WAIT_POSTPONED:  # rained off yesterday: tonight is the show
 		_wait = WAIT_MOVED
 		_shown = 0
+		_crowd_counted = false
 		messages.add(at_tick, MessagesScript.FOURTH_BEGAN, 1)
 		return
 	if _phase == ACTIVE:
@@ -293,6 +305,7 @@ func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScrip
 		_wait = WAIT_NONE
 		_shown = 0
 		_extras = 0
+		_crowd_counted = false
 	elif _phase == NOTICE:
 		if not events.event_of(_event).is_empty():
 			events.withdraw(_event)
@@ -393,6 +406,7 @@ static func valid_ints(ints: Array) -> bool:
 
 
 func load_ints(ints: Array) -> void:
+	_crowd_counted = false
 	_phase = ints[0]
 	_event = ints[1]
 	_level = ints[2]
