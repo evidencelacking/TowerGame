@@ -3,6 +3,22 @@
 Newest first. The latest date here sets when the next review is due. Firings logged on that
 date count as reviewed.
 
+## 2026-12-09
+
+Firings since 2026-11-25: script-logic 67, unbounded-script 8, owner-move 1, force-push 1,
+recursive-delete 1. The log still records rule and tool only.
+
+- **Working as designed:** script-logic (deny-once nudges across the round-2 builder lanes);
+  force-push and recursive-delete (one ask each); owner-move (once, quiet since).
+- **Watch resolved:** recursive-delete fell from 6 asks to 1, so no scratchpad allowance needed.
+- **unbounded-script:** 8 firings, the most yet. Without command text it is unclear whether
+  these were real slips or the docs-search false positive from 2026-11-11.
+- **Add (still waiting, fourth review):** log the first 120 characters of each denied command.
+  Every open question above hinges on it. guard.py is protected, so this needs the owner.
+- **Fix (still waiting):** the unbounded-script tightening (2026-11-11) and the owner-move
+  anchoring (2026-11-22).
+- **Retire:** none. **Trim:** CLAUDE.md is 50 lines.
+
 ## 2026-11-25
 
 Firings since 2026-11-22: script-logic 31, recursive-delete 6, unbounded-script 3,
