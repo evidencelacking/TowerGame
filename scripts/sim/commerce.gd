@@ -1099,7 +1099,7 @@ func collect_rent(rooms: RoomsScript, rent: RentScript, ledger: LedgerScript, at
 
 
 ## The rest-period check for retail and food (run with the tenant evaluation): a leased shop at grade C
-## loses its renter (not at the lowest rent level, where renters never leave) and a food shop at C closes;
+## loses its renter (at any rent level, #36) and a food shop at C closes;
 ## a vacant shop is re-let or re-opened after RELET_DAYS if the lobby reaches it. A shop before its first settled day is a B.
 func evaluate(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript, rent: RentScript, messages: MessagesScript, at_tick: int) -> void:
 	var ids := rooms.room_ids()
@@ -1115,7 +1115,7 @@ func evaluate(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenanc
 				_vacant.erase(id)
 				vacancy_revision += 1
 				rooms.note_changed(id)
-		elif grade(rooms, id) == GradesScript.GRADE_C and not rent.never_leaves(rooms, id):
+		elif grade(rooms, id) == GradesScript.GRADE_C:
 			_vacant[id] = 0
 			vacancy_revision += 1
 			rooms.note_changed(id)

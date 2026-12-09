@@ -4,7 +4,7 @@ extends RefCounted
 ## apartment the lobby reaches may take one new resident, up to its catalogue "people" (2), with a
 ## FILL_PERCENT chance, so a new block fills over a few days instead of in one sale. Each resident
 ## may also move out, with LEAVE_PERCENT a day, or LEAVE_PERCENT_C when the room's grade is C. At the
-## lowest rent level nobody leaves (Rent.never_leaves). A vacancy refills over the following days.
+## lowest rent level the same rules apply (#36). A vacancy refills over the following days.
 ## Rent comes in on the daily/quarterly cycle in Rent.collect; the renter mood factor is in Mood.
 ## Residents are ordinary people (home = the room), so population, mood and Life.leave_town cover them.
 ## Couples and children are condo-only (Life); apartments are flatmates. All numbers are unverified tunables.
@@ -101,8 +101,6 @@ func _leave(t: Object, id: int) -> void:
 
 
 func _leave_among(t: Object, id: int, living: Array[int], tables: RefCounted) -> void:
-	if t.rent.never_leaves(t.rooms, id):
-		return
 	var c_grade: bool = t.grades.grade(t.rooms, t.people, id) == GradesScript.GRADE_C
 	var percent := LEAVE_PERCENT_C if c_grade else LEAVE_PERCENT
 	if t.rooms.kind_of(id) == ASSISTED:

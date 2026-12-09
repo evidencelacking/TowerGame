@@ -4,7 +4,7 @@ extends RefCounted
 ## adds stress to their rooms and so lowers their quality. Registered as a Grades modifier, so
 ## it is recomputed from the current grades every time a quality is read: nothing is stored, no
 ## saved state, and a room that recovers to B or A stops hurting its neighbours at once (which
-## also means the lower-then-restore rent exploit leaves no lasting penalty).
+## also means nothing here is latched: rent toggling clears no real stress, #36).
 ##
 ## Neighbourhood: another graded room within NEIGHBOUR_FLOORS floors and with at most
 ## NEIGHBOUR_GAP columns between their nearest edges. It crosses room types. Only complaints

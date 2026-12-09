@@ -73,9 +73,10 @@ static func _has_factor(t: TowerSim, who: int, reason: int) -> bool:
 
 
 ## Residents lost to 1,000 turnover checks on a full room of kind, topped up after each.
-static func _departures(kind: String) -> int:
+static func _departures(kind: String, level: int = Rent.DEFAULT_LEVEL) -> int:
 	var t := _tower() if kind == "assisted" else TestApartments._tower()
 	var room := _room(t, kind)
+	t.rent.set_rent(t.rooms, room, level)
 	var size: int = t.rooms.people_in(room)
 	for k in size:
 		t.people.add_person(room, People.NONE, t.rng)
@@ -141,18 +142,11 @@ static func run(check: Callable) -> void:
 		cut.apartments.daily(cut)
 	check.call(cut.people.homes_in(_room(cut, "assisted")) == 0, "fill: a room the lobby cannot reach stays empty")
 
-	# Turnover is low: far fewer leave than from an apartment, and nobody leaves at the lowest rent.
+	# Turnover is low: far fewer leave than from an apartment, and residents still leave at the lowest rent.
 	var calm := _departures("assisted")
 	var flat := _departures("apartment")
 	check.call(Apartments.ASSISTED_LEAVE_PERCENT < Apartments.LEAVE_PERCENT and calm * Catalogue.row("apartment")["people"] < flat * Catalogue.row("assisted")["people"], "turnover: assisted living loses fewer residents for its size (%d of four against %d of two for an apartment)" % [calm, flat])
-	var loyal := _tower()
-	var loyal_room := _room(loyal, "assisted")
-	loyal.rent.set_rent(loyal.rooms, loyal_room, Rent.LEVEL_LOW)
-	for k in 4:
-		Apartments.add_senior(loyal, loyal_room)
-	for day in 300:
-		loyal.apartments.daily(loyal)
-	check.call(loyal.people.homes_in(loyal_room) == 4, "turnover: at the lowest rent nobody leaves")
+	check.call(_departures("assisted", Rent.LEVEL_LOW) > 0, "turnover: at the lowest rent residents still leave (#36)")
 
 	# Rent: $3,000 a quarter at the default level; a vacant room pays nothing.
 	var r := _tower()

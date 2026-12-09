@@ -2,8 +2,8 @@ class_name Complaints
 extends RefCounted
 ## Complaint reasons (5.7): why a tenant room is unhappy. A pure read of the same inputs that
 ## drive the grade, so nothing is stored or saved and a reason clears the moment its cause does
-## (lower the rent and the rent reason is gone at the next read; a restored rent brings it back,
-## the "lower then restore" exploit being a conscious choice: it leaves no lasting penalty).
+## (lower the rent and the rent reason is gone at the next read; a restored rent brings it back).
+## Nothing is latched, so toggling rent never clears a room's real stress (owner ruling 2026-12-04, #36).
 ##
 ## Reasons (the view maps each to its own words):
 ##   NOISE     the room is disturbed (Noise level >= NOISE_FROM). Condos and hotel rooms only.
