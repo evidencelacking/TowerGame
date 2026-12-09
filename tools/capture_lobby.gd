@@ -104,7 +104,7 @@ func _build(t: TowerSim) -> void:
 		t.floors.fill_span(floor_number, LEFT, LEFT + cols - 1)
 	t.floors.build_lobby(t.ledger, 0, 1, lobby_from, lobby_from + lobby_cols - 1, 2)
 	if _full:
-		_row(1, ["fast_food"], LEFT + 13)
+		_row(1, ["fast_food"], lobby_from - 16)  # flush against the lobby (#561): shops touch it
 		_row(1, ["retail"], lobby_from + lobby_cols)
 		_row(3, ["hotel_single", "hotel_single", "hotel_twin", "hotel_suite"], LEFT + 1)
 		_row(4, ["office", "office", "office", "office", "office"], LEFT + 1)
