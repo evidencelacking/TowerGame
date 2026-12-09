@@ -79,6 +79,7 @@ static func _morning(t: TowerSim) -> void:
 
 
 static func run(check: Callable) -> void:
+	refund_check(check, true)  # the bomb path runs from test_threat
 	# Gate: no fire without a security office, whatever the odds.
 	var bare := _tower(1)
 	_put(bare, "office", 4, 100)
