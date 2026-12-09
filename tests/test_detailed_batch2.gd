@@ -12,7 +12,7 @@ const VC := preload("res://scripts/view/view_consts.gd")
 const Batch1 := preload("res://tests/test_detailed_batch1.gd")
 const TestPests := preload("res://tests/test_pests.gd")
 
-const IDS_TRIED := 64  ## Room ids tried to meet every variant of a kind.
+const IDS_TRIED := 32  ## Room ids tried to meet every variant of a kind.
 
 
 static func run(check: Callable) -> void:

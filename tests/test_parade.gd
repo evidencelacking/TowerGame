@@ -249,10 +249,20 @@ static func _expected(kind: String, percent: int, cut: int) -> int:
 	return total
 
 
+static var _day_cache: Dictionary = {}  ## Days already played by their arguments: the same day is never simulated twice (#571).
+
+
 ## One parade day (05:00 to the settle) in a tower with a single shop of `kind` on floor 3 (and `high` on floor 4): the customers
 ## the shop served, the extra visitors counted apart, and what the tower counted as visitors, population and stars. `choice` is -1
 ## for no parade (the tower has too few people), else the card's choice, answered as soon as the card opens.
 static func _day(kind: String, choice: int, rain: bool, high: Array[String] = []) -> Dictionary:
+	var key := [kind, choice, rain, high]
+	if not _day_cache.has(key):
+		_day_cache[key] = _play_day(kind, choice, rain, high)
+	return _day_cache[key]
+
+
+static func _play_day(kind: String, choice: int, rain: bool, high: Array[String]) -> Dictionary:
 	var kinds: Array[String] = [kind]
 	for _i in 5:
 		kinds.append("retail" if kind != "retail" else "fast_food")  # the six the parade wants; another kind, so the counts for `kind` stay its own
@@ -360,6 +370,16 @@ static func _stress_and_mood(check: Callable) -> void:
 	check.call(sum_s - sum_w == s.people.count() * Mood.STEP and s.people.count() == 800, "parade: sponsoring lifts every resident's mood one step (%d against %d)" % [sum_s, sum_w])
 
 
+## Sets the tick and clock to the first tick of the day starting at `day_start` that reads `minute` or later (stepping 25 at a time).
+static func _jump_to(t: TowerSim, day_start: int, minute: int) -> void:
+	var at := day_start + 100
+	t.clock.set_to_tick(at)
+	while t.clock.minute_of_day() < minute and at < day_start + DAY_TICKS:
+		at += 25
+		t.clock.set_to_tick(at)
+	t.tick = at
+
+
 ## The stress of a person who joins the lobby queue of a shaft with no car at minute `from` of the parade day and is read at `to`,
 ## with the parade at `level` (0 none, 1 watch, 2 sponsor: put in place at 06:20, long before).
 static func _queued_stress(level: int, from: int, to: int) -> int:
@@ -369,8 +389,7 @@ static func _queued_stress(level: int, from: int, to: int) -> int:
 	var office := t.grid.cell_at(3, 176)
 	t.people.add_person(-1, office, t.rng)
 	var shaft: int = t.rooms.shaft_ids()[0]
-	t.tick = PARADE_DAY + 100
-	t.clock.set_to_tick(PARADE_DAY + 100)
+	_jump_to(t, PARADE_DAY, from - SPAN)  # nothing happens in this tower before `from`, so the clock goes there directly (#571)
 	if level > 0:
 		t.parade.load_ints([Parade.ACTIVE, 0, level, 0, 0, 1])
 	_to_minute(t, from)

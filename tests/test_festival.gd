@@ -191,9 +191,19 @@ static func _expected(kind: String, percent: int, cut: int) -> int:
 	return total
 
 
+static var _weekend_cache: Dictionary = {}  ## Days already played by their arguments: the same day is never simulated twice (#571).
+
+
 ## One weekend day in a tower with a single shop of `kind`: the customers it served, the extra festival visitors counted
 ## apart, and what the tower counted as visitors, population and stars. `level` is 0 none, 1 ignore, 2 sponsor.
 static func _weekend(kind: String, level: int, rain: bool) -> Dictionary:
+	var key := [kind, level, rain]
+	if not _weekend_cache.has(key):
+		_weekend_cache[key] = _play_weekend(kind, level, rain)
+	return _weekend_cache[key]
+
+
+static func _play_weekend(kind: String, level: int, rain: bool) -> Dictionary:
 	var t := _tower([kind] as Array[String])
 	t.clock.set_to_tick(Clock.WE * DAY_TICKS)
 	if level > 0:

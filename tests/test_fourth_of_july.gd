@@ -244,11 +244,21 @@ static func _expected(kind: String, percent: int, cut: int) -> int:
 	return total
 
 
+static var _day_cache: Dictionary = {}  ## Days already played by their arguments: the same day is never simulated twice (#571).
+
+
 ## One July day (05:00 to just before the next) in a tower with a single shop of `kind` on floor 3 and `high` on floor 4:
 ## the customers the shop served (or the first room of `kind` on floor 4 when there is none below), the extra visitors counted
 ## apart, and what the tower counted as visitors, population and stars. `choice` is -1 for no event (too few stars), else the
 ## card's choice, answered as soon as the card opens.
 static func _day(kind: String, choice: int, rain: bool, high: Array[String]) -> Dictionary:
+	var key := [kind, choice, rain, high]
+	if not _day_cache.has(key):
+		_day_cache[key] = _play_day(kind, choice, rain, high)
+	return _day_cache[key]
+
+
+static func _play_day(kind: String, choice: int, rain: bool, high: Array[String]) -> Dictionary:
 	var low: Array[String] = []
 	if not high.has(kind):
 		low.append(kind)
@@ -488,6 +498,16 @@ static func _outsider_mood(t: TowerSim) -> int:
 	return sum
 
 
+## Sets the tick and clock to the first tick of the day starting at `day_start` that reads `minute` or later (stepping 25 at a time).
+static func _jump_to(t: TowerSim, day_start: int, minute: int) -> void:
+	var at := day_start + 100
+	t.clock.set_to_tick(at)
+	while t.clock.minute_of_day() < minute and at < day_start + DAY_TICKS:
+		at += 25
+		t.clock.set_to_tick(at)
+	t.tick = at
+
+
 ## The stress of a person who joins the lobby queue of a shaft with no car at minute `from` of the July day and is read at `to`,
 ## with the event at `level` (0 none, 1 city, 2 hosted: put in place at 06:20, long before).
 static func _queued_stress(level: int, from: int, to: int) -> int:
@@ -497,8 +517,7 @@ static func _queued_stress(level: int, from: int, to: int) -> int:
 	var office := t.grid.cell_at(3, 176)
 	t.people.add_person(-1, office, t.rng)
 	var shaft: int = t.rooms.shaft_ids()[0]
-	t.tick = JULY_DAY + 100
-	t.clock.set_to_tick(JULY_DAY + 100)
+	_jump_to(t, JULY_DAY, from - SPAN)  # nothing happens in this tower before `from`, so the clock goes there directly (#571)
 	if level > 0:
 		t.fourth.load_ints([Fourth.ACTIVE, 0, level, 0, 0, 0, 0, 0, 1, 0, 1])
 	_to_minute(t, from)

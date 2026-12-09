@@ -148,6 +148,10 @@ def run_game_tests():
             code = None
         log.seek(0)
         output = log.read()
+    # Show the timing lines even on success, so drift toward the cap is visible in CI logs.
+    for line in output.splitlines():
+        if line.startswith(("SLOWEST:", "TOTAL:")):
+            print(line, flush=True)
     finished = "TESTS FINISHED failures=0" in output and "ERROR:" not in output
     # Parse errors can still exit 0, so require the runner's own all-clear too. A run that
     # finished but then hung on exit still counts.

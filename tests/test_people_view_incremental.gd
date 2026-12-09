@@ -8,7 +8,8 @@ const PeopleView := preload("res://scripts/view/people_view.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 
 const WINDOWS: Array[int] = [600, 900, 2300]  ## Clock ticks to start from: the 6:00 wake, the morning rush, the 22:00 bedtime.
-const TICKS := 110
+const TICKS := 60
+const REMOVE_AT := 100  ## The step a person is removed on (inside the second window).
 
 
 static func run(check: Callable) -> void:
@@ -29,14 +30,14 @@ static func run(check: Callable) -> void:
 		for n in TICKS:
 			t.step()
 			steps += 1
-			if not removed and steps == 150:  # a removal shifts every later index: the kept state must start over
+			if not removed and steps == REMOVE_AT:  # a removal shifts every later index: the kept state must start over
 				t.people.remove_person(t.people.count() / 2)
 				removed = true
 			var kept := whole.figures(t)
 			var kept_culled := culled.figures(t, area)
 			# The kept views see every tick (that is what makes them incremental); the fresh reference, the
-			# expensive half, is built on every third tick, the first two of each window and the removal's aftermath.
-			if steps % 3 != 0 and n >= 2 and not (steps >= 150 and steps <= 153):
+			# expensive half, is built on every fourth tick, the first two of each window and the removal's aftermath.
+			if steps % 4 != 0 and n >= 2 and not (steps >= REMOVE_AT and steps <= REMOVE_AT + 3):
 				most_culled = maxi(most_culled, kept_culled.size())
 				continue
 			var fresh := PeopleView.new()

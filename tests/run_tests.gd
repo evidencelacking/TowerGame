@@ -6,7 +6,7 @@ extends SceneTree
 ## file, with nothing to register here. A test that another test calls itself (test_detailed_batch1) simply
 ## runs twice; tests share no state, so the order does not matter.
 const TEST_DIR := "res://tests/"
-const TOP_SLOWEST := 5
+const TOP_SLOWEST := 10
 
 var failures := 0
 ## Wall time per test file in ms, to find the slow ones.
@@ -24,11 +24,15 @@ func _initialize() -> void:
 		var started: int = Time.get_ticks_msec()
 		await script.call("run", check)  # a test may wait for frames (the renderer tests do)
 		_timings.append([Time.get_ticks_msec() - started, file])
+	var total: int = 0
+	for t: Array in _timings:
+		total += t[0]
 	_timings.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
 	var slowest: Array[String] = []
 	for i: int in mini(TOP_SLOWEST, _timings.size()):
 		slowest.append("%s %d ms" % [_timings[i][1], _timings[i][0]])
 	print("SLOWEST: " + ", ".join(slowest))
+	print("TOTAL: %d ms over %d files" % [total, _timings.size()])
 	print("TESTS FINISHED failures=%d" % failures)
 	quit(failures)
 

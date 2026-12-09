@@ -192,6 +192,8 @@ static func run(check: Callable) -> void:
 		for _i in 2000:
 			s.step()
 			most = maxi(most, s.fire.burning_rooms().size())
+			if most > 1:
+				break  # it spread: the rest of the run shows nothing more
 		if most > 1:
 			spread += 1
 		else:
