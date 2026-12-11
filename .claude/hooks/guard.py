@@ -28,7 +28,9 @@ COMMAND_RULES = [
     ("history-rewrite", "ask", r"\bgit\s+(reset\s+--hard|clean\s+-\w*f|rebase\b|commit\b.*--amend)", "This can lose work, so the owner decides."),
     ("recursive-delete", "ask", r"\brm\s+-\w*r|\bRemove-Item\b.*-Recurse", "Recursive deletes need the owner's approval."),
     ("manual-full-check", "deny", r"check\.py[\"']?\s+--full", "git push runs the full check and CI repeats it; commit runs the relevant tests. Validate gameplay once per PR, before handoff: docs/workflow.md."),
-    ("unbounded-script", "deny", r"(?s)^(?!.*\btimeout\s+\d).*--script\b", "Run Godot scripts under `timeout N`, with output in a file rather than behind tail, so a hang shows where it stopped."),
+    # A Godot run only: a godot executable or a $G/$godot/$GODOT variable followed on the same line by --script, with
+    # no `timeout N` on that line. Text that merely mentions --script (a search pattern, a Python list) passes (2026-12-11).
+    ("unbounded-script", "deny", r"(?im)^(?!.*\btimeout\s+\d)[^\n]*?(\bgodot[\w.\-]*|\$(env:)?\{?\w*godot\w*\}?|\$\{?g\}?)[\"']?\s[^\n;|&]*--script\b", "Run Godot scripts under `timeout N`, with output in a file rather than behind tail, so a hang shows where it stopped."),
 ]
 RAW_RULES = [
     ("pr-closing-keyword", "deny", r"(?is)\bgh\s+pr\s+(create|edit)\b.*" + CLOSING, "Use 'refs #N' in PRs. Only the owner closes issues."),
@@ -89,8 +91,14 @@ def evaluate(tool, tool_input):
     return None
 
 
-def log(rule, decision, tool):
-    entry = {"time": int(time.time()), "rule": rule, "decision": decision, "tool": tool}
+LOGGED_CHARS = 120  # enough to tell a real slip from a false positive at review time; the log is git-ignored
+
+
+def log(rule, decision, tool, tool_input=None):
+    tool_input = tool_input or {}
+    target = str(tool_input.get("command") or tool_input.get("file_path") or "")
+    entry = {"time": int(time.time()), "rule": rule, "decision": decision, "tool": tool,
+             "command": " ".join(target.split())[:LOGGED_CHARS]}
     with LOG_FILE.open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(entry) + "\n")
 
@@ -102,7 +110,7 @@ def main():
     if result is None:
         return 0
     rule, decision, reason = result
-    log(rule, decision, tool)
+    log(rule, decision, tool, event.get("tool_input", {}))
     print(json.dumps({
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
