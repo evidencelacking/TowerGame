@@ -27,6 +27,7 @@ const WEEKEND_BACK := 900  ## 15:00
 const BREAK_LENGTH := 15  ## Minutes, then back to work.
 const LUNCH_LENGTH := 60  ## Minutes, then back to work.
 const ARRIVAL_SPREAD := 15  ## Each person arrives 0 to this many minutes late, drawn once from the seeded RNG.
+const COURIER_BASE := ARRIVAL_SPREAD + 1  ## A courier's offset field holds COURIER_BASE plus the room they bring a parcel to (#606).
 
 ## Where a plan entry sends a person. Break and lunch are at the work room until food rooms exist.
 const DEST_HOME := 0
@@ -35,6 +36,7 @@ const DEST_BREAK := 2
 const DEST_LUNCH := 3
 const LUNCH_AT_DESK := -2  ## What lunch_room answers for someone who eats at their desk (Commerce.WALK_DESK).
 const DEST_AWAY := 4  ## Outside the tower (residents at work elsewhere).
+const DEST_PARCEL := 5  ## A courier's goal (#606): the tenant room the parcel is for. See add_courier.
 
 const TRIP_IDLE := 0  ## At the goal.
 const TRIP_REQUESTED := 1  ## The goal changed; waiting for the router to start moving.
@@ -159,6 +161,41 @@ func add_audience(room: int) -> int:
 	trip_requests.append(id)
 	_note(room)
 	return id
+
+
+## Adds a courier (#606): a person from outside with no home and no work, bound for the tenant room `room` with a parcel. The
+## room is kept in the arrival-offset field (a courier never arrives on the day plan, so it has no offset to draw) as
+## COURIER_BASE + room: no one else has an offset above ARRIVAL_SPREAD, which is how is_courier tells them apart. Takes nothing
+## from the seeded RNG.
+func add_courier(room: int) -> int:
+	var id := _next_id
+	_next_id += 1
+	_index[id] = count()
+	_data.append_array([id, NONE, NONE, COURIER_BASE + room, DEST_PARCEL, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
+	_wake.append(0)
+	_active.append(1)
+	trip_requests.append(id)
+	return id
+
+
+## True for a courier (add_courier): no home, no work and an offset past the arrival spread.
+func is_courier(i: int) -> bool:
+	return _data[i * FIELDS + _OFFSET] > ARRIVAL_SPREAD and _data[i * FIELDS + _HOME] == NONE and _data[i * FIELDS + _WORK] == NONE
+
+
+## The tenant room a courier brings a parcel to.
+func courier_target(i: int) -> int:
+	return _data[i * FIELDS + _OFFSET] - COURIER_BASE
+
+
+## Sends a courier to a new goal (DEST_PARCEL or DEST_AWAY) and, if they are idle somewhere else, requests the trip. A courier
+## mid-trip only changes goal once they are idle, so the caller waits for TRIP_IDLE.
+func courier_go(i: int, goal: int) -> void:
+	var b := i * FIELDS
+	_data[b + _GOAL] = goal
+	if _data[b + _TRIP] == TRIP_IDLE and goal_room(i) != _data[b + _LOCATION]:
+		_set_trip(i, TRIP_REQUESTED)
+		trip_requests.append(_data[b + _ID])
 
 
 ## Removes everyone whose home or work is room (it was bulldozed or replaced), wherever they are,
@@ -522,6 +559,8 @@ func goal_room(i: int) -> int:
 			return home_of(i)
 		DEST_AWAY:
 			return NONE
+		DEST_PARCEL:
+			return _data[i * FIELDS + _OFFSET] - COURIER_BASE
 		DEST_LUNCH:
 			if lunch_room.is_valid():
 				var room: int = lunch_room.call(id_at(i))
@@ -845,9 +884,9 @@ static func valid_ints(ints: Array) -> bool:
 		if ints[b + _ID] <= previous_id or ints[b + _ID] >= ints[0]:
 			return false
 		previous_id = ints[b + _ID]
-		if ints[b + _GOAL] < DEST_HOME or ints[b + _GOAL] > DEST_AWAY or ints[b + _TRIP] < TRIP_IDLE or ints[b + _TRIP] > TRIP_RIDING:
+		if ints[b + _GOAL] < DEST_HOME or ints[b + _GOAL] > DEST_PARCEL or ints[b + _TRIP] < TRIP_IDLE or ints[b + _TRIP] > TRIP_RIDING:
 			return false
-		if ints[b + _OFFSET] < 0 or ints[b + _OFFSET] > ARRIVAL_SPREAD or ints[b + _STRESS] < 0 or ints[b + _STRESS] > STRESS_MAX:
+		if ints[b + _OFFSET] < 0 or (ints[b + _OFFSET] > ARRIVAL_SPREAD and (ints[b + _HOME] != NONE or ints[b + _WORK] != NONE)) or ints[b + _STRESS] < 0 or ints[b + _STRESS] > STRESS_MAX:
 			return false
 		if ints[b + _MOOD] < 0 or ints[b + _MOOD] > MOOD_MAX or ints[b + _LOW_DAYS] < 0:
 			return false

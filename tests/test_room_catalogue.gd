@@ -68,6 +68,7 @@ const EXPECTED: Array = [
 	["playground", 90000, 2, true, 0, ""],
 	["condo_double", 190000, 1, true, 0, ""],
 	["condo_triple", 300000, 1, true, 0, ""],
+	["parcel_room", 40000, 2, true, 0, ""],
 ]
 
 

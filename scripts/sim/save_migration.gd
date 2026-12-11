@@ -46,6 +46,7 @@ extends RefCounted
 ##   66 -> 67  adds "tenant_requests" at rest: nothing rolled or open, nothing paid  (#584)
 ##   67 -> 68  adds "scenario" at rest: no scenario, a free game                  (#583)
 ##   68 -> 69  no layout change: a worker housed in a condo is an ordinary home and work pair; Housing.update re-derives who is housed each day (#83)
+##   69 -> 70  adds "parcels" at rest: no parcel room has served anyone, no courier yet (#606)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -57,6 +58,7 @@ const ParadeScript := preload("res://scripts/sim/parade.gd")
 const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const ParcelsScript := preload("res://scripts/sim/parcels.gd")
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
@@ -166,6 +168,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["scenario"] = ScenarioScript.rest_ints()  # no scenario: a free game (#583)
 		68:
 			pass  # nobody was housed in a condo before; the daily pass starts it (#83)
+		69:
+			if not out.has("parcels"):  # idempotent: a save that already has it keeps it
+				out["parcels"] = ParcelsScript.rest_ints()  # no parcel room has served, no courier sent (#606)
 		_:
 			return {}
 	out["version"] = version + 1

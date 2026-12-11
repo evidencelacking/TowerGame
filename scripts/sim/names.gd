@@ -43,6 +43,7 @@ const TITLES: Dictionary = {
 	"restaurant": [["Busser", "Dishwasher", "Server"], ["Cook", "Server", "Host", "Sous Chef"], ["Head Chef", "Floor Captain", "Manager"]],
 	"retail": [["Stocker", "Cashier", "Sales Assistant"], ["Sales Associate", "Buyer", "Shopkeeper"], ["Store Manager", "Senior Buyer"]],
 	"medical": [["Orderly", "Trainee Nurse"], ["Nurse", "Technician", "Doctor"], ["Senior Doctor", "Head Nurse"]],
+	"parcel_room": [["Sorter", "Trainee Clerk"], ["Parcel Clerk", "Dispatcher"], ["Mailroom Supervisor"]],
 	"gym": [["Desk Attendant", "Trainee Coach"], ["Personal Trainer", "Coach", "Instructor"], ["Head Coach", "Gym Manager"]],
 	"daycare": [["Helper", "Trainee Carer"], ["Childminder", "Nursery Nurse", "Play Leader"], ["Head Carer", "Nursery Manager"]],
 	"school": [["Teaching Assistant", "Caretaker"], ["Teacher", "Form Tutor", "Games Teacher"], ["Head of Year", "Headteacher"]],

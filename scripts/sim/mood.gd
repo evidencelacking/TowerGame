@@ -34,7 +34,8 @@ const REASON_NEIGHBOURS := 5  ## Gyms, daycares, clinics, nightclubs nearby (syn
 const REASON_RENTER := 6  ## Renting rather than owning (#379).
 const REASON_CARE := 7  ## Assisted living with no clinic or medical center within reach (#378).
 const REASON_DISTRICT := 8  ## The room is in a district (#295, districts.gd).
-const REASON_NAMES: Array[String] = ["travel waits", "noise", "room grade", "crowding", "a fire or threat", "neighbours", "renting", "no clinic nearby", "district"]
+const REASON_PARCELS := 9  ## A parcel room takes the room's parcels (#606, parcels.gd).
+const REASON_NAMES: Array[String] = ["travel waits", "noise", "room grade", "crowding", "a fire or threat", "neighbours", "renting", "no clinic nearby", "district", "parcels collected"]
 
 const BASE := 100
 const TRAVEL_MAX := 50  ## Travel stress at STRESS_MAX costs this much.
@@ -60,6 +61,8 @@ const FRIEND_REACH_BONUS := 6  ## Extra cells a happy room's friend may come fro
 var shock: int = 0
 ## The tower's districts (#295), set by Tower: a room in one lifts the mood of its people. Not saved here.
 var districts: RefCounted = null
+## The parcel room (#606), set by Tower: a tenant room it serves gains ParcelsScript.MOOD_BONUS. Not saved here.
+var parcels: RefCounted = null
 var step_pct: int = 100  ## Difficulty (#380): percent of STEP. Set by Tower, not saved.
 ## Ids of the people who were inside the tower while an event was on since the last evaluation. Saved.
 var _shocked: Array[int] = []
@@ -128,6 +131,8 @@ func _room_terms(rooms: RoomsScript, grid: GridScript, grades: GradesScript, peo
 				found.append([REASON_CARE, -CARE_PENALTY])
 			if nearby != 0:
 				found.append([REASON_NEIGHBOURS, nearby])
+			if parcels != null and parcels.is_served(room):
+				found.append([REASON_PARCELS, parcels.MOOD_BONUS])
 			if districts != null and districts.has_room(room):
 				found.append([REASON_DISTRICT, districts.mood_bonus(room)])
 			var over: int = counts.get(run[0], 0) - CROWD_FREE

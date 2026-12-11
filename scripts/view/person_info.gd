@@ -51,7 +51,7 @@ static func describe(tower: Object, i: int) -> Dictionary:
 	}
 
 
-const DEST_NAMES: Array[String] = ["Home", "Work", "Break", "Lunch", "Away"]  ## Indexed by People.DEST_*.
+const DEST_NAMES: Array[String] = ["Home", "Work", "Break", "Lunch", "Away", "Parcel"]  ## Indexed by People.DEST_*.
 
 
 ## "9:00" for a minute of the day.
