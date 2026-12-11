@@ -6,6 +6,8 @@ extends CanvasLayer
 ## the game clock as the HUD shows it. Wording for refusals is shared with the placement ghost.
 
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
+const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
+const NamesScript := preload("res://scripts/sim/names.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
@@ -143,6 +145,28 @@ static func rush_report_text(a: int, b: int) -> String:
 	return "%s rush report: %s, %d gave up" % [name, worst, u[3]]
 
 
+## What each tenant request asks for, in words (#584).
+const TENANT_WANTS: Dictionary = {
+	1: "a cafe or food place within %d floors" % TenantRequestsScript.FOOD_FLOORS,
+	2: "an express elevator stop within %d floors" % TenantRequestsScript.EXPRESS_FLOORS,
+	3: "no office or noisy business within %d floors" % TenantRequestsScript.QUIET_FLOORS,
+	4: "a free parking space",
+}
+
+
+## The log line for a tenant request (#584): the person's generated name, the floor and what they asked for.
+static func tenant_text(code: int, a: int, b: int, name_seed: int) -> String:
+	var who := NamesScript.generated(name_seed, TenantRequestsScript.person_of_pack(a))
+	var wants: String = TENANT_WANTS.get(TenantRequestsScript.kind_of_pack(a), "something")
+	match code:
+		Msg.TENANT_ASKED:
+			return "%s on floor %s asks for %s" % [who, _floor_name(b), wants]
+		Msg.TENANT_MET:
+			var paid: int = b % 1000000
+			return "%s on floor %s got %s%s" % [who, _floor_name(b / 1000000), wants, ": thanks, $%d" % paid if paid > 0 else ": thanks"]
+	return "%s on floor %s did not get %s and is unhappy" % [who, _floor_name(b), wants]
+
+
 static func _kind_name(kind_index: int) -> String:
 	if kind_index < 0 or kind_index >= CatalogueScript.IDS.size():
 		return "room"
@@ -168,8 +192,9 @@ static func _floor_name(floor_number: int) -> String:
 
 
 ## Our own wording for a message code and its integer args.
-static func describe(code: int, a: int, b: int) -> String:
+static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 	match code:
+		Msg.TENANT_ASKED, Msg.TENANT_MET, Msg.TENANT_MISSED: return tenant_text(code, a, b, name_seed)
 		Msg.PURCHASE_REFUSED, Msg.FLOOR_REFUSED, Msg.LOBBY_REFUSED:
 			return "Refused: " + Ghost.reason_text("floors", a)
 		Msg.ROOM_REFUSED, Msg.REPLACE_REFUSED, Msg.STAIRS_REFUSED:
@@ -296,7 +321,7 @@ static func _rooms_reason(code: int) -> String:
 ## Entry i (0 is the oldest) as one line, e.g. "Y1 Q1 WD1  05:00  Built office on floor 2".
 func line_for(i: int) -> String:
 	var e := tower.messages.entry(i)
-	return "%s  %s" % [stamp(e[0]), describe(e[1], e[2], e[3])]
+	return "%s  %s" % [stamp(e[0]), describe(e[1], e[2], e[3], tower.names.name_seed)]
 
 
 ## Every entry as a line, oldest first. Nothing is shortened.

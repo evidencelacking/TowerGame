@@ -12,6 +12,8 @@ const HudScript := preload("res://scripts/view/hud.gd")
 const EventWindowScript := preload("res://scripts/view/event_window.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
 const VipScript := preload("res://scripts/sim/vip.gd")
+const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
+const MessageLogScript := preload("res://scripts/view/message_log.gd")
 
 const MARK_OK := "[OK]"
 const MARK_NO := "[X]"
@@ -40,6 +42,8 @@ static func lines_for(t: Object) -> Array[String]:
 	lines.append_array(star_lines(t))
 	lines.append("")
 	lines.append_array(demand_lines(t))
+	lines.append("")
+	lines.append_array(request_lines(t))
 	lines.append("")
 	lines.append_array(event_lines(t))
 	return lines
@@ -131,6 +135,21 @@ static func demand_lines(t: Object) -> Array[String]:
 		lines.append("None")
 	for id: int in t.demands.soon_ids():
 		lines.append("Coming soon: %s" % HudScript.DEMAND_NAMES[id])
+	return lines
+
+
+## One line per open tenant request (#584) with the days left, or a line saying there are none.
+static func request_lines(t: Object) -> Array[String]:
+	var lines: Array[String] = ["Tenant requests:"]
+	var day: int = TenantRequestsScript.day_of(t.clock)
+	for i in t.tenant_requests.open_count():
+		var r: Array[int] = t.tenant_requests.request_at(i)
+		var left: int = t.tenant_requests.days_left(i, day)
+		var time := "%d day%s left" % [left, "" if left == 1 else "s"] if left > 0 else "overdue, last chance"
+		var who: String = t.names.name_of(r[1])
+		lines.append("%s asks for %s (%s)" % [who, MessageLogScript.TENANT_WANTS.get(r[0], "something"), time])
+	if t.tenant_requests.open_count() == 0:
+		lines.append("None")
 	return lines
 
 
