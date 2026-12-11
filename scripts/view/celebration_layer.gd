@@ -560,6 +560,9 @@ func _draw_windows(roof: float, detailed: bool, fade: float) -> void:
 			w += 1
 
 
+const CROWD_POSES: Array[int] = [0, 1, 0, 2, 0]
+
+
 ## A line of silhouettes on the roof: arms down, one arm up or both, cheering all at once in the finale.
 func _draw_crowd(t: float, roof: float, fade: float, detailed: bool) -> void:
 	var x0: float = _tower_left
@@ -574,7 +577,7 @@ func _draw_crowd(t: float, roof: float, fade: float, detailed: bool) -> void:
 	body.a = fade
 	for i in n:
 		var x: float = roundf(x0 + (x1 - x0) * (0.18 + 0.64 * float(i) / float(maxi(n - 1, 1))) + float((i * 5) % 3) - 1.0)
-		var pose: int = [0, 1, 0, 2, 0][(int(t * 2.5) + i * 3) % 5]
+		var pose: int = CROWD_POSES[(int(t * 2.5) + i * 3) % 5]
 		if _glow > 0.35:
 			pose = maxi(pose, 1)
 		if finale:
