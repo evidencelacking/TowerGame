@@ -42,11 +42,11 @@ var leave_days: int = 0
 
 
 ## grades must offer tripped(id: int) -> bool; leave_days is Mood.LEAVE_DAYS.
-static func build(rooms: RoomsScript, grid: GridScript, people: PeopleScript, grades_of: RefCounted, leave_days: int) -> RefCounted:
+static func build(rooms: RoomsScript, grid: GridScript, people: PeopleScript, grades_of: RefCounted, leave_days: int, shared_rows: PackedInt64Array = PackedInt64Array()) -> RefCounted:
 	var t := new()
 	t.leave_days = leave_days
 	t.others = SynergyScript.others_of(grid, rooms)
-	var rows := people.eval_rows()
+	var rows := shared_rows if not shared_rows.is_empty() else people.eval_rows()
 	var stride := PeopleScript.EVAL_ROW
 	var n := rows.size()
 	# Sums per room go into packed arrays indexed by room id (a dictionary update per person is the slow part), then
