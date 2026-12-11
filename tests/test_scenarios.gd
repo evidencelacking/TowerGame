@@ -171,6 +171,12 @@ static func _funds_timing(check: Callable) -> void:
 
 
 static func _save_load(check: Callable) -> void:
+	var twin_a := _tower({"quarters": 1, "stars": 3})
+	var twin_b := _tower({"quarters": 1, "stars": 3})
+	for _i in QUARTER_TICKS:
+		twin_a.step()
+		twin_b.step()
+	check.call(twin_a.scenario.status == ScenarioScript.LOST and twin_a.state_hash() == twin_b.state_hash(), "scenarios: two runs of one scenario that ends hash the same")
 	var t := ScenarioStart.build(ScenarioTable.HOTEL_BOOM)
 	for _i in 3000:
 		t.step()
