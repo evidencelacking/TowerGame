@@ -23,6 +23,10 @@ static var applied: int = DEFAULT_FUNDS
 ## The difficulty preset (#380, Difficulty) the next new game is built with, and the one the tower now running was.
 static var difficulty_setting: int = Difficulty.DEFAULT
 static var applied_difficulty: int = Difficulty.DEFAULT
+## The scenario (#583, ScenarioTable id) the next scene start builds, set by the start menu and spent by main; and the one
+## the tower now running was built with. Never saved to settings: a scenario is picked each time.
+static var pending_scenario: int = 0
+static var applied_scenario: int = 0
 static var _loaded: bool = false
 
 

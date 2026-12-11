@@ -11,6 +11,7 @@ static var shown: bool = false
 var driver: Driver = null
 var save_menu: SaveMenu = null
 var continue_button: Button
+var _scenario_panel: Control = null
 
 
 func _init() -> void:
@@ -38,6 +39,7 @@ func bind(driver_value: Driver, save_menu_value: SaveMenu) -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 	_add(column, "NewGame", "New game", new_game)
+	_add(column, "Scenarios", "Scenarios", open_scenarios)
 	_add(column, "Tutorial", "Tutorial", start_tutorial)
 	_add(column, "NewDemo", "New demo", new_demo)
 	continue_button = _add(column, "Continue", "Continue", continue_latest)
@@ -59,6 +61,22 @@ func new_game() -> void:
 	_start(false)
 
 
+## The scenario list (#583): one button per scenario with its goal, time limit and limits. A pick rebuilds the scene
+## with that scenario; New game afterwards rebuilds it without one.
+func open_scenarios() -> void:
+	if _scenario_panel != null:
+		_scenario_panel.visible = true
+		return
+	_scenario_panel = ScenarioMenu.build(start_scenario, func() -> void: _scenario_panel.visible = false)
+	add_child(_scenario_panel)
+
+
+func start_scenario(id: int) -> void:
+	NewGameSettings.pending_scenario = id
+	DemoMode.forced = false
+	get_tree().reload_current_scene()
+
+
 ## The guided first tower (#503): a fresh normal-mode tower with the fixed seed, built when the scene reloads.
 func start_tutorial() -> void:
 	Tutorial.pending = true
@@ -74,7 +92,7 @@ func new_demo() -> void:
 func _start(want_demo: bool) -> void:
 	# A new game takes the starting funds chosen in Settings (#248); the tower is built with them at scene
 	# start, so a changed setting rebuilds the scene (the mode stays).
-	var funds_moved: bool = not want_demo and (NewGameSettings.funds() != NewGameSettings.applied or NewGameSettings.difficulty() != NewGameSettings.applied_difficulty)
+	var funds_moved: bool = not want_demo and (NewGameSettings.funds() != NewGameSettings.applied or NewGameSettings.difficulty() != NewGameSettings.applied_difficulty or NewGameSettings.applied_scenario != 0)
 	if want_demo != DemoMode.active() or funds_moved:
 		DemoMode.forced = want_demo
 		get_tree().reload_current_scene()

@@ -17,6 +17,7 @@ const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const OutdoorsScript := preload("res://scripts/sim/outdoors.gd")
+const ScenarioScript := preload("res://scripts/sim/scenario.gd")
 
 ## Result codes. OK and SHORT_OF_FUNDS match Floors' and Ledger's; 10 to 19 belong to Floors.
 const OK := 0
@@ -84,6 +85,8 @@ const NOT_CHAINED := 63  ## Parking space: it must touch the ramp or a working s
 const RAMP_COLUMN := 64  ## Parking ramp: later ramps share the column of the first.
 const RAMP_NOT_UNDER_LOBBY := 65  ## Parking ramp: the first goes on B1 under the ground lobby.
 const RAMP_NOT_BELOW_RAMP := 66  ## Parking ramp: a later ramp goes directly below a ramp.
+const BANNED_KIND := ScenarioScript.BANNED_KIND  ## The running scenario bans this room kind (#583).
+const FLOOR_CAP := ScenarioScript.FLOOR_CAP  ## The running scenario caps the tower below this floor (#583).
 const NEEDS_STARS := 83  ## The kind needs a higher star rating than the tower has (#513); the ghost shows "Needs N stars".
 const NOT_BASEMENT := 67  ## Parking ramps and spaces go below ground.
 const EXPRESS_NO_STOP := 68  ## Express stop: only lobbies and basements can be stops.
@@ -166,6 +169,8 @@ var _queue_ids: Dictionary = {}  # person id -> true for everyone in _queue (a p
 var alighted: Array = []  # [person id, floor] of recent alighters until #95 takes them with take_alighted()
 ## Set by Tower so an express shaft can tell which floors are lobbies (its only stops above ground).
 var floors: FloorsScript = null
+## The running scenario (#583), set by Tower: its limits refuse placements. Null in a bare Rooms (tests), which means no limits.
+var scenario: ScenarioScript = null
 var _schedules: Dictionary = {}  # shaft id -> SCHEDULE_INTS ints (slot * SCHEDULE_FIELDS + MODE, RESPONSE, WAIT); absent = all defaults
 var wet: Dictionary = {}  ## Room id to true while a burst pipe holds the room closed to takings (#472). Set by Pipe each tick; derived, not saved.
 var stalled: Dictionary = {}  ## Car index to true while the car is stalled (#473): it does not move, take calls or count as waiting. Set by Stall; derived, not saved.
@@ -221,6 +226,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
 	if not PLACEABLE.has(kind):
 		result["reason"] = UNKNOWN_KIND
+		return result
+	if scenario != null and scenario.refusal(kind, floor_number) != OK:
+		result["reason"] = scenario.refusal(kind, floor_number)
 		return result
 	if _group_full(kind, skip_id):
 		result["reason"] = GROUP_FULL
@@ -904,6 +912,9 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 		return result
 	if not GridScript.is_valid_floor(bottom) or not GridScript.is_valid_floor(top):
 		result["reason"] = BAD_FLOOR
+		return result
+	if scenario != null and maxi(scenario.refusal(kind, top), scenario.refusal(kind, bottom)) != OK:
+		result["reason"] = maxi(scenario.refusal(kind, top), scenario.refusal(kind, bottom))
 		return result
 	var span := shaft_span(bottom, top)
 	result["span"] = span

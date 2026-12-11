@@ -1,0 +1,265 @@
+extends RefCounted
+## Scenarios (#583): each loads from its data row, limits refuse placements with the right reason, the goal wins at or
+## before the deadline and never after, fail conditions lose, funds are judged only at quarter starts, the state
+## saves and loads, and the banner, cards and menu show it.
+
+const TowerSim := preload("res://scripts/sim/tower.gd")
+const Rooms := preload("res://scripts/sim/rooms.gd")
+const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
+const ScenarioScript := preload("res://scripts/sim/scenario.gd")
+const ClockScript := preload("res://scripts/sim/clock.gd")
+const Ghost := preload("res://scripts/view/placement_ghost.gd")
+const Migration := preload("res://scripts/sim/save_migration.gd")
+
+const ALL_IDS: Array[int] = [1, 2, 3]
+const QUARTER_TICKS := ClockScript.DAY_TICKS * ClockScript.DAYS_PER_QUARTER
+
+
+## A scenario tower whose scenario row is `row` (id 1), floors 2 to 12 built across so rooms can stack.
+static func _tower(row: Dictionary, funds: int = 2000000) -> TowerSim:
+	var t := TowerSim.new(3, funds)
+	for f in range(2, 13):
+		t.floors.fill_span(f, 0, 399)
+	t.scenario.rows = {1: row}
+	t.scenario.begin(1, t.clock)
+	return t
+
+
+static func _step_to_quarter_start(t: TowerSim) -> void:
+	for _i in QUARTER_TICKS + 5:
+		t.step()
+		if t.clock.quarter_started:
+			return
+
+
+static func run(check: Callable) -> void:
+	_data(check)
+	_limits(check)
+	_goal_timing(check)
+	_funds_timing(check)
+	_save_load(check)
+	_rescue(check)
+	_views(check)
+
+
+static func _data(check: Callable) -> void:
+	check.call(ScenarioTable.ids() == ALL_IDS, "scenarios: three scenarios in the table")
+	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "quarters") == 12 and ScenarioTable.field(ScenarioTable.RESCUE, "quarters") == 8 and ScenarioTable.field(ScenarioTable.SKYLINE, "quarters") == 16, "scenarios: deadlines are 12, 8 and 16 quarters (years 3, 2 and 4)")
+	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "stars") == 3 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "banned") == ["office"] and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "funds") == 2000000, "scenarios: Hotel boom is 3 stars, no offices, $2,000,000")
+	check.call(ScenarioTable.field(ScenarioTable.RESCUE, "stars") == 3 and ScenarioTable.field(ScenarioTable.RESCUE, "fail_funds_below") == -1000000, "scenarios: Rescue is 3 stars, lost below -$1,000,000")
+	check.call(ScenarioTable.field(ScenarioTable.SKYLINE, "floor") == 60 and ScenarioTable.field(ScenarioTable.SKYLINE, "population") == 500 and ScenarioTable.field(ScenarioTable.SKYLINE, "funds_over") == 0, "scenarios: Skyline is floor 60, 500 people, funds above zero")
+	for id in ScenarioTable.ids():
+		var t := ScenarioStart.build(id)
+		check.call(t.scenario.id == id and t.scenario.is_active(), "scenarios: %s starts active from its data" % ScenarioTable.title(id))
+		check.call(t.difficulty == Difficulty.NORMAL, "scenarios: %s runs on Normal" % ScenarioTable.title(id))
+	var boom := ScenarioStart.build(ScenarioTable.HOTEL_BOOM)
+	check.call(boom.ledger.balance == 2000000 and boom.rooms.room_count() == 0, "scenarios: Hotel boom starts empty with $2,000,000")
+	var plain := TowerSim.new(1)
+	check.call(plain.scenario.id == 0 and not plain.scenario.is_active(), "scenarios: an ordinary tower has none")
+
+
+static func _limits(check: Callable) -> void:
+	var t := _tower({"quarters": 4, "banned": ["office"], "floor_cap": 8})
+	var office := t.rooms.check_place(t.grid, t.floors, "office", 3, 20, 5)
+	check.call(office["reason"] == Rooms.BANNED_KIND, "scenarios: a banned kind is refused with its reason (%d)" % office["reason"])
+	check.call(t.rooms.check_place(t.grid, t.floors, "condo", 3, 20, 5)["reason"] == Rooms.OK, "scenarios: another kind still builds")
+	var refused := t.rooms.place_room(t.grid, t.floors, t.ledger, 0, Catalogue.IDS.find("office"), 3, 20, 5)
+	check.call(refused == Rooms.BANNED_KIND and t.rooms.room_count() == 0 and t.ledger.balance == 2000000, "scenarios: a refused placement changes nothing")
+	check.call(t.rooms.check_place(t.grid, t.floors, "condo", 9, 20, 5)["reason"] == Rooms.FLOOR_CAP, "scenarios: a room above the floor cap is refused")
+	check.call(t.rooms.check_place(t.grid, t.floors, "condo", 8, 20, 5)["reason"] == Rooms.OK, "scenarios: the cap floor itself is fine")
+	check.call(t.rooms.check_place_shaft(t.grid, t.floors, "local_shaft", 1, 9, 100)["reason"] == Rooms.FLOOR_CAP, "scenarios: a shaft above the cap is refused")
+	check.call(Ghost.ROOM_TEXT.has(Rooms.BANNED_KIND) and Ghost.ROOM_TEXT.has(Rooms.FLOOR_CAP) and Rooms.BANNED_KIND != Rooms.FLOOR_CAP, "scenarios: the ghost words both refusals")
+	check.call(Ghost.evaluate(t, "office", 3, 20, 5)["text"] == Ghost.ROOM_TEXT[Rooms.BANNED_KIND], "scenarios: the ghost shows the banned reason")
+	var no_express := _tower({"quarters": 4, "banned": ["express_shaft"]})
+	check.call(no_express.rooms.check_place_shaft(no_express.grid, no_express.floors, "express_shaft", 1, 10, 100)["reason"] == Rooms.BANNED_KIND, "scenarios: no express elevators when banned")
+	# Limits bind only while the scenario is active.
+	t.scenario.status = ScenarioScript.WON
+	check.call(t.rooms.check_place(t.grid, t.floors, "office", 3, 20, 5)["reason"] == Rooms.OK, "scenarios: a won scenario lifts the limits")
+	t.scenario.status = ScenarioScript.LOST
+	check.call(t.rooms.check_place(t.grid, t.floors, "office", 3, 20, 5)["reason"] == Rooms.OK, "scenarios: a lost one lifts them too")
+	var free := TowerSim.new(1)
+	free.floors.fill_span(2, 0, 399)
+	check.call(free.rooms.check_place(free.grid, free.floors, "office", 2, 20, 5)["reason"] == Rooms.OK, "scenarios: no scenario, no limits")
+	# The hotel boom's own row bans offices.
+	var boom := ScenarioStart.build(ScenarioTable.HOTEL_BOOM)
+	boom.floors.fill_span(2, 0, 399)
+	check.call(boom.rooms.check_place(boom.grid, boom.floors, "office", 2, 20, 5)["reason"] == Rooms.BANNED_KIND and boom.rooms.check_place(boom.grid, boom.floors, "condo", 2, 20, 5)["reason"] == Rooms.OK, "scenarios: Hotel boom bans offices and allows condos")
+
+
+## The goal wins at or before the deadline and never after; a missed deadline loses.
+static func _goal_timing(check: Callable) -> void:
+	var early := _tower({"quarters": 2, "stars": 3})
+	for _i in 20:
+		early.step()
+	early.stars = 3
+	for _i in ClockScript.DAY_TICKS + 5:
+		early.step()
+	check.call(early.scenario.status == ScenarioScript.WON and early.scenario.ended_days == 1, "scenarios: a goal met mid-term wins at the next day start (day %d)" % early.scenario.ended_days)
+	check.call(early.scenario.score >= 3 * ScenarioScript.SCORE_STAR, "scenarios: a win has a score (%d)" % early.scenario.score)
+	var on_time := _tower({"quarters": 1, "stars": 3})
+	for _i in QUARTER_TICKS - 1:
+		on_time.step()
+	check.call(on_time.scenario.is_active(), "scenarios: still active the tick before the deadline")
+	on_time.stars = 3
+	on_time.step()
+	check.call(on_time.clock.quarter_started and on_time.scenario.status == ScenarioScript.WON and on_time.scenario.ended_days == 5, "scenarios: a goal met on the last day wins on the deadline tick, not lost")
+	var late := _tower({"quarters": 1, "stars": 3})
+	for _i in QUARTER_TICKS:
+		late.step()
+	check.call(late.scenario.status == ScenarioScript.LOST and late.scenario.ended_days == 5, "scenarios: a goal missed at the deadline loses")
+	late.stars = 3
+	for _i in ClockScript.DAY_TICKS + 5:
+		late.step()
+	check.call(late.scenario.status == ScenarioScript.LOST, "scenarios: a goal met after the deadline does not win")
+	late.enqueue(TowerSim.Command.make(late.tick + 1, TowerSim.Command.KEEP_PLAYING))
+	late.step()
+	check.call(late.scenario.status == ScenarioScript.FREE and not late.scenario.is_active(), "scenarios: keep playing frees a lost scenario")
+	var floor_goal := TowerSim.new(3)
+	floor_goal.scenario.rows = {1: {"quarters": 2, "floor": 4, "population": 0}}
+	floor_goal.scenario.begin(1, floor_goal.clock)
+	for f in range(2, 5):
+		floor_goal.floors.fill_span(f, 0, 60)
+	floor_goal.floors.fill_span(4, 300, 340)  # an island of floor, joined to nothing
+	for _i in ClockScript.DAY_TICKS + 5:
+		floor_goal.step()
+	check.call(floor_goal.scenario.is_active(), "scenarios: the floor goal is not met with no rooms")
+	floor_goal.floors.build_lobby(floor_goal.ledger, floor_goal.tick, 1, 0, 35, 1, floor_goal.grid)
+	floor_goal.rooms.place_shaft(floor_goal.grid, floor_goal.floors, floor_goal.ledger, floor_goal.tick, Catalogue.IDS.find("local_shaft"), 1, 10, 16)
+	floor_goal.rooms.place_room(floor_goal.grid, floor_goal.floors, floor_goal.ledger, 0, Catalogue.IDS.find("condo"), 4, 300, 5)
+	for _i in ClockScript.DAY_TICKS + 5:
+		floor_goal.step()
+	check.call(floor_goal.scenario.is_active() and floor_goal.reached_top_floor() == 0, "scenarios: a room the lobby cannot reach does not count as the goal floor")
+	floor_goal.rooms.place_room(floor_goal.grid, floor_goal.floors, floor_goal.ledger, floor_goal.tick, Catalogue.IDS.find("condo"), 4, 20, 5)
+	for _i in ClockScript.DAY_TICKS + 5:
+		floor_goal.step()
+	check.call(floor_goal.reached_top_floor() == 4 and floor_goal.scenario.status == ScenarioScript.WON, "scenarios: a room on the goal floor that the lobby reaches wins (top %d)" % floor_goal.reached_top_floor())
+
+
+## Funds are judged only at quarter starts, never in between.
+static func _funds_timing(check: Callable) -> void:
+	var broke := _tower({"quarters": 3, "fail_funds_below": -1000000})
+	broke.ledger.payout(0, 5000000, 0)  # far below the floor from the start
+	for _i in QUARTER_TICKS - 1:
+		broke.step()
+	check.call(broke.scenario.is_active(), "scenarios: below the fail floor mid-quarter is not a loss")
+	broke.step()
+	check.call(broke.clock.quarter_started and broke.scenario.status == ScenarioScript.LOST, "scenarios: below the fail floor at a quarter start loses")
+	var dip := _tower({"quarters": 3, "fail_funds_below": -1000000})
+	dip.ledger.payout(0, 5000000, 0)
+	for _i in 2 * ClockScript.DAY_TICKS:
+		dip.step()
+	dip.ledger.refund(dip.tick, 5000000, 0)  # back in the black before the quarter ends
+	_step_to_quarter_start(dip)
+	check.call(dip.scenario.is_active(), "scenarios: a dip that recovers before the quarter start never counts")
+	var rich := _tower({"quarters": 2, "funds_over": 0})
+	for _i in QUARTER_TICKS - 1:
+		rich.step()
+	check.call(rich.scenario.is_active(), "scenarios: a funds goal is not judged mid-quarter even when the balance is above it")
+	rich.step()
+	check.call(rich.scenario.status == ScenarioScript.WON, "scenarios: a funds goal wins at the quarter start")
+	var in_red := _tower({"quarters": 1, "stars": 0, "funds_over": 0}, 0)
+	in_red.ledger.payout(0, 1, 0)
+	for _i in QUARTER_TICKS:
+		in_red.step()
+	check.call(in_red.scenario.status == ScenarioScript.LOST, "scenarios: funds not above zero at the deadline loses")
+	# A goal held at the quarter start wins before the fail floor is read.
+	var tie := _tower({"quarters": 1, "funds_over": -9000000, "fail_funds_below": -1000000})
+	tie.ledger.payout(0, 5000000, 0)
+	for _i in QUARTER_TICKS:
+		tie.step()
+	check.call(tie.scenario.status == ScenarioScript.WON, "scenarios: a goal held at the quarter start wins before the fail floor is read")
+
+
+static func _save_load(check: Callable) -> void:
+	var twin_a := _tower({"quarters": 1, "stars": 3})
+	var twin_b := _tower({"quarters": 1, "stars": 3})
+	for _i in QUARTER_TICKS:
+		twin_a.step()
+		twin_b.step()
+	check.call(twin_a.scenario.status == ScenarioScript.LOST and twin_a.state_hash() == twin_b.state_hash(), "scenarios: two runs of one scenario that ends hash the same")
+	var t := ScenarioStart.build(ScenarioTable.HOTEL_BOOM)
+	for _i in 3000:
+		t.step()
+	var data := t.save()
+	check.call(data["scenario"] == t.scenario.state_ints() and data["version"] == TowerSim.SAVE_VERSION, "scenarios: the scenario is in the save")
+	var back := TowerSim.new(9)
+	check.call(back.load_state(data) and back.scenario.id == ScenarioTable.HOTEL_BOOM and back.scenario.is_active() and back.scenario.start_index == t.scenario.start_index, "scenarios: a loaded save keeps its scenario")
+	check.call(back.state_hash() == t.state_hash(), "scenarios: the loaded tower hashes the same")
+	back.floors.fill_span(2, 0, 399)
+	check.call(back.rooms.check_place(back.grid, back.floors, "office", 2, 20, 5)["reason"] == Rooms.BANNED_KIND, "scenarios: a loaded save keeps its limits")
+	var won := ScenarioStart.build(ScenarioTable.SKYLINE)
+	won.scenario.status = ScenarioScript.WON
+	won.scenario.score = 12345
+	won.scenario.ended_days = 33
+	var again := TowerSim.new(9)
+	check.call(again.load_state(won.save()) and again.scenario.status == ScenarioScript.WON and again.scenario.score == 12345 and again.scenario.ended_days == 33, "scenarios: a won state round-trips")
+	var bad := t.save()
+	bad["scenario"] = [99, 0, 0, 0, 0, 0]
+	check.call(not TowerSim.new(9).load_state(bad), "scenarios: an unknown scenario id is refused")
+	# An old save (no scenario) migrates to no scenario, and a tower with none hashes as it did.
+	var plain := TowerSim.new(5)
+	for _i in 200:
+		plain.step()
+	var old := plain.save()
+	old.erase("scenario")
+	old["version"] = 67
+	var from_old := TowerSim.new(5)
+	check.call(Migration.can_migrate(67, TowerSim.SAVE_VERSION) and from_old.load_state(old) and from_old.scenario.id == 0 and from_old.state_hash() == plain.state_hash(), "scenarios: a v67 save loads as no scenario, same hash")
+
+
+static func _rescue(check: Callable) -> void:
+	var t := ScenarioStart.build(ScenarioTable.RESCUE)
+	check.call(t.stars == 2 and t.permanent_population() >= 400 and t.permanent_population() <= 520, "scenarios: Rescue starts as a 2-star tower of about 450 people (%d)" % t.permanent_population())
+	check.call(t.ledger.balance == -300000, "scenarios: Rescue starts $300,000 in the red")
+	check.call(t.rooms.room_count() > 50 and t.rooms.shaft_ids().size() > 1, "scenarios: Rescue starts with a built tower")
+	var workers := t.people.worker_counts()
+	var empty := 0
+	for id in t.rooms.room_ids():
+		if t.rooms.kind_of(id) == "office" and int(workers.get(id, 0)) == 0:
+			empty += 1
+	check.call(empty > 0, "scenarios: Rescue starts with empty offices (%d)" % empty)
+	check.call(t.scenario.elapsed_quarters(t.clock) == 0 and t.scenario.quarters_left(t.clock) == 8, "scenarios: Rescue's clock starts at its own beginning, 8 quarters")
+	for _i in 100:
+		t.step()
+	check.call(t.scenario.is_active(), "scenarios: the fixture runs on without ending")
+	var judged := ScenarioStart.build(ScenarioTable.RESCUE)
+	judged.clock.quarter_started = true
+	judged.scenario.judge(judged.clock, 2, 450, 20, -1000001)
+	check.call(judged.scenario.status == ScenarioScript.LOST, "scenarios: Rescue is lost below -$1,000,000 at a quarter start")
+	var edge := ScenarioStart.build(ScenarioTable.RESCUE)
+	edge.clock.quarter_started = true
+	edge.scenario.judge(edge.clock, 2, 450, 20, -1000000)
+	check.call(edge.scenario.is_active(), "scenarios: exactly -$1,000,000 is not below the floor")
+
+
+static func _views(check: Callable) -> void:
+	var t := ScenarioStart.build(ScenarioTable.HOTEL_BOOM)
+	var banner := ScenarioBanner.new()
+	banner.bind(t, null)
+	check.call(banner.line.visible and banner.line_label.text.contains("Hotel boom") and banner.line_label.text.contains("3 stars") and banner.line_label.text.contains("Time left"), "scenarios: the banner shows the goal and the time left (%s)" % banner.line_label.text)
+	check.call(banner.line_label.text.contains("3 years") and banner.line_label.text.contains("60 days"), "scenarios: the banner counts the time in years and days")
+	check.call(not banner.is_card_showing(), "scenarios: no card while it runs")
+	t.stars = 3
+	t.scenario.judge(t.clock, 3, 100, 5, 1000000)
+	banner.refresh()
+	check.call(banner.is_card_showing() and banner.card_title.text.contains("goal reached") and banner.card_body.text.contains("Year") and banner.card_body.text.contains("Score: %d" % t.scenario.score), "scenarios: the win card shows the date and the score")
+	var lost := ScenarioStart.build(ScenarioTable.SKYLINE)
+	var lost_banner := ScenarioBanner.new()
+	lost_banner.bind(lost, null)
+	lost.scenario.status = ScenarioScript.LOST
+	lost_banner.refresh()
+	check.call(lost_banner.is_card_showing() and lost_banner.card_button.text == "Keep playing freely", "scenarios: the loss card offers to keep playing freely")
+	lost_banner.card_button.pressed.emit()
+	lost.step()
+	check.call(not lost_banner.is_card_showing() and lost.scenario.status == ScenarioScript.FREE, "scenarios: the button lets the player play on")
+	var picked: Array[int] = []
+	var menu := ScenarioMenu.build(func(id: int) -> void: picked.append(id), func() -> void: pass)
+	for id in ScenarioTable.ids():
+		var button := menu.find_child("Start%d" % id, true, false) as Button
+		check.call(button != null, "scenarios: the menu lists %s" % ScenarioTable.title(id))
+		if button != null:
+			button.pressed.emit()
+	check.call(picked == ALL_IDS, "scenarios: the menu's buttons pick their scenarios")
+	banner.free()
+	lost_banner.free()
+	menu.free()

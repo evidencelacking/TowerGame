@@ -137,3 +137,6 @@ static func step(t: Tower, mark: Callable) -> void:
 	if StarRulesScript.is_check_tick(t.tick):
 		t.promote_stars()
 		mark.call("promote_stars")
+	if t.clock.day_started and t.scenario.is_active():
+		t.scenario.judge(t.clock, t.stars, t.permanent_population(), t.reached_top_floor(), t.ledger.balance)
+		mark.call("scenario.judge")
