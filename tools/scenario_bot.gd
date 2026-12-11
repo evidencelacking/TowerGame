@@ -79,13 +79,25 @@ func _adopt() -> void:
 		_counts[kind] = int(_counts.get(kind, 0)) + 1
 
 
-## The strategy's cycle with any kind the scenario bans swapped for a condo.
+## The strategy's cycle with any kind the scenario bans, or has already reached its count limit, swapped for a condo.
 func _cycle(stars: int) -> Array[String]:
 	var banned: Array = ScenarioTable.field(_scenario_id, "banned", [])
 	var out: Array[String] = []
 	for kind in super._cycle(stars):
-		out.append("condo" if banned.has(kind) else kind)
+		out.append("condo" if banned.has(kind) or _at_limit(kind) else kind)
 	return out
+
+
+## True when the scenario caps this kind and the tower already holds that many.
+func _at_limit(kind: String) -> bool:
+	var caps: Dictionary = ScenarioTable.field(_scenario_id, "max_count", {})
+	if not caps.has(kind):
+		return false
+	var held := 0
+	for id in _t.rooms.room_ids():
+		if _t.rooms.kind_of(id) == kind:
+			held += 1
+	return held >= int(caps[kind])
 
 
 ## The spire for a floor goal above one shaft's reach. Waits for 3 stars and the funds, then builds in order and stops at the

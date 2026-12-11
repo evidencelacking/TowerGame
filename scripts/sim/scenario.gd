@@ -21,6 +21,7 @@ const FREE := 3  ## Lost, and playing on with the limits lifted and nothing judg
 
 const BANNED_KIND := 110  ## Placement refused: the scenario bans this room kind (Rooms uses these codes; the ghost words them).
 const FLOOR_CAP := 111  ## Placement refused: above the scenario's height limit.
+const COUNT_LIMIT := 112  ## Placement refused: the tower already holds the most of this kind the scenario allows.
 
 const QUARTERS_PER_YEAR := 4
 const DAYS_PER_QUARTER := 5
@@ -144,6 +145,21 @@ func refusal(kind: String, floor_number: int) -> int:
 	if _has("floor_cap") and floor_number > int(_field("floor_cap")):
 		return FLOOR_CAP
 	return 0
+
+
+## The most rooms of kind the scenario allows while it is active, or -1 for no limit.
+func max_of(kind: String) -> int:
+	if not is_active():
+		return -1
+	var caps: Dictionary = _field("max_count", {})
+	return int(caps[kind]) if caps.has(kind) else -1
+
+
+## "This scenario allows at most 5 offices": the ghost's words for COUNT_LIMIT.
+func limit_text(kind: String) -> String:
+	var cap := max_of(kind)
+	var noun := kind.replace("_", " ")
+	return "This scenario allows at most %d %s%s" % [cap, noun, "" if cap == 1 else "s"]
 
 
 ## The calendar position of whole days elapsed, for the win and loss cards: "Year 2, quarter 3, day 4" is the last day done.

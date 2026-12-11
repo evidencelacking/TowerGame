@@ -74,6 +74,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.ONE_HELIPAD: "The tower already has its helicopter pad",
 	RoomsScript.BANNED_KIND: "Not allowed in this scenario",
 	RoomsScript.FLOOR_CAP: "Above this scenario's height limit",
+	RoomsScript.COUNT_LIMIT: "This scenario limits how many of these you may build",
 	RoomsScript.GROUP_FULL: "Limit reached: medical and security 15, theatres and halls 16, parking and shops 512",
 	RoomsScript.ONE_CASINO: "The tower already has its casino",
 	RoomsScript.NOT_OPEN_SKY: "Needs open sky: the top roof or a setback with nothing built above",
@@ -249,6 +250,8 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 			out["cost"] = placed["cost"]
 	if code == RoomsScript.NEEDS_STARS or CatalogueScript.star(tool_id) > star_rating:  ## Rooms refuse in the sim; links and floors are still gated here.
 		out["text"] = "Needs %d stars" % CatalogueScript.star(tool_id)
+	elif code == RoomsScript.COUNT_LIMIT:
+		out["text"] = t.scenario.limit_text(tool_id)
 	elif code != 0:
 		out["text"] = reason_text(source, code)
 	elif out["cost"] > t.ledger.balance:
@@ -334,6 +337,8 @@ static func _evaluate_replace(t: TowerSim, kind: String, floor_number: int, x: i
 	out["cost"] = checked["net"]
 	if checked["reason"] == RoomsScript.NEEDS_STARS:
 		out["text"] = "Needs %d stars" % CatalogueScript.star(kind)
+	elif checked["reason"] == RoomsScript.COUNT_LIMIT:
+		out["text"] = t.scenario.limit_text(kind)
 	elif checked["reason"] != 0:
 		out["text"] = reason_text("replace", checked["reason"])
 	else:

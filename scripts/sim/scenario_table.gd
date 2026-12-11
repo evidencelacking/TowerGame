@@ -12,6 +12,7 @@ extends RefCounted
 ##   stars, floor, population   goal: at least this many stars, the top room on this floor or higher, this many people
 ##   funds_over      goal: the balance strictly above this (judged at quarter boundaries and the deadline only)
 ##   banned          room kinds that cannot be built (an express lift is the kind "express_shaft")
+##   max_count       {kind: most of that kind the tower may hold}, e.g. {"office": 5}
 ##   floor_cap       no room or shaft above this floor
 ##   fail_funds_below   the scenario is lost when a quarter ends with the balance below this
 
@@ -29,13 +30,13 @@ const RESCUE_FIXTURE := "res://data/scenarios/rescue.txt"  ## Our own prebuilt t
 const TABLE: Dictionary = {
 	HOTEL_BOOM: {
 		"name": "Hotel boom",
-		"blurb": "Reach 3 stars without a single office, on the usual start and funds. Condos are allowed.",
-		"start": START_EMPTY, "funds": 2000000, "quarters": 12, "stars": 3, "banned": ["office"],
+		"blurb": "Reach 3 stars with at most 5 offices, on the usual start and funds. Condos and hotels are open to you.",
+		"start": START_EMPTY, "funds": 2000000, "quarters": 16, "stars": 3, "max_count": {"office": 5},
 	},
 	RESCUE: {
 		"name": "Rescue",
 		"blurb": "A struggling 2-star tower: overloaded lifts, offices leaving, the books in the red. Reach 3 stars, and do not sink below -$1,000,000.",
-		"start": START_RESCUE, "quarters": 8, "stars": 3, "fail_funds_below": -1000000,
+		"start": START_RESCUE, "quarters": 6, "stars": 3, "fail_funds_below": -1000000,
 	},
 	SKYLINE: {
 		"name": "Skyline",
