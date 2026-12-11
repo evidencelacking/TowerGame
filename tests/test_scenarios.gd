@@ -202,9 +202,9 @@ static func _save_load(check: Callable) -> void:
 		plain.step()
 	var old := plain.save()
 	old.erase("scenario")
-	old["version"] = 66
+	old["version"] = 67
 	var from_old := TowerSim.new(5)
-	check.call(Migration.can_migrate(66, TowerSim.SAVE_VERSION) and from_old.load_state(old) and from_old.scenario.id == 0 and from_old.state_hash() == plain.state_hash(), "scenarios: a v66 save loads as no scenario, same hash")
+	check.call(Migration.can_migrate(67, TowerSim.SAVE_VERSION) and from_old.load_state(old) and from_old.scenario.id == 0 and from_old.state_hash() == plain.state_hash(), "scenarios: a v67 save loads as no scenario, same hash")
 
 
 static func _rescue(check: Callable) -> void:

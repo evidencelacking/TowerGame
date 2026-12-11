@@ -27,6 +27,8 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.clock.advance()
 	t.rush_report.tick(t.clock, t.tick)
 	mark.call("clock")
+	t.tenant_requests.tick(t.clock, t.stars, t.rooms, t.grid, t.hotel, t.people, t.demands, t.events, t.ledger, t.messages, t.tick)
+	mark.call("tenant_requests")
 	t.weather.tick(t.clock)
 	t.shut_outdoors()
 	if WeatherScript.flypast_opens(t.clock):

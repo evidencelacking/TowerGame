@@ -37,10 +37,11 @@
 "scenario": Array[int]([0, 0, 0, 0, 0, 0]),
 "stall": Array[int]([-3655139751399183583, 0, 0, 0, 0, 0, 0, 0]),
 "stars": 2,
+"tenant_requests": Array[int]([21, 6248270209465787895, 578, 578, -1000, 0, 0, 0]),
 "theatre": Array[int]([-1, 0]),
 "threat": Array[int]([-8741430733910371639, 0, 0, 0, 0, 0, 0]),
 "tick": 81600,
-"version": 67,
+"version": 68,
 "vip": Array[int]([0, -1, -1, 0, 0, 0, 7597395264562710573, 31, 0, 0, 0, 0]),
 "weather": Array[int]([3136839921013200487, 0, 0, 0]),
 "wedding": Array[int]([0, 0, 0, 0])
