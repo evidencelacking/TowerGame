@@ -183,6 +183,11 @@ class Guard(unittest.TestCase):
             "cd x && git reset --hard": "history-rewrite",
             'gh pr create --title "x" --body "fixes #3"': "pr-closing-keyword",
             '"$G" --headless --path . --script t.gd': "unbounded-script",
+            "& $godot --headless --path . --script res://t.gd": "unbounded-script",
+            "C:/Godot/Godot_v4.7.2-stable_win64_console.exe --headless --script t.gd": "unbounded-script",
+            "godot --headless --script t.gd > out.txt": "unbounded-script",
+            "$GODOT_BIN --path . --script t.gd": "unbounded-script",
+            "cd x && timeout 60 echo hi\n\"$G\" --script t.gd": "unbounded-script",
         }
         for command, rule in cases.items():
             self.assertEqual(self.rule(command), rule, command)
@@ -212,6 +217,10 @@ class Guard(unittest.TestCase):
             'python tools/issue.py finish 3 12 "tests pass"',
             'git commit -m "docs: explain gh pr merge rule"', "gh issue view 3",
             'timeout 60 "$G" --headless --script t.gd > out.txt',
+            # Text that only mentions --script: false positives logged 2026-11-11 and 2026-12-10.
+            "Select-String -Path docs/*.md -Pattern 'capture|--script'",
+            'grep -n "allowed|--script|timeout" tools/tests/test_workflow.py',
+            "python - <<'EOF'\nargs = [godot, \"--headless\", \"--path\", str(ROOT), \"--script\", \"res://t.gd\"]\nEOF",
             "git config core.hooksPath", "git config --show-origin --get-all core.hooksPath; git status",
             "git add x; git config --get core.hooksPath",
             "git push -u origin HEAD; gh pr create --base main",
@@ -251,12 +260,28 @@ class Guard(unittest.TestCase):
             )
             output = json.loads(result.stdout)["hookSpecificOutput"]
             self.assertEqual(output["permissionDecision"], "ask")
-            self.assertEqual(json.loads(log_path.read_text())["rule"], "push-main")
+            entry = json.loads(log_path.read_text())
+            self.assertEqual(entry["rule"], "push-main")
+            self.assertEqual(entry["command"], "git push origin main", "the log keeps the command for review")
         broken = subprocess.run(
             [sys.executable, str(ROOT / ".claude/hooks/guard.py")],
             input="not json", capture_output=True, text=True,
         )
         self.assertEqual(broken.returncode, 2, "broken input must fail closed")
+
+    def test_log_keeps_a_short_one_line_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            original = guard.LOG_FILE
+            guard.LOG_FILE = Path(folder) / "log.jsonl"
+            self.addCleanup(setattr, guard, "LOG_FILE", original)
+            guard.log("force-push", "deny", "Bash", {"command": "git push --force\n" + "x" * 300})
+            guard.log("protected-file", "ask", "Edit", {"file_path": "D:/repo/.claude/hooks/guard.py"})
+            guard.log("no-verify", "deny", "Bash")
+            first, second, third = [json.loads(line) for line in guard.LOG_FILE.read_text().splitlines()]
+        self.assertEqual(len(first["command"]), guard.LOGGED_CHARS)
+        self.assertTrue(first["command"].startswith("git push --force x"), "newlines fold to spaces")
+        self.assertEqual(second["command"], "D:/repo/.claude/hooks/guard.py")
+        self.assertEqual(third["command"], "")
 
     def test_every_rule_is_documented(self):
         documented = (ROOT / "docs/hooks.md").read_text(encoding="utf-8")
@@ -310,6 +335,13 @@ class HookReview(unittest.TestCase):
                     entry = json.dumps({"time": int(moment), "rule": "x"}) + "\n"
                     log.write_text(entry * hook_report.MAX_FIRINGS, encoding="utf-8")
                     self.assertEqual(bool(hook_report.review_status(last)), due, day)
+
+    def test_samples_show_latest_distinct_commands(self):
+        firings = [{"rule": "a", "command": c} for c in ["one", "two", "two", "three", "four"]]
+        firings += [{"rule": "b", "command": "other"}, {"rule": "a"}]  # an old entry with no command
+        self.assertEqual(hook_report.samples(firings, "a"), ["four", "three", "two"])
+        self.assertEqual(hook_report.samples(firings, "b"), ["other"])
+        self.assertEqual(hook_report.samples(firings, "c"), [])
 
 
 class ClassCache(unittest.TestCase):
