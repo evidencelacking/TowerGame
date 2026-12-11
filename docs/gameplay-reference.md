@@ -47,8 +47,8 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 ## Time
 
 - A day has 6 periods; the clock runs fast at night and slow at rush hours (M p26).
-- The original's week is 2 weekdays (WD) and 1 weekend day (WE); each week is a quarter; 4 quarters a year,
-  so a year is 12 days (M, F). Ours differs: 4 WD and 1 WE a quarter, a 20-day year (owner, #586). A game starts at 5:00 on 1st WD, 1Q, year 1 (F).
+- Ours: a quarter is 4 weekdays (WD1 to WD4) and 1 weekend day (WE), 4 quarters a year, so a year is 20 days (owner, #586).
+  The original's quarter is 2 WD and 1 WE, a 12-day year (M, F); we differ on purpose. A game starts at 5:00 on 1st WD, 1Q, year 1 (F).
 - The manual's simulation model uses 300 frames a period as an illustration, not a real tick
   count (M p62). Our ticks per period are our own constants, unverified and tunable (owner, #2).
 - Offices are empty on weekends; shops and food do most weekend trade (K, I).
