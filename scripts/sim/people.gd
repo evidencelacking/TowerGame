@@ -177,7 +177,14 @@ func remove_rooms(rooms: Dictionary) -> int:
 	var end := _data.size()
 	var b := 0
 	while b < end:
-		if rooms.has(_data[b + _HOME]) or rooms.has(_data[b + _WORK]):
+		var gone := rooms.has(_data[b + _WORK]) or (rooms.has(_data[b + _HOME]) and _data[b + _WORK] == NONE)
+		if not gone and rooms.has(_data[b + _HOME]):  # a worker housed in a condo (#83): their home goes, they stay and commute from outside
+			_note(_data[b + _HOME])
+			if _data[b + _LOCATION] == _data[b + _HOME]:
+				_data[b + _LOCATION] = NONE
+			_data[b + _HOME] = NONE
+			_wake[b / FIELDS] = 0
+		if gone:
 			removed += 1
 			_note(_data[b + _HOME])
 			_note(_data[b + _WORK])
@@ -238,6 +245,24 @@ func set_home(i: int, room: int) -> void:
 	_note(room)
 	_data[i * FIELDS + _HOME] = room
 	_wake[i] = 0
+
+
+## Housing (#83): a worker (a person with a work room) takes a condo as their home, and starts the day there rather than outside,
+## so they never enter from the lobby edge. Someone already inside the tower or on a trip is left where they are.
+func house_worker(i: int, room: int) -> void:
+	set_home(i, room)
+	var b := i * FIELDS
+	if _data[b + _LOCATION] == NONE and _data[b + _TRIP] == TRIP_IDLE:
+		_data[b + _LOCATION] = room
+
+
+## Housing (#83): the worker goes back to commuting from outside. Standing in the old home, they are outside at once.
+func unhouse_worker(i: int) -> void:
+	var b := i * FIELDS
+	var old := _data[b + _HOME]
+	set_home(i, NONE)
+	if _data[b + _LOCATION] == old and _data[b + _TRIP] == TRIP_IDLE:
+		_data[b + _LOCATION] = NONE
 
 
 func _note(room: int) -> void:

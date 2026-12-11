@@ -170,7 +170,8 @@ func forget_room(people: PeopleScript, grades_of: RefCounted, room: int) -> void
 			var mood := int(rows[b + 4])
 			var tripped: bool = grades_of.tripped(int(rows[b]))
 			var stress := int(rows[b + 3])
-			if work != PeopleScript.NONE and work != room:
+			var survives := work != PeopleScript.NONE and work != room and home == room  # a worker housed in the removed condo stays, commuting from outside (#83)
+			if work != PeopleScript.NONE and work != room and not survives:
 				other_rooms[work] = true
 				_take(workers, null, work, 1, 0)
 				_take(mood_n, mood_total, work, 1, mood)

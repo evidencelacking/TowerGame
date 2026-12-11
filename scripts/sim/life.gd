@@ -171,13 +171,13 @@ func _prune(people: PeopleScript) -> void:
 func _residents(people: PeopleScript, room: int) -> int:
 	var n := 0
 	for i in people.count():
-		if people.home_of(i) == room:
+		if people.home_of(i) == room and people.work_of(i) == PeopleScript.NONE:  # not a worker housed here (#83)
 			n += 1
 	return n
 
 
 func _has_place(t: Object, room: int) -> bool:
-	return CatalogueScript.is_condo(t.rooms.kind_of(room)) and not t.rooms.is_charred(room) and t.rooms.is_sold(room) and _residents(t.people, room) < t.rooms.people_in(room)
+	return CatalogueScript.is_condo(t.rooms.kind_of(room)) and not t.rooms.is_charred(room) and t.rooms.is_sold(room) and t.people.homes_in(room) < t.rooms.people_in(room)
 
 
 ## Makes two people a couple (lower id first). Public so tests can set one up.

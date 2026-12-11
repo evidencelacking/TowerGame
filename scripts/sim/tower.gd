@@ -17,6 +17,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const TripsScript := preload("res://scripts/sim/trips.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
+const HousingScript := preload("res://scripts/sim/housing.gd")
 const TenancyScript := preload("res://scripts/sim/tenancy.gd")
 const ApartmentsScript := preload("res://scripts/sim/apartments.gd")
 const RoutesScript := preload("res://scripts/sim/routes.gd")
@@ -116,7 +117,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 68  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 69  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -770,6 +771,7 @@ func _run_systems() -> void:
 	if clock.day_started:  # rent comes in daily (#261); the quarter's last day pays the remainder
 		districts.rebuild(grid, rooms)  # a district lifts rent, so it is found first, and today's news is posted (#295)
 		districts.announce(messages, tick)
+		HousingScript.update(self)  # workers live in condos from star 3 (#83)
 		rent.collect(rooms, people, ledger, tick, clock.quarter_started, rent_bonus_percent(), districts)
 		commerce.collect_rent(rooms, rent, ledger, tick, clock.quarter_started)
 		HelipadScript.collect(rooms, ledger, tick)  # landing fees while the pad is reachable (#409)
