@@ -44,8 +44,8 @@ static func run(check: Callable) -> void:
 
 static func _data(check: Callable) -> void:
 	check.call(ScenarioTable.ids() == ALL_IDS, "scenarios: three scenarios in the table")
-	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "quarters") == 12 and ScenarioTable.field(ScenarioTable.RESCUE, "quarters") == 8 and ScenarioTable.field(ScenarioTable.SKYLINE, "quarters") == 16, "scenarios: deadlines are 12, 8 and 16 quarters (years 3, 2 and 4)")
-	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "stars") == 3 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "banned") == ["office"] and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "funds") == 2000000, "scenarios: Hotel boom is 3 stars, no offices, $2,000,000")
+	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "quarters") == 16 and ScenarioTable.field(ScenarioTable.RESCUE, "quarters") == 6 and ScenarioTable.field(ScenarioTable.SKYLINE, "quarters") == 16, "scenarios: deadlines are 16, 6 and 16 quarters (year 4, 6 quarters, year 4)")
+	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "stars") == 3 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "max_count") == {"office": 5} and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "funds") == 2000000, "scenarios: Hotel boom is 3 stars, at most 5 offices, $2,000,000")
 	check.call(ScenarioTable.field(ScenarioTable.RESCUE, "stars") == 3 and ScenarioTable.field(ScenarioTable.RESCUE, "fail_funds_below") == -1000000, "scenarios: Rescue is 3 stars, lost below -$1,000,000")
 	check.call(ScenarioTable.field(ScenarioTable.SKYLINE, "floor") == 60 and ScenarioTable.field(ScenarioTable.SKYLINE, "population") == 500 and ScenarioTable.field(ScenarioTable.SKYLINE, "funds_over") == 0, "scenarios: Skyline is floor 60, 500 people, funds above zero")
 	for id in ScenarioTable.ids():
@@ -80,10 +80,28 @@ static func _limits(check: Callable) -> void:
 	var free := TowerSim.new(1)
 	free.floors.fill_span(2, 0, 399)
 	check.call(free.rooms.check_place(free.grid, free.floors, "office", 2, 20, 5)["reason"] == Rooms.OK, "scenarios: no scenario, no limits")
-	# The hotel boom's own row bans offices.
+	# A count limit: the third office is refused, the ghost says how many are allowed, a replace by another kind frees a place.
+	var capped := _tower({"quarters": 4, "max_count": {"office": 2}})
+	var office_index := Catalogue.IDS.find("office")
+	var first := capped.rooms.place_room(capped.grid, capped.floors, capped.ledger, 0, office_index, 3, 20, 5)
+	var second := capped.rooms.place_room(capped.grid, capped.floors, capped.ledger, 0, office_index, 3, 40, 5)
+	var third := capped.rooms.check_place(capped.grid, capped.floors, "office", 3, 60, 5)
+	check.call(first == Rooms.OK and second == Rooms.OK and third["reason"] == Rooms.COUNT_LIMIT, "scenarios: a count limit refuses the room past it (%d)" % third["reason"])
+	check.call(capped.rooms.check_place(capped.grid, capped.floors, "condo", 3, 60, 5)["reason"] == Rooms.OK, "scenarios: other kinds are not counted")
+	check.call(Ghost.evaluate(capped, "office", 3, 60, 5)["text"] == "This scenario allows at most 2 offices", "scenarios: the ghost says how many offices are allowed (%s)" % Ghost.evaluate(capped, "office", 3, 60, 5)["text"])
+	check.call(capped.rooms.check_replace(capped.grid, capped.floors, capped.ledger.balance, "condo", 3, 20, 5)["reason"] == Rooms.OK, "scenarios: replacing an office with a condo is fine")
+	capped.rooms.place_room(capped.grid, capped.floors, capped.ledger, 0, Catalogue.IDS.find("condo"), 3, 100, 5)
+	check.call(capped.rooms.check_replace(capped.grid, capped.floors, capped.ledger.balance, "office", 3, 100, 5)["reason"] == Rooms.COUNT_LIMIT, "scenarios: replacing a condo with a third office is refused")
+	capped.scenario.status = ScenarioScript.WON
+	check.call(capped.rooms.check_place(capped.grid, capped.floors, "office", 3, 60, 5)["reason"] == Rooms.OK, "scenarios: a finished scenario lifts the count limit")
+	# The hotel boom's own row allows five offices and no more.
 	var boom := ScenarioStart.build(ScenarioTable.HOTEL_BOOM)
 	boom.floors.fill_span(2, 0, 399)
-	check.call(boom.rooms.check_place(boom.grid, boom.floors, "office", 2, 20, 5)["reason"] == Rooms.BANNED_KIND and boom.rooms.check_place(boom.grid, boom.floors, "condo", 2, 20, 5)["reason"] == Rooms.OK, "scenarios: Hotel boom bans offices and allows condos")
+	var placed := 0
+	for n in 5:
+		if boom.rooms.place_room(boom.grid, boom.floors, boom.ledger, 0, office_index, 2, 20 + 10 * n, 5) == Rooms.OK:
+			placed += 1
+	check.call(placed == 5 and boom.rooms.check_place(boom.grid, boom.floors, "office", 2, 100, 5)["reason"] == Rooms.COUNT_LIMIT and boom.rooms.check_place(boom.grid, boom.floors, "condo", 2, 100, 5)["reason"] == Rooms.OK, "scenarios: Hotel boom allows five offices, then only condos and the rest (%d placed)" % placed)
 
 
 ## The goal wins at or before the deadline and never after; a missed deadline loses.
@@ -186,7 +204,9 @@ static func _save_load(check: Callable) -> void:
 	check.call(back.load_state(data) and back.scenario.id == ScenarioTable.HOTEL_BOOM and back.scenario.is_active() and back.scenario.start_index == t.scenario.start_index, "scenarios: a loaded save keeps its scenario")
 	check.call(back.state_hash() == t.state_hash(), "scenarios: the loaded tower hashes the same")
 	back.floors.fill_span(2, 0, 399)
-	check.call(back.rooms.check_place(back.grid, back.floors, "office", 2, 20, 5)["reason"] == Rooms.BANNED_KIND, "scenarios: a loaded save keeps its limits")
+	for n in 5:
+		back.rooms.place_room(back.grid, back.floors, back.ledger, 0, Catalogue.IDS.find("office"), 2, 20 + 10 * n, 5)
+	check.call(back.rooms.check_place(back.grid, back.floors, "office", 2, 100, 5)["reason"] == Rooms.COUNT_LIMIT, "scenarios: a loaded save keeps its limits")
 	var won := ScenarioStart.build(ScenarioTable.SKYLINE)
 	won.scenario.status = ScenarioScript.WON
 	won.scenario.score = 12345
@@ -218,7 +238,7 @@ static func _rescue(check: Callable) -> void:
 		if t.rooms.kind_of(id) == "office" and int(workers.get(id, 0)) == 0:
 			empty += 1
 	check.call(empty > 0, "scenarios: Rescue starts with empty offices (%d)" % empty)
-	check.call(t.scenario.elapsed_quarters(t.clock) == 0 and t.scenario.quarters_left(t.clock) == 8, "scenarios: Rescue's clock starts at its own beginning, 8 quarters")
+	check.call(t.scenario.elapsed_quarters(t.clock) == 0 and t.scenario.quarters_left(t.clock) == 6, "scenarios: Rescue's clock starts at its own beginning, 6 quarters")
 	for _i in 100:
 		t.step()
 	check.call(t.scenario.is_active(), "scenarios: the fixture runs on without ending")
@@ -237,7 +257,7 @@ static func _views(check: Callable) -> void:
 	var banner := ScenarioBanner.new()
 	banner.bind(t, null)
 	check.call(banner.line.visible and banner.line_label.text.contains("Hotel boom") and banner.line_label.text.contains("3 stars") and banner.line_label.text.contains("Time left"), "scenarios: the banner shows the goal and the time left (%s)" % banner.line_label.text)
-	check.call(banner.line_label.text.contains("3 years") and banner.line_label.text.contains("60 days"), "scenarios: the banner counts the time in years and days")
+	check.call(banner.line_label.text.contains("4 years") and banner.line_label.text.contains("80 days"), "scenarios: the banner counts the time in years and days")
 	check.call(not banner.is_card_showing(), "scenarios: no card while it runs")
 	t.stars = 3
 	t.scenario.judge(t.clock, 3, 100, 5, 1000000)

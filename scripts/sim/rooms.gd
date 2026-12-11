@@ -87,6 +87,7 @@ const RAMP_NOT_UNDER_LOBBY := 65  ## Parking ramp: the first goes on B1 under th
 const RAMP_NOT_BELOW_RAMP := 66  ## Parking ramp: a later ramp goes directly below a ramp.
 const BANNED_KIND := ScenarioScript.BANNED_KIND  ## The running scenario bans this room kind (#583).
 const FLOOR_CAP := ScenarioScript.FLOOR_CAP  ## The running scenario caps the tower below this floor (#583).
+const COUNT_LIMIT := ScenarioScript.COUNT_LIMIT  ## The running scenario allows no more of this kind (#583).
 const NEEDS_STARS := 83  ## The kind needs a higher star rating than the tower has (#513); the ghost shows "Needs N stars".
 const NOT_BASEMENT := 67  ## Parking ramps and spaces go below ground.
 const EXPRESS_NO_STOP := 68  ## Express stop: only lobbies and basements can be stops.
@@ -229,6 +230,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		return result
 	if scenario != null and scenario.refusal(kind, floor_number) != OK:
 		result["reason"] = scenario.refusal(kind, floor_number)
+		return result
+	if scenario != null and scenario.max_of(kind) >= 0 and _count_of_kind(kind, skip_id) >= scenario.max_of(kind):
+		result["reason"] = COUNT_LIMIT
 		return result
 	if _group_full(kind, skip_id):
 		result["reason"] = GROUP_FULL
@@ -593,6 +597,15 @@ func is_closed_up(grid: GridScript, id: int) -> bool:
 
 
 ## True when at least one room of the kind is placed.
+## How many rooms of kind stand, not counting skip_id (a room being replaced).
+func _count_of_kind(kind: String, skip_id: int = -1) -> int:
+	var count := 0
+	for id in _kind_of:
+		if id != skip_id and kind_of(id) == kind:
+			count += 1
+	return count
+
+
 func _has_kind(kind: String) -> bool:
 	for id in _kind_of:
 		if kind_of(id) == kind:
