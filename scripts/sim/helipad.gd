@@ -10,12 +10,13 @@ extends RefCounted
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 
-const DAILY_INCOME := 5000  ## Dollars a day (landing fees; not cut with the shop and hotel takings in #586); the upkeep is in the catalogue row.
+const DAILY_INCOME := 5000  ## Dollars a day (landing fees; booked at Ledger.DAILY_INCOME_PERCENT, #586); the upkeep is in the catalogue row.
 
 
 ## Credits one day's income when a reachable pad stands. Returns the dollars credited (0 for none).
 static func collect(rooms: RoomsScript, ledger: LedgerScript, at_tick: int) -> int:
 	if not rooms.helipad_reachable():
 		return 0
-	ledger.income(at_tick, DAILY_INCOME, rooms.helipad_id())
-	return DAILY_INCOME
+	var booked := LedgerScript.daily(DAILY_INCOME)  # 5 days a quarter now, not 3 (#586)
+	ledger.income(at_tick, booked, rooms.helipad_id())
+	return booked
