@@ -28,7 +28,7 @@ static func _add(t: TowerSim, kind: String, x: int) -> int:
 	var id := 900 + x
 	t.floors.fill_span(3, x, x + int(Catalogue.field(kind, "width")) - 1)
 	t.grid.place(id, 3, x, int(Catalogue.field(kind, "width")))
-	t.rooms._kind_of[id] = Catalogue.IDS.find(kind)
+	t.rooms._set_kind(id, Catalogue.IDS.find(kind))
 	return 0
 
 

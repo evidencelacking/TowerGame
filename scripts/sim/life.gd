@@ -354,7 +354,6 @@ func retire(t: Object) -> void:
 		var stays := -1
 		if t.rng.next_below(100) < retire_stay_percent:
 			var ids: Array[int] = t.rooms.room_ids()
-			ids.sort()
 			for room in ids:
 				if _has_place(t, room):
 					stays = t.people.add_person(room, PeopleScript.NONE, t.rng)

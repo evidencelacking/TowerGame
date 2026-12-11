@@ -93,7 +93,7 @@ static func _sim_notes(check: Callable) -> void:
 	check.call(t.looks.set_look(t.rooms, office, 2) == 0 and _noted(t, office), "room notes: choosing a look marks the room")
 
 	t.rooms.take_changed()
-	t._reach_sig = -1
+	t._reach_valid = false
 	t.rooms.cut_off[office] = true
 	t.refresh_reach()
 	check.call(not t.rooms.cut_off.has(office) and _noted(t, office), "room notes: a room that was cut off and is reached again is marked")

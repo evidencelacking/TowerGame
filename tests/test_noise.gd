@@ -61,7 +61,7 @@ static func run(check: Callable) -> void:
 	# Removal clears it next evaluation.
 	for id in [office_beside, office_above, office_below]:
 		check.call(t.grid.remove(id), "noise: removed office %d" % id)
-		t.rooms._kind_of.erase(id)
+		t.rooms._erase_kind(id)
 	check.call(NoiseSim.noise_at(t.grid, t.rooms, condo) == 0, "noise: removing the offices clears the noise")
 
 	# Same tower, same answer (pure).

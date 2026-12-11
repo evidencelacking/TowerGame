@@ -29,7 +29,7 @@ static func _place(t: TowerSim, kind: String, floor_number: int, x: int) -> int:
 ## Puts a kind that cannot be placed yet (hotel, communal) straight into the grid and kind table.
 static func _inject(t: TowerSim, id: int, kind: String, floor_number: int, x: int) -> void:
 	t.grid.place(id, floor_number, x, CatalogueScript.field(kind, "width"))
-	t.rooms._kind_of[id] = CatalogueScript.IDS.find(kind)
+	t.rooms._set_kind(id, CatalogueScript.IDS.find(kind))
 
 
 ## Sets the room's occupants (two) to the stress, adding them first if the room has none, and
@@ -92,7 +92,7 @@ static func run(check: Callable) -> void:
 	check.call(t4.quality(c4) == 200 - NoiseSim.STRESS_PER_NOISE_LEVEL * level, "complaints: noise lowers the grade by its stress")
 	check.call(NoiseSim.STRESS_PER_NOISE_LEVEL > 0, "complaints: noise stress is on")
 	check.call(t4.grid.remove(o4), "complaints: office removed")
-	t4.rooms._kind_of.erase(o4)
+	t4.rooms._erase_kind(o4)
 	check.call(t4.quality(c4) == 200 and t4.complaint_reason(c4) != Complaints.NOISE, "complaints: removing the source clears the noise and its stress")
 
 	# Distance: high travel stress and no other cause.

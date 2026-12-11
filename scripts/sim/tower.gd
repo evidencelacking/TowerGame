@@ -223,7 +223,10 @@ var commerce := CommerceScript.new()
 
 var _queue: Array[Command] = []
 var _parking_working: int = 0  ## Working parking spaces, found at most once a tick (derived, not saved).
-var _reach_sig: int = -1  ## What refresh_reach last saw (derived, not saved).
+var _reach_valid: bool = false  ## False until refresh_reach has run for the current rooms (derived, not saved).
+var _reach_floors: int = -1  ## The floors.revision, route_revision and layout_revision refresh_reach last saw.
+var _reach_route: int = -1
+var _reach_layout: int = -1
 var _parking_at: int = -1  ## The tick _parking_working was found at.
 
 
@@ -416,7 +419,7 @@ func repair_room(floor_number: int, x: int) -> int:
 		return paid
 	rooms.charred.erase(id)
 	rooms.note_changed(id)
-	_reach_sig = -1  # a repaired room is checked again
+	_reach_valid = false  # a repaired room is checked again
 	messages.add(tick, MessagesScript.ROOM_REPAIRED, CatalogueScript.IDS.find(kind), floor_number)
 	return RoomsScript.OK
 
@@ -430,12 +433,12 @@ func shut_outdoors() -> void:
 ## not saved: it reruns whenever the floors or the room list change (a placement, a bulldoze or a replacement gives a new
 ## id set), so a new link or a cut link takes effect on the next tick. Charred rooms are left to Rooms.is_charred.
 func refresh_reach() -> void:
-	var sig := (floors.revision * 1000003 + rooms.route_revision) * 1000003 + rooms.room_ids().size()
-	for id in rooms.room_ids():
-		sig = (sig * 31 + id) & 0x3fffffffffff
-	if sig == _reach_sig:
+	if floors.revision == _reach_floors and rooms.route_revision == _reach_route and rooms.layout_revision == _reach_layout and _reach_valid:
 		return
-	_reach_sig = sig
+	_reach_floors = floors.revision
+	_reach_route = rooms.route_revision
+	_reach_layout = rooms.layout_revision
+	_reach_valid = true
 	var was_cut_off := rooms.cut_off
 	rooms.cut_off = {}
 	if not floors.has_lobby():
@@ -1043,7 +1046,7 @@ func load_state(data: Dictionary) -> bool:
 		data = SaveMigrationScript.migrate(data, SAVE_VERSION)  # older saves are upgraded step by step (#395)
 		if data.is_empty():
 			return false
-	_reach_sig = -1  # the loaded rooms are checked afresh
+	_reach_valid = false  # the loaded rooms are checked afresh
 	for key in ["tick", "rng_state", "notes", "last_refusal"]:
 		if typeof(data.get(key)) != TYPE_INT:
 			return false

@@ -139,6 +139,8 @@ var route_revision: int = 0  ## Bumped by a change to a shaft's stops, which alt
 ## top is the other's bottom) the half that finds the cell taken sits here instead. Mostly empty.
 var links_over := GridScript.new()
 var _kind_of: Dictionary = {}  # occupant id -> index in RoomCatalogue.IDS
+var _ids_cache: Array[int] = []
+var _ids_cache_valid: bool = false
 var _sold: Dictionary = {}  # condo occupant id -> true once sold (sales come in M3; tests set it)
 var _next_id: int = FIRST_ID
 ## Room ids whose look-relevant state changed since the view last asked (#529): derived, never saved or hashed, so it
@@ -180,11 +182,28 @@ func has_room(id: int) -> bool:
 
 
 ## Ids of every placed room, ascending.
+## Cached (derived, not saved) until a room is placed or removed: callers must not mutate the result.
 func room_ids() -> Array[int]:
-	var ids: Array[int] = []
-	ids.assign(_kind_of.keys())
-	ids.sort()
-	return ids
+	if not _ids_cache_valid:
+		var fresh: Array[int] = []  # a new array, so a caller iterating the old one while rooms change is unaffected
+		fresh.assign(_kind_of.keys())
+		fresh.sort()
+		_ids_cache = fresh
+		_ids_cache_valid = true
+	return _ids_cache
+
+
+## Every write to _kind_of goes through these so the id cache and layout_revision stay honest.
+func _set_kind(id: int, kind_index: int) -> void:
+	_kind_of[id] = kind_index
+	_ids_cache_valid = false
+	layout_revision += 1
+
+
+func _erase_kind(id: int) -> void:
+	_kind_of.erase(id)
+	_ids_cache_valid = false
+	layout_revision += 1
 
 
 ## The catalogue id ("office", "condo") of a placed room, or "" if id is not a room.
@@ -379,14 +398,14 @@ func place_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at
 			_next_id += 1
 		grid.place(_next_id + 1, upper, x_left, width)
 		grid.place(_next_id, floor_number, x_left, width)
-		_kind_of[_next_id] = kind_index
+		_set_kind(_next_id, kind_index)
 		last_placed = _next_id
 		_next_id += 2
 		return OK
 	while _id_taken(grid, _next_id):
 		_next_id += 1
 	grid.place(_next_id, floor_number, x_left, width)
-	_kind_of[_next_id] = kind_index
+	_set_kind(_next_id, kind_index)
 	last_placed = _next_id
 	_next_id += 1
 	return OK
@@ -786,7 +805,7 @@ func _place_link(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, a
 		_next_id += 1
 	_put_link(_next_id, floor_number, x_left, width)
 	_put_link(_next_id + 1, floor_above(floor_number), x_left, width)
-	_kind_of[_next_id] = kind_index
+	_set_kind(_next_id, kind_index)
 	_next_id += 2
 	return OK
 
@@ -981,7 +1000,7 @@ func place_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, a
 		for column in range(x_left, x_left + width):
 			floors.mark_shaft(level, column)
 		level = floor_above(level)
-	_kind_of[_next_id] = kind_index
+	_set_kind(_next_id, kind_index)
 	_shafts[_next_id] = [span, bottom, x_left, [] as Array[int], _next_id]
 	_next_id += span
 	return OK
@@ -1654,7 +1673,7 @@ func bulldoze(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_t
 	if checked["refund"] > 0:
 		ledger.payout(at_tick, checked["refund"], id)
 	_remove_occupants(grid, floors, id)
-	_kind_of.erase(id)
+	_erase_kind(id)
 	charred.erase(id)
 	_sold.erase(id)
 	return OK
@@ -1669,7 +1688,7 @@ func destroy(grid: GridScript, floors: FloorsScript, id: int) -> bool:
 		return false
 	occupants_removed += people_in(id)
 	_remove_occupants(grid, floors, id)
-	_kind_of.erase(id)
+	_erase_kind(id)
 	charred.erase(id)
 	_sold.erase(id)
 	return true
@@ -1756,7 +1775,7 @@ func replace_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 		return SHORT_OF_FUNDS
 	occupants_removed += people_in(id)
 	_remove_occupants(grid, floors, id)
-	_kind_of.erase(id)
+	_erase_kind(id)
 	charred.erase(id)
 	_sold.erase(id)
 	layout_revision += 1
@@ -1765,7 +1784,7 @@ func replace_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 	while _id_taken(grid, _next_id):
 		_next_id += 1
 	grid.place(_next_id, floor_number, x_left, width)
-	_kind_of[_next_id] = kind_index
+	_set_kind(_next_id, kind_index)
 	_next_id += 1
 	layout_revision += 1
 	return OK
@@ -1846,7 +1865,7 @@ func join(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_tick:
 	occupants_removed += checked["occupants"]
 	for id: int in ids:
 		_remove_occupants(grid, floors, id)
-		_kind_of.erase(id)
+		_erase_kind(id)
 		charred.erase(id)
 		_sold.erase(id)
 	last_placed = _place_unit(grid, kind, checked["floor"], checked["x_left"])
@@ -1889,7 +1908,7 @@ func split(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_tick
 		ledger.payout(at_tick, checked["refund"], id)
 	occupants_removed += checked["occupants"]
 	_remove_occupants(grid, floors, id)
-	_kind_of.erase(id)
+	_erase_kind(id)
 	charred.erase(id)
 	_sold.erase(id)
 	split_ids = []
@@ -1905,7 +1924,7 @@ func _place_unit(grid: GridScript, kind: String, floor_number: int, x_left: int)
 	while _id_taken(grid, _next_id):
 		_next_id += 1
 	grid.place(_next_id, floor_number, x_left, width)
-	_kind_of[_next_id] = CatalogueScript.IDS.find(kind)
+	_set_kind(_next_id, CatalogueScript.IDS.find(kind))
 	_next_id += 1
 	layout_revision += 1
 	return _next_id - 1
@@ -1962,9 +1981,10 @@ func load_ints(ints: Array) -> bool:
 		return false
 	layout_revision += 1
 	_kind_of = {}
+	_ids_cache_valid = false
 	_sold = {}
 	for i in range(ints[1]):
-		_kind_of[ints[2 + 3 * i]] = ints[3 + 3 * i]
+		_set_kind(ints[2 + 3 * i], ints[3 + 3 * i])
 		if ints[4 + 3 * i] == 1:
 			_sold[ints[2 + 3 * i]] = true
 	occupants_removed = ints[2 + 3 * ints[1]]
