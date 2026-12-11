@@ -29,6 +29,16 @@ var lines: Array = []
 ## Percent of rent and hotel takings that reach the balance (difficulty, #380). Not saved: Tower sets it.
 var income_pct: int = 100
 
+## Percent of a per-day income that is booked (#586): the 20-day year has 5 days a quarter, not 3, so daily helipad,
+## hospital and theatre takings are cut to 3/5. Shop and food takings use Commerce.DAILY_TAKINGS_PERCENT (67) and hotel
+## nights Hotel.NIGHT_PERCENT (60) instead; rent, running costs and one-off events are not scaled. Unverified.
+const DAILY_INCOME_PERCENT := 60
+
+
+## A per-day income as it is booked: DAILY_INCOME_PERCENT of it (#586).
+static func daily(amount: int) -> int:
+	return amount * DAILY_INCOME_PERCENT / 100
+
 
 func _init(starting_funds: int = DEFAULT_STARTING_FUNDS) -> void:
 	_add(0, starting_funds, OPENING, 0)

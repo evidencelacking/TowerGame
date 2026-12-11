@@ -48,7 +48,7 @@ static func _put(t: TowerSim, kind: String, floor_number: int, x: int) -> int:
 static func _income_lines(t: TowerSim, room: int) -> int:
 	var n := 0
 	for line: Array in t.ledger.lines:
-		if line[2] == Ledger.INCOME and line[3] == room and line[1] == HelipadScript.DAILY_INCOME:
+		if line[2] == Ledger.INCOME and line[3] == room and line[1] == Ledger.daily(HelipadScript.DAILY_INCOME):
 			n += 1
 	return n
 
@@ -105,12 +105,12 @@ static func run(check: Callable) -> void:
 	var below := t.rooms.check_place(t.grid, t.floors, "helipad", -1, 130)
 	check.call(below["reason"] != Rooms.OK, "helipad: never below ground")
 
-	# Income: $5,000 a day through the ledger while reachable, none while cut off.
+	# Income: $3,000 a day (3/5 of $5,000, #586) through the ledger while reachable, none while cut off.
 	var reach := _tower(6)
 	var pad := reach.rooms.helipad_id()
 	reach.step()
 	check.call(pad != 0 and reach.rooms.helipad_reachable() and not reach.rooms.is_cut_off(pad), "helipad: stairs all the way up reach it")
-	check.call(HelipadScript.collect(reach.rooms, reach.ledger, reach.tick) == 5000 and _income_lines(reach, pad) == 1, "helipad: a reachable pad credits $5,000 through the ledger")
+	check.call(HelipadScript.collect(reach.rooms, reach.ledger, reach.tick) == 3000 and _income_lines(reach, pad) == 1, "helipad: a reachable pad credits $3,000 (3/5 of $5,000, #586) through the ledger")
 	var cut := _tower(4)
 	cut.step()
 	var cut_pad := cut.rooms.helipad_id()
