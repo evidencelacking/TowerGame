@@ -1,7 +1,7 @@
 extends RefCounted
 ## The slow cadence (#459): slow state checks run every Tower.SLOW_EVERY ticks, and a day's totals must still match the
 ## per-tick behaviour. REFERENCE was measured on main before the change (tools/cadence_metrics.gd, the mixed tower, seed 42,
-## three days from its start tick (only the first is run now)): rows of rent, hotel, sale, shop, complaints, grade A, B, C, total quality.
+## three days from its start tick): rows of rent, hotel, sale, shop, complaints, grade A, B, C, total quality.
 
 const Metrics := preload("res://tools/cadence_metrics.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
@@ -12,7 +12,7 @@ const REFERENCE: Array[Array] = [
 	[806586, 104000, 0, 0, 243, 326, 160, 0, 123355],
 	[806828, 34000, 0, 0, 507, 316, 170, 0, 117445],
 ]
-const DAYS := 1  ## Days measured: the first of the reference's three (was 3, #466; 2, #571). Day 1 holds the condo sale and the hotel check-ins.
+const DAYS := 3  ## Days measured: all of the reference's three. Day 1 holds the condo sale and the hotel check-ins. The day-end readout is the cost, so cadence_metrics shares one stress table (#571).
 const RENT_TOLERANCE_PERCENT := 1  ## Rent is collected daily from the same tenants: it should barely move.
 const HOTEL_TOLERANCE_PERCENT := 5  ## Over the measured days: a check-out lands a few minutes later, so one night may move a day.
 const COMPLAINT_TOLERANCE_PERCENT := 5
