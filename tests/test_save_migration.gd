@@ -10,6 +10,7 @@ const Pipe := preload("res://scripts/sim/pipe.gd")
 const Stall := preload("res://scripts/sim/stall.gd")
 const Festival := preload("res://scripts/sim/festival.gd")
 const RushReport := preload("res://scripts/sim/rush_report.gd")
+const TenantRequests := preload("res://scripts/sim/tenant_requests.gd")
 const Bench := preload("res://tools/bench_tower.gd")
 
 
@@ -29,6 +30,7 @@ static func _current() -> Dictionary:
 	t.stall.load_ints(Stall.rest_ints())
 	t.demands.load_ints([t.demands.state_ints()[0], 4, -1, 15])  # the v64 stagger state: an upgrade releases every demand (#558)
 	t.festival.load_ints(Festival.rest_ints())
+	t.tenant_requests.load_ints(TenantRequests.rest_ints())  # the v67 requests (#584): an upgrade starts them at rest
 	t.rush_report.load_ints(RushReport.rest_ints())  # the v66 report (#582): an upgrade starts it at rest, and the test tower is mid-rush
 	# The v55 looks (#516) are frozen from the rooms by the step: pin them to what the step appends.
 	t.looks.load_ints(Migration.upgrade_step(54, {"version": 54, "rooms": t.rooms.state_ints()})["looks"])
@@ -101,6 +103,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("new_year")  # #541
 		62:
 			out.erase("parade")  # #542
+		67:
+			out.erase("tenant_requests")  # #584
 		66:
 			out.erase("rush_report")  # #582
 		65:

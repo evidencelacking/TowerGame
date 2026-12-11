@@ -84,6 +84,9 @@ const FOURTH_POSTPONED := 86  ## Rain: the hosted show moves to tomorrow night.
 const DEMAND_COMING := 88  ## a: Demands id. A demand will open soon (early warning, #558).
 const FOURTH_TAKINGS := 87  ## a: extra customers the evening brought, b: 1 when hosted.
 const RUSH_REPORT := 90  ## a, b: RushReport.pack_a / pack_b (period and worst shaft, its average wait and the riders who gave up). A rush with riders ended (#582).
+const TENANT_ASKED := 91  ## a: TenantRequests.pack (request kind, person id), b: the floor. A tenant asks the owner for something (#584).
+const TENANT_MET := 92  ## a: TenantRequests.pack, b: floor * 1000000 + dollars paid. The ask was met in time.
+const TENANT_MISSED := 93  ## a: TenantRequests.pack, b: the floor. The deadline passed unmet.
 const FOURTH_REFUND := 89  ## a: dollars paid back. The roof deck was gone at 17:00 (or on the moved night): the host fee is refunded (#574).
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
