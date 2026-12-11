@@ -4,12 +4,18 @@ extends RefCounted
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Rent := preload("res://scripts/sim/rent.gd")
+const Evaluation := preload("res://scripts/sim/evaluation.gd")
 const Grades := preload("res://scripts/sim/grades.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
 const Messages := preload("res://scripts/sim/messages.gd")
 const TestTenancy := preload("res://tests/test_tenancy.gd")
 const TestOfficeDay := preload("res://tests/test_office_day.gd")
 const TestCondos := preload("res://tests/test_condos.gd")
+const TestApartments := preload("res://tests/test_apartments.gd")
+const TestAssisted := preload("res://tests/test_assisted_living.gd")
+const TestHotel := preload("res://tests/test_hotel.gd")
+const People := preload("res://scripts/sim/people.gd")
+const TestEvaluation := preload("res://tests/test_evaluation.gd")
 
 const QUARTER_TICKS := 7650  ## 3 days of 2,550 ticks.
 
@@ -105,6 +111,33 @@ static func run(check: Callable) -> void:
 	check.call(rough.grade(ra) == Grades.GRADE_C, "the lowest rent does not lift a terrible room out of C")
 	rough.rent.set_rent(rough.rooms, ra, Rent.DEFAULT_LEVEL)
 	check.call(rough.grade(ra) == Grades.GRADE_C and rough.state_hash() == terrible_hash, "toggling rent leaves the terrible state as it was")
+
+	# The same guard for every other graded kind with rent levels (the shops are not graded, condos are locked).
+	for kind in ["apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]:
+		var k: TowerSim = TestApartments._tower() if kind == "apartment" else (TestAssisted._tower() if kind == "assisted" else TestHotel._tower(1, kind, true))
+		var kid: int = k.rooms.room_ids()[0]
+		for n in k.rooms.people_in(kid):
+			k.people.add_person(kid, People.NONE, k.rng)
+		for i in k.people.count():
+			k.people.set_stress(i, People.STRESS_MAX)
+			k.grades._tripped[k.people.id_at(i)] = true
+		var k_hash := k.state_hash()
+		check.call(k.people.count() > 0 and k.grade(kid) == Grades.GRADE_C, "%s: maximum stress at the default rent is grade C" % kind)
+		k.rent.set_rent(k.rooms, kid, Rent.LEVEL_LOW)
+		check.call(k.grade(kid) == Grades.GRADE_C, "%s: the lowest rent does not lift a terrible room out of C" % kind)
+		k.rent.set_rent(k.rooms, kid, Rent.DEFAULT_LEVEL)
+		check.call(k.grade(kid) == Grades.GRADE_C and k.state_hash() == k_hash, "%s: toggling rent leaves the terrible state as it was" % kind)
+
+	# The lowest rent is no immunity: a terrible office still leaves after OFFICE_RED_DAYS red evaluations.
+	var lo := TestEvaluation._pair("office")
+	var lo_office: int = lo.rooms.room_ids()[0]
+	lo.rent.set_rent(lo.rooms, lo_office, Rent.LEVEL_LOW)
+	TestEvaluation._stress(lo, TestEvaluation.C_STRESS)
+	for day in Evaluation.OFFICE_RED_DAYS - 1:
+		lo.evaluate_tenants()
+		check.call(lo.people.workers_in(lo_office) == 6, "an office at the lowest rent stays through red day %d" % (day + 1))
+	lo.evaluate_tenants()
+	check.call(lo.people.workers_in(lo_office) == 0 and lo.rent_level(lo_office) == Rent.LEVEL_LOW, "an office at the lowest rent leaves after OFFICE_RED_DAYS red days")
 
 	# Refusals: condos are locked, bad levels, unknown rooms.
 	check.call(t.rent.set_rent(t.rooms, a, 4) == Rent.BAD_LEVEL and t.rent.set_rent(t.rooms, a, -1) == Rent.BAD_LEVEL, "levels outside 0 to 3 are refused")
