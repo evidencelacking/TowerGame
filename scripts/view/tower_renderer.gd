@@ -1,6 +1,7 @@
 class_name TowerRenderer
 extends Node2D
 const VC := preload("res://scripts/view/view_consts.gd")
+const PhotoTime := preload("res://scripts/view/photo_time.gd")
 const Suites := preload("res://scripts/view/suites.gd")
 const LobbyContent := preload("res://scripts/view/lobby_content.gd")
 const PeopleView := preload("res://scripts/view/people_view.gd")
@@ -1117,7 +1118,7 @@ func _follow_flypast() -> void:
 ## daylight has moved a step or the rain flag changed, so night falls in a few dozen steps a day.
 func _follow_sky() -> void:
 	SkyLook.set_rain(tower.weather.is_raining(tower.clock))  # the sim says when it rains (#221); the sky only draws it
-	var step := SkyLook.quantized(tower.clock.minute_of_day())
+	var step := SkyLook.quantized(PhotoTime.minute(tower))
 	if step == SkyLook.daylight and _seen_rain == SkyLook.rain:
 		return
 	SkyLook.daylight = step
@@ -1288,7 +1289,7 @@ func _draw() -> void:
 	var ground_y := Tower.Grid.FLOOR_MAX * VC.CELL_H  # bottom of floor 1, top of B1
 	var left := -MARGIN
 	var width := world.size.x + 2 * MARGIN
-	var minute := tower.clock.minute_of_day() if tower != null else 12 * 60
+	var minute := PhotoTime.minute(tower)
 	GraphicsStyle.current().sky(self, p, minute, left, world.position.y - MARGIN, width, ground_y, world.size.x)
 	draw_rect(Rect2i(left, ground_y, width, world.size.y - ground_y + MARGIN), p["earth"])
 	draw_rect(Rect2i(left, ground_y, width, 3), p["ground"])
