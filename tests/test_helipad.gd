@@ -90,7 +90,7 @@ static func run(check: Callable) -> void:
 	# The catalogue row and the build menu.
 	var row: Dictionary = Catalogue.row("helipad")
 	check.call(int(row["cost"]) == 400000 and Catalogue.star("helipad") == 3 and int(row["height"]) == 1, "helipad: $400,000, star 3, one floor")
-	check.call(Clock.DAYS_PER_QUARTER == 3 and int(row["upkeep"]) == 2000 * Clock.DAYS_PER_QUARTER, "helipad: $2,000 a day upkeep is $6,000 a quarter")
+	check.call(int(row["upkeep"]) == 6000, "helipad: the upkeep is $6,000 a quarter, whatever the quarter's length")
 	check.call(Rooms.PLACEABLE.has("helipad"), "helipad: it is placeable")
 	check.call(ToolbarScript.item_state("helipad", 2)["locked"] and not ToolbarScript.item_state("helipad", 3)["locked"], "helipad: locked before star 3, open at star 3")
 	check.call(String(ToolbarScript.TOOL_TIPS.get("helipad", "")).contains("$300,000") and Ghost.ROOM_TEXT.has(Rooms.ONE_HELIPAD), "helipad: the tooltip explains the hooks and the ghost explains the one-pad rule")

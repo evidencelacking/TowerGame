@@ -156,10 +156,10 @@ static func run(check: Callable) -> void:
 			left_tick = t.tick
 	check.call(left_at >= HotelScript.CHECK_OUT_FROM and left_at < HotelScript.CHECK_OUT_TO + 5, "guests check out between 7:00 and 10:00")
 	var lines := _hotel_lines(t)
-	check.call(lines.size() == 1 and lines[0][1] == 2000 and lines[0][3] == room, "one check-out pays $2,000 into the ledger under the hotel kind, referencing the room")
+	check.call(lines.size() == 1 and lines[0][1] == HotelScript.booked_night(2000) and lines[0][3] == room, "one check-out pays $2,000 (booked at the night percent) into the ledger under the hotel kind, referencing the room")
 	check.call(t.people.count() == 0 and t.population() == 0, "the guest has gone")
 	check.call(t.hotel.is_dirty(room) and t.hotel.dirty_since(room) == left_tick, "the room turned dirty at check-out (dirty-since tick)")
-	check.call(int(Finance.totals(t.ledger, Finance.quarter_of(left_tick)).get(LedgerScript.HOTEL, 0)) == 2000, "the finance report shows the hotel income by kind")
+	check.call(int(Finance.totals(t.ledger, Finance.quarter_of(left_tick)).get(LedgerScript.HOTEL, 0)) == HotelScript.booked_night(2000), "the finance report shows the hotel income by kind")
 	var dirty_logged := 0
 	for i in t.messages.count():
 		if t.messages.entry(i)[1] == Messages.ROOM_DIRTY and t.messages.entry(i)[2] == room:
@@ -198,7 +198,7 @@ static func run(check: Callable) -> void:
 	if twin != null:
 		_step_to(twin, 11 * 60, 1)
 		var twin_lines := _hotel_lines(twin)
-		check.call(twin_lines.size() == 1 and twin_lines[0][1] == 4000 and twin.people.count() == 0, "a twin pays $4,000 once, for the room")
+		check.call(twin_lines.size() == 1 and twin_lines[0][1] == HotelScript.booked_night(4000) and twin.people.count() == 0, "a twin pays $4,000 once, for the room")
 
 	# Suite: no parking space, no guests; with one, $8,000 and the space is held for the night.
 	var no_park := _booked("hotel_suite", true, false, meta)
@@ -208,7 +208,7 @@ static func run(check: Callable) -> void:
 	if suite != null:
 		_step_to(suite, 11 * 60, 1)
 		var suite_lines := _hotel_lines(suite)
-		check.call(suite_lines.size() == 1 and suite_lines[0][1] == 8000 and suite.hotel.parking_free() == 1, "a suite pays $8,000 once and frees the space")
+		check.call(suite_lines.size() == 1 and suite_lines[0][1] == HotelScript.booked_night(8000) and suite.hotel.parking_free() == 1, "a suite pays $8,000 once and frees the space")
 
 	# No check-in after the cutoff: a tower first running at 23:10 stays empty all night.
 	var late := _tower(5, "hotel_single", true)

@@ -30,7 +30,7 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 	if not floors.has_lobby():
 		return
 	var entry_x := floors.lobby_span()[0]  # left-edge entry
-	var leasing := clock.day_of_week() != Clock.WE and minute < LEASE_END
+	var leasing := clock.is_weekday() and minute < LEASE_END
 	var selling := minute >= SALE_RESUME and minute < SALE_STOP
 	if not leasing and not selling:
 		return  # nothing to do: no pass over the people or the rooms

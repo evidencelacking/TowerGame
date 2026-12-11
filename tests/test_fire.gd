@@ -89,7 +89,7 @@ static func run(check: Callable) -> void:
 		bare.step()
 	check.call(bare.events.rolls > 0 and bare.events.open_count() == 0 and bare.fire.burning_rooms().is_empty(), "no fire without a security office")
 	_put(bare, "security", 3, 100)
-	check.call(bare.fire.chance(bare.rooms) == FireScript.CHANCE and FireScript.CHANCE * 6 / 1000 == 4, "with an office the odds are about 4% a day (670 per 100,000 per period)")
+	check.call(bare.fire.chance(bare.rooms) == FireScript.CHANCE and FireScript.CHANCE * 6 / 1000 == 2, "with an office the odds are about 2.4% a day (402 per 100,000 per period)")
 	var young := _tower(1)
 	young.stars = 2
 	_put(young, "security", 3, 100)

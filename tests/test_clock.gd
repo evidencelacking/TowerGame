@@ -83,16 +83,26 @@ static func run(check: Callable) -> void:
 		previous = now
 	check.call(forward and wraps == 1, "the minute of day never runs backwards, night included, and wraps once at midnight")
 
-	# Days: WD1 to WD2 to WE to the next quarter's WD1.
+	# Days: WD1 to WD4, then WE, then the next quarter's WD1 (#586).
 	var days := Clock.new()
-	_advance(days, _day_ticks())
-	check.call(days.day_of_week() == Clock.WD2 and days.quarter() == 1, "WD1 is followed by WD2")
-	_advance(days, _day_ticks())
-	check.call(days.day_of_week() == Clock.WE and days.quarter() == 1, "WD2 is followed by WE")
+	var order: Array[int] = [Clock.WD2, Clock.WD3, Clock.WD4, Clock.WE]
+	for want in order:
+		_advance(days, _day_ticks())
+		check.call(days.day_of_week() == want and days.quarter() == 1, "each day is followed by the next one of the week (day %d)" % want)
 	_advance(days, _day_ticks())
 	check.call(_state(days) == [1, 2, Clock.WD1, 1, 5, 0], "WE is followed by WD1 of the next quarter")
+	# Day types: the helpers say what a day is, so rules never key on a number.
+	var types := Clock.new()
+	var shape: Array[Array] = []
+	for _d in Clock.DAYS_PER_QUARTER:
+		shape.append([types.is_quarter_start(), types.is_weekday(), types.is_last_weekday(), types.is_weekend()])
+		_advance(types, _day_ticks())
+	check.call(shape == [[true, true, false, false], [false, true, false, false], [false, true, false, false], [false, true, true, false], [false, false, false, true]], "day types: WD1 is the quarter start, WD1 to WD4 are weekdays, WD4 the last weekday, WE the weekend")
+	check.call([Clock.day_from_v64(0), Clock.day_from_v64(1), Clock.day_from_v64(2)] == [Clock.WD1, Clock.WD4, Clock.WE], "migration: an old day keeps its day type (WD1, WD2 to the last weekday, WE)")
+	check.call([Clock.day_count_from_v64(0), Clock.day_count_from_v64(1), Clock.day_count_from_v64(2), Clock.day_count_from_v64(3), Clock.day_count_from_v64(11), Clock.day_count_from_v64(-1)] == [0, 3, 4, 5, 19, -1], "migration: an old sim day count lands on the same day type in the 20-day year")
+	check.call(Clock.DAYS_PER_QUARTER == 5 and Clock.DAYS_PER_YEAR == 20, "a quarter is 5 days and a year 20")
 
-	# Q4 WE rolls to year+1 Q1 WD1, and a year is exactly 12 days.
+	# Q4 WE rolls to year+1 Q1 WD1, and a year is exactly 20 days.
 	var year := Clock.new()
 	var day_changes := 0
 	var last_day := year.day_of_week()
@@ -102,10 +112,10 @@ static func run(check: Callable) -> void:
 		if year.day_of_week() != last_day:
 			day_changes += 1
 			last_day = year.day_of_week()
-	check.call(_state(year).slice(0, 4) == [1, 4, Clock.WE, 6] and year.ticks_in_period() == Clock.PERIOD_6_TICKS - 1, "one tick before 12 days is the last tick of Q4 WE")
+	check.call(_state(year).slice(0, 4) == [1, 4, Clock.WE, 6] and year.ticks_in_period() == Clock.PERIOD_6_TICKS - 1, "one tick before 20 days is the last tick of Q4 WE")
 	year.advance()
 	check.call(_state(year) == [2, 1, Clock.WD1, 1, 5, 0], "Q4 WE rolls to year 2, Q1, WD1")
-	check.call(day_changes == 11, "a year has 12 days (11 day changes, then the year rolls)")
+	check.call(day_changes == 19, "a year has 20 days (19 day changes, then the year rolls)")
 
 	# The quarter-start flag fires on the tick WD1 begins, exactly once per quarter.
 	var quarters := Clock.new()

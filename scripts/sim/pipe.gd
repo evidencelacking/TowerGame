@@ -35,8 +35,8 @@ const Rng := preload("res://scripts/sim/sim_rng.gd")
 const SEED_SALT := 0x50495045  ## "PIPE".
 const KIND := 104  ## The event kind id (fire 101, threat 102, VIP 103).
 const MIN_STARS := 2
-const ONE_DAY_IN := 20  ## A day rolls 1 in this for a burst.
-const COOLDOWN_TICKS := 3 * EventsScript.DAY_TICKS  ## At least one quarter between bursts.
+const ONE_DAY_IN := 33  ## A day rolls 1 in this for a burst (1 in 20 x 5/3: the same yearly count in a 20-day year, #586).
+const COOLDOWN_TICKS := ClockScript.DAYS_PER_QUARTER * EventsScript.DAY_TICKS  ## At least one quarter between bursts.
 const NOTICE_TICKS := 200  ## About 80 game minutes to answer; then the default (ignore) applies.
 const PLUMBER_COST := 25000
 const MAINT_PERIODS := 2
@@ -128,7 +128,7 @@ func columns() -> Array[int]:
 
 ## The card's kind. Manual: Events never rolls it. Labels follow whether a housekeeping room is in reach.
 func kind() -> Dictionary:
-	return {"id": KIND, "class": EventsScript.ORDINARY, "manual": true, "choices": 3, "timeout": NOTICE_TICKS, "floor": 0,
+	return {"id": KIND, "class": EventsScript.ORDINARY, "manual": true, "paced": true, "choices": 3, "timeout": NOTICE_TICKS, "floor": 0,
 		"default": CHOICE_IGNORE, "costs": [0, plumber_cost(), 0], "title": "Burst pipe", "dynamic": _live_texts,
 		"text": "A pipe burst in a room and the water is spreading down one floor each period. Wet rooms are closed to hotel, shop and food takings for a day. An emergency plumber (%s) stops it at once; your own maintenance (free) stops it in two periods but needs a housekeeping room within 5 floors; ignore it and it spreads until a floor with no rooms below, or the lobby." % Difficulty.money(plumber_cost()),
 		"ignored": "The water keeps spreading down until a floor with no rooms, or the lobby."}

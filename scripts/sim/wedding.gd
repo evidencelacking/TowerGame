@@ -82,7 +82,7 @@ func check(gate_holds: bool, clock: ClockScript, messages: MessagesScript, at_ti
 	_phase = SCHEDULED
 	var quarter := clock.quarter()
 	var year := clock.year()
-	if clock.day_of_week() == ClockScript.WE:  # today's weekend is already under way: the next one
+	if clock.is_weekend():  # today's weekend is already under way: the next one
 		quarter += 1
 		if quarter > ClockScript.QUARTERS_PER_YEAR:
 			quarter = 1
@@ -97,7 +97,7 @@ func tick(clock: ClockScript, fire: bool, cathedral_ok: bool, lobby_crowd: int, 
 		if _phase == DAY:
 			_phase = IDLE  # the day ended without a result: it is tried again at the next check
 			_arrived = 0
-		elif _phase == SCHEDULED and clock.day_of_week() == ClockScript.WE:
+		elif _phase == SCHEDULED and clock.is_weekend():
 			_phase = DAY
 			_arrived = 0
 	if _phase != DAY:

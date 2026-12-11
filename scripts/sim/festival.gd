@@ -2,10 +2,10 @@ class_name Festival
 extends RefCounted
 ## Street festival (M9 9.12, #474): our own event, no original equivalent. Integers only.
 ##
-## When it happens: its own PCG32 stream (seed XOR SEED_SALT), one draw when WD2 begins (the weekday before the weekend),
+## When it happens: its own PCG32 stream (seed XOR SEED_SALT), one draw when the last weekday (WD4, the day before the weekend) begins,
 ## whatever else is true. A draw of 0 in `one_in` (1 in 4) arms a festival when the tower has MIN_STARS stars and
 ## MIN_SHOPS food or shop rooms, it is not the fourth quarter (the fly-past owns Q4) and the year's cap is not used up
-## (YEARLY_CAP a year: with three weekends a year outside Q4 that is about once a year). While armed on WD2 the card opens
+## (YEARLY_CAP a year: with three weekends a year outside Q4 that is about once a year). While armed on the last weekday the card opens
 ## (Events.open, manual kind 106, floor 1: the lobby is where the crowd lands) and stays open until 04:00 that night, so the
 ## owner can answer all day; the weekend begins at 05:00.
 ##
@@ -24,7 +24,7 @@ extends RefCounted
 ## UNVERIFIED tunable.
 ##
 ## Saved: the stream, the phase, the open card's id, the level (0 none, 1 ignore, 2 sponsor), whether a festival is armed for
-## WD2, and the year and count of festivals held (for the yearly cap). The yearly numbers are UNVERIFIED tunables.
+## the last weekday, and the year and count of festivals held (for the yearly cap). The yearly numbers are UNVERIFIED tunables.
 
 const EventsScript := preload("res://scripts/sim/events.gd")
 const MessagesScript := preload("res://scripts/sim/messages.gd")
@@ -37,7 +37,7 @@ const SEED_SALT := 0x46455354  ## "FEST".
 const KIND := 106
 const MIN_STARS := 3
 const MIN_SHOPS := 4
-const ONE_IN := 4  ## A WD2 rolls this for a festival that weekend.
+const ONE_IN := 4  ## The last weekday rolls this for a festival that weekend.
 const YEARLY_CAP := 1
 const SPONSOR_COST := 50000
 const SPONSOR_PERCENT := 60
@@ -139,13 +139,12 @@ func tick(clock: ClockScript, stars: int, people: PeopleScript, events: EventsSc
 		if _phase == ACTIVE:
 			_phase = IDLE
 			_level = LEVEL_NONE
-		var day := clock.day_of_week()
-		if day == ClockScript.WD2:
-			var draw := _rng.next_below(maxi(1, one_in))  # one draw a WD2, always
+		if clock.is_last_weekday():
+			var draw := _rng.next_below(maxi(1, one_in))  # one draw on the last weekday, always
 			_armed = draw == 0
 		else:
 			_armed = false
-			if day == ClockScript.WE and _phase == NOTICE:
+			if clock.is_weekend() and _phase == NOTICE:
 				_begin(events, messages, clock, at_tick)
 	if _armed and _phase == IDLE and slow:
 		_announce(clock, stars, events, messages, at_tick)

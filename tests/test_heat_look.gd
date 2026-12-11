@@ -2,6 +2,7 @@ extends RefCounted
 ## Heat-map overlays (#376): the colour at the ends and midpoint of both scales, the mode cycle, the legend,
 ## and income and mood read from a tower without changing it.
 
+const Clock := preload("res://scripts/sim/clock.gd")
 const Look := preload("res://scripts/view/heat_look.gd")
 const TestEvaluation := preload("res://tests/test_evaluation.gd")
 const TestPests := preload("res://tests/test_pests.gd")
@@ -185,7 +186,7 @@ static func _in_a_tower(check: Callable) -> void:
 	var base: int = Look.income_by_room(t).get(office, 0)
 	t.ledger.income(t.tick, 9000, office)
 	var per_day: int = int(Look.income_by_room(t).get(office, 0)) - base
-	check.call(per_day == 3000, "heat: 9000 of rent in the quarter adds 3000 a day (%d)" % per_day)
+	check.call(per_day == 9000 / Clock.DAYS_PER_QUARTER, "heat: 9000 of rent in the quarter adds a fifth a day (%d)" % per_day)
 	var found := false
 	for room: Dictionary in Look.painted_rooms(t, Look.INCOME):
 		if room["id"] == office:

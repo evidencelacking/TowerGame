@@ -83,7 +83,7 @@ static func step(t: Tower, mark: Callable) -> void:
 			t.messages.add(t.tick, MessagesScript.TRIP_UNREACHABLE, t.trips.blocked_transfers)
 		t.trips.blocked_transfers = 0
 	mark.call("grades")
-	t.rooms.schedule_slot = RoomsScript.slot_for(t.clock.day_of_week() == ClockScript.WE, t.clock.period())
+	t.rooms.schedule_slot = RoomsScript.slot_for(t.clock.is_weekend(), t.clock.period())
 	CarsScript.tick(t.rooms)
 	mark.call("cars")
 	t.trips.collect_arrivals(t.floors, t.rooms, t.grid, t.people)

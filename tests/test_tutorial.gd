@@ -55,7 +55,7 @@ static func _build_floor(tower: TowerSim, f: int, food: bool = false) -> void:
 ## The scripted run, all through normal commands: lobby, floor with offices, elevator with a car, fast food and
 ## condos, then a floor a day while money lasts, until 2 stars. Steps `tutorial` (if any) after every tick, and
 ## returns the lowest balance seen. `days` caps the run; `marks` gets the state hash after each day.
-static func play(tower: TowerSim, tutorial: Tutorial = null, days: int = 40, marks: Dictionary = {}) -> int:
+static func play(tower: TowerSim, tutorial: Tutorial = null, days: int = 70, marks: Dictionary = {}) -> int:
 	var lowest := tower.ledger.balance
 	_lobby(tower)
 	_run(tower, 2, tutorial)
@@ -138,7 +138,7 @@ static func run(check: Callable) -> void:
 	var tower := TowerSim.new(Tutorial.SEED)
 	var tutorial := Tutorial.new()
 	var marks := {}
-	var lowest := play(tower, tutorial, 40, marks)
+	var lowest := play(tower, tutorial, 70, marks)
 	check.call(tutorial.finished and not tutorial.is_active(), "tutorial: the scripted run completes the tutorial")
 	check.call(tower.permanent_population() >= 300 and tower.stars == 2, "tutorial: the scripted run reaches 300 people and 2 stars")
 	check.call(lowest > 100000, "tutorial: the scripted run never runs short of money (lowest %d)" % lowest)

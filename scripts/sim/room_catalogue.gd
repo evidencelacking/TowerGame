@@ -272,7 +272,7 @@ const _ROWS: Dictionary = {
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
 	# Helicopter pad (#409, our own kind): one per tower, on the roof (the observation deck's top-floor rule), star 3.
-	# Upkeep is $2,000 a day; RunningCosts charges per quarter (Clock.DAYS_PER_QUARTER = 3 days), so $6,000 a quarter.
+	# Upkeep is $6,000 a quarter (RunningCosts charges per quarter, and a quarter stayed $6,000 when it grew from 3 to 5 days, #586).
 	# Its hooks (fire rescue, VIP air arrival, daily income, noise) are in fire.gd, vip.gd, helipad.gd and noise.gd.
 	"helipad": {"upkeep": 6000, "width": 16, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,

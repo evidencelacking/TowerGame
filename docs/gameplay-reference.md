@@ -35,6 +35,8 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-12-09 | Medical and security share a limit of 15 per tower (the original gave 10 or 8) (#561) |
 | 2026-12-09 | A floor-1 food or shop room must touch the lobby, directly or through a chain of floor-1 shops; a free-standing one is refused, and bulldozing a shop that would strand others is refused (#549, #561) |
 | 2026-12-09 | Fourth of July onlookers are ours, not source-verified, tune later: 75% of a space's width, cap 48, the city show half, from 20:00 (#561) |
+| 2026-12-10 | Ours differs: a quarter is 4 weekdays (WD1 to WD4) and 1 weekend day (WE), so a year is 20 days, not 12 (#586). Rules key on a day type, never a day number: quarter start (WD1: rent, renewals), last weekday (WD4: the day before the weekend), any weekday (WD1 to WD4) and weekend (WE). Rent and running costs stay per quarter; daily shop and food takings are booked at 67% and hotel nights at 60%, and per-day event odds are cut to 3/5 (burst pipe 1 in 33), so a year pays and strikes about as before. Unverified, tuned by test |
+| 2026-12-10 | Ours: event pacing (#586). A random card (burst pipe, stuck elevator, VIP) does not open within 1 day of another random card opening; a blocked roll is skipped, never queued. Fire and bomb threats bypass the gap, then set it. Fixed-date events (festival, parade, Fourth of July, New Year's Eve) are exempt and do not set it |
 | 2026-12-04 | The metro stays at star 3 (the original was star 4) |
 | 2026-12-04 | Metro visitors shop anywhere in the tower; the original limits them to underground shops |
 | 2026-12-04 | Offices leave after 2 days in the red (the original is 1 day): `evaluation.gd OFFICE_RED_DAYS`. Condo mood `LEAVE_DAYS` 5 is also our own number |
@@ -45,18 +47,18 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 ## Time
 
 - A day has 6 periods; the clock runs fast at night and slow at rush hours (M p26).
-- A week is 2 weekdays (WD) and 1 weekend day (WE); each week is a quarter; 4 quarters a year,
-  so a year is 12 days (M, F). A game starts at 5:00 on 1st WD, 1Q, year 1 (F).
+- The original's week is 2 weekdays (WD) and 1 weekend day (WE); each week is a quarter; 4 quarters a year,
+  so a year is 12 days (M, F). Ours differs: 4 WD and 1 WE a quarter, a 20-day year (owner, #586). A game starts at 5:00 on 1st WD, 1Q, year 1 (F).
 - The manual's simulation model uses 300 frames a period as an illustration, not a real tick
   count (M p62). Our ticks per period are our own constants, unverified and tunable (owner, #2).
 - Offices are empty on weekends; shops and food do most weekend trade (K, I).
-- Office rent arrives at the start of each quarter, on the 1st WD (K, S). V puts the renewal
+- Office rent arrives at the start of each quarter, on the first weekday (K, S). V puts the renewal
   at 5:00 that day (*unverified*; V hedges).
 - Office workers eat lunch at fast food if available and leave the tower if not (V). No source reports a direct penalty for a missed lunch; our NO_FOOD penalty (#439) is our own design, unverified.
 - Condos do not sell between 21:00 and 7:00; offices lease only until 13:00 on weekdays (V).
-- Some events happen only on the 1st WD or only on the weekend (F). Known: rent on the 1st WD
-  (K, S); the wedding and the weekend shop and food trade on WE (M p28, W, K, I). Any other
-  WD1-only events are unverified.
+- Some events happen only on the first weekday of a quarter or only on the weekend (F). Known: rent on the quarter's
+  first weekday (K, S); the wedding and the weekend shop and food trade on the weekend day (M p28, W, K, I). Any other
+  quarter-start-only events are unverified. Ours key on a day type (quarter start, any weekday, last weekday, weekend), not a day number (#586).
 
 ## Money
 
@@ -198,9 +200,9 @@ happens from its own seeded stream and opens a manual card (#472 to #474):
 
 | Event | What happens | Our values |
 |---|---|---|
-| Burst pipe | A pipe bursts in a room on floor 3 or higher; water drops one floor a period; wet rooms lose that day's hotel, shop and food takings only (no refund, eviction or stress) | 2 stars; 1 day in 20, a quarter apart; plumber $25,000 (stops at once), own maintenance (free, 2 periods, housekeeping within 5 floors), ignore (default) |
+| Burst pipe | A pipe bursts in a room on floor 3 or higher; water drops one floor a period; wet rooms lose that day's hotel, shop and food takings only (no refund, eviction or stress) | 2 stars; 1 day in 33, a quarter apart; plumber $25,000 (stops at once), own maintenance (free, 2 periods, housekeeping within 5 floors), ignore (default) |
 | Stuck elevator | A local car with riders stalls in a rush; its riders' stress climbs; the shaft's other cars run on; passenger locals only for now | 2 stars and 2+ passenger shafts; one stall per shaft per day; rescue crew $10,000 (back in a period), routine repair (free, out for the day, default) |
-| Street festival | Announced on the weekday before a weekend; outside visitors rise that day, never counted as population or stars (#456) | 3 stars, 4+ food or shop rooms, not Q4; 1 in 4 a weekend, one a year; sponsor $50,000 (+60%), ignore (+20%, default) |
+| Street festival | Announced on the last weekday before a weekend; outside visitors rise that day, never counted as population or stars (#456) | 3 stars, 4+ food or shop rooms, not Q4; 1 in 4 a weekend, one a year; sponsor $50,000 (+60%), ignore (+20%, default) |
 
 ## Known quirks, cheats and exploits
 

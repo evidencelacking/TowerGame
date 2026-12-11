@@ -5,7 +5,7 @@ extends RefCounted
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const Bench := preload("res://tools/bench_tower.gd")
-const QUARTER_TICKS := 3 * 2550  ## Three days of the six clock periods.
+const QUARTER_TICKS := 5 * 2550  ## Five days of the six clock periods (#586).
 const Driver := preload("res://scripts/view/sim_driver.gd")
 
 ## Files of this run only (process id and clock), so two test runs at once never share one.
@@ -43,7 +43,7 @@ static func run(check: Callable) -> void:
 	SaveFiles.autosave_template = "user://test_autosave_%s_%%d.sav" % _run_id
 	var t := _busy()
 	var quarters := 0
-	while quarters < 2 and t.tick < 20000:
+	while quarters < 2 and t.tick < 40000:
 		t.step()
 		if t.clock.quarter_started:
 			quarters += 1

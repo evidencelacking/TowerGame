@@ -21,7 +21,7 @@ const RoomInfo := preload("res://scripts/view/room_info.gd")
 const DAY_TICKS := 2550
 const KINDS: Array[String] = ["emergency_room", "operating_room", "imaging", "patient_ward"]
 ## state_hash of old_tower_hash() taken on main before the hospital existed (office, condo, clinic, medical, assisted).
-const OLD_TOWER_HASH := -6431691807362527230
+const OLD_TOWER_HASH := 1501624790990038271  ## Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
 
 
 static func _place(t: TowerSim, kind: String, floor_number: int, x: int) -> int:

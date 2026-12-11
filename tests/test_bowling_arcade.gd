@@ -147,9 +147,9 @@ static func run(check: Callable) -> void:
 	check.call(Commerce.entry_takings("arcade", 0) == -1000 and Commerce.entry_takings("arcade", 20) == 20 * 60 - 1000, "arcade: $60 a player, $1,000 wages")
 	check.call(Commerce.ENTRY_FEES["arcade"][0] < Commerce.ENTRY_FEES["bowling"][0] and Commerce.ENTRY_FEES["arcade"][1] < Commerce.ENTRY_FEES["bowling"][1], "arcade: cheaper and lower income than the alley")
 	var paid := _settle(we)
-	check.call(paid == Commerce.entry_takings("bowling", we_came), "bowling: a weekend evening credits its entry fees less wages (%d)" % paid)
+	check.call(paid == Commerce.booked_daily(Commerce.entry_takings("bowling", we_came)), "bowling: a weekend evening credits its entry fees less wages (%d)" % paid)
 	var wd_paid := _settle(wd)
-	check.call(wd_paid == Commerce.entry_takings("bowling", wd_came) and paid > wd_paid, "bowling: the weekend pays more than a weekday (%d against %d)" % [paid, wd_paid])
+	check.call(wd_paid == Commerce.booked_daily(Commerce.entry_takings("bowling", wd_came)) and paid > wd_paid, "bowling: the weekend pays more than a weekday (%d against %d)" % [paid, wd_paid])
 	var line := 0
 	for ledger_line: Array in we.ledger.lines:
 		if ledger_line[3] == _room(we, "bowling") and ledger_line[1] == paid:
@@ -157,7 +157,7 @@ static func run(check: Callable) -> void:
 	check.call(line == 1, "bowling: the takings land on the room's own shop line")
 	check.call(we.commerce.customers_last_day(_room(we, "bowling")) == we_came, "bowling: the day's visitors are kept for the grade")
 	var arc_paid := _settle(weekend_pm)
-	check.call(arc_paid == Commerce.entry_takings("arcade", we_pm) and arc_paid > 0, "arcade: a weekend day credits its entry fees less wages (%d)" % arc_paid)
+	check.call(arc_paid == Commerce.booked_daily(Commerce.entry_takings("arcade", we_pm)) and arc_paid > 0, "arcade: a weekend day credits its entry fees less wages (%d)" % arc_paid)
 
 	# The grade, like other commercial rooms.
 	check.call(Commerce.grade_of_customers("bowling", 24) == Grades.GRADE_A and Commerce.grade_of_customers("bowling", 12) == Grades.GRADE_B and Commerce.grade_of_customers("bowling", 3) == Grades.GRADE_C, "bowling: graded A, B or C by the day's visitors")
@@ -195,7 +195,7 @@ static func run(check: Callable) -> void:
 	for k in 600:
 		s.step()
 	var saved := s.save()
-	check.call(int(saved["version"]) == TowerSim.SAVE_VERSION and TowerSim.SAVE_VERSION == 64, "save: version 64")
+	check.call(int(saved["version"]) == TowerSim.SAVE_VERSION and TowerSim.SAVE_VERSION == 65, "save: version 65")
 	var copy := TowerSim.new(1, 1)
 	check.call(copy.load_state(saved) and copy.state_hash() == s.state_hash(), "save: the loaded tower matches the original")
 	check.call(_room(copy, "bowling") == _room(s, "bowling") and copy.rooms.kind_of(_room(copy, "arcade")) == "arcade" and copy.commerce.customers_today(_room(copy, "bowling")) == s.commerce.customers_today(_room(s, "bowling")), "save: both rooms and the day's visitors survive")

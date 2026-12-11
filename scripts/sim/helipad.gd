@@ -10,7 +10,7 @@ extends RefCounted
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 
-const DAILY_INCOME := 5000  ## Dollars a day (landing fees); the $2,000 a day upkeep is in the catalogue row.
+const DAILY_INCOME := 5000  ## Dollars a day (landing fees; not cut with the shop and hotel takings in #586); the upkeep is in the catalogue row.
 
 
 ## Credits one day's income when a reachable pad stands. Returns the dollars credited (0 for none).

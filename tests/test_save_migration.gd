@@ -2,6 +2,7 @@ extends RefCounted
 ## Save migration (#395): every SAVE_VERSION has a step, each step upgrades a hand-reversed older
 ## save exactly, and an upgraded save loads as the same tower.
 
+const Clock := preload("res://scripts/sim/clock.gd")
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Migration := preload("res://scripts/sim/save_migration.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
@@ -98,6 +99,15 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("new_year")  # #541
 		62:
 			out.erase("parade")  # #542
+		65:
+			var clock: Array = out["clock"]
+			clock[2] = 0 if clock[2] == 0 else (1 if clock[2] == Clock.LAST_WEEKDAY else 2)  # the test tower sits on WD1, WD4 or WE only
+			(out["events"] as Array).remove_at(5)  # the last random card tick (#586)
+			for key: String in ["vip", "new_year", "demands"]:
+				var at_list: Array = {"vip": [2, 3, 7], "new_year": [1], "demands": [2]}[key]
+				for at: int in at_list:
+					var n: int = (out[key] as Array)[at]
+					(out[key] as Array)[at] = n if n < 0 else (n / Clock.DAYS_PER_QUARTER) * 3 + (0 if n % Clock.DAYS_PER_QUARTER == 0 else (1 if n % Clock.DAYS_PER_QUARTER == Clock.LAST_WEEKDAY else 2))
 		64:
 			var dem: Array = out["demands"]
 			out["demands"] = [dem[0]]  # the stagger ints (#558)
@@ -144,6 +154,18 @@ static func run(check: Callable) -> void:
 		check.call(old["version"] == v, "migration: loading a v%d save leaves it as it was" % v)
 		check.call(loaded.tick == original.tick and loaded.ledger.balance == original.ledger.balance and loaded.rooms.room_ids().size() == original.rooms.room_ids().size() and loaded.people.count() == original.people.count(), "migration: a v%d save keeps tick, money, rooms and people" % v)
 		check.call(loaded.state_hash() == hash_now, "migration: a v%d save loads to the same state hash" % v)
+
+	# The 20-day calendar (#586): an old save's day keeps its day type, the events block gains its field, a current save is left alone.
+	for pair: Array in [[0, Clock.WD1], [1, Clock.LAST_WEEKDAY], [2, Clock.WE]]:
+		var v64 := _older(current, 64)
+		(v64["clock"] as Array)[2] = pair[0]
+		var up: Dictionary = Migration.upgrade_step(64, v64)
+		check.call(not up.is_empty() and int((up["clock"] as Array)[2]) == int(pair[1]) and (up["events"] as Array).size() == (v64["events"] as Array).size() + 1, "migration: a v64 save on old day %d is on day %d in the 20-day week, with the events field added" % [pair[0], pair[1]])
+	var stamped := current.duplicate(true)
+	stamped["version"] = 64
+	(stamped["clock"] as Array)[2] = Clock.WD3
+	var same: Dictionary = Migration.upgrade_step(64, stamped)
+	check.call(same["clock"] == stamped["clock"] and same["events"] == stamped["events"], "migration: a save already in the 20-day layout comes through the v64 step unchanged")
 
 	# A refused version changes nothing.
 	var untouched := TowerSim.new(5)

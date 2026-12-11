@@ -18,7 +18,7 @@ const Mood := preload("res://scripts/sim/mood.gd")
 const MessageLog := preload("res://scripts/view/message_log.gd")
 
 const DAY_TICKS := 2550
-const QUARTER_TICKS := 3 * DAY_TICKS
+const QUARTER_TICKS := 5 * DAY_TICKS  ## A quarter is 5 days (#586)
 const PARADE_DAY := 3 * QUARTER_TICKS + DAY_TICKS  ## Year 1, quarter 4, WD2, 05:00.
 const FUNDS := 100000000
 const SPAN := 12  ## Minutes: wider than the longest tick, so a target minute is never skipped.
@@ -160,7 +160,7 @@ static func _gates(check: Callable) -> void:
 	check.call(_first(three, Messages.PARADE_SKIPPED)[2] == Parade.WHY_SHOPS, "parade: then the shops")
 
 	# Only the second weekday of the fourth quarter.
-	for at: int in [3 * QUARTER_TICKS, 3 * QUARTER_TICKS + 2 * DAY_TICKS, 2 * QUARTER_TICKS + DAY_TICKS, QUARTER_TICKS + DAY_TICKS]:
+	for at: int in [3 * QUARTER_TICKS, 3 * QUARTER_TICKS + 2 * DAY_TICKS, 3 * QUARTER_TICKS + 4 * DAY_TICKS, 2 * QUARTER_TICKS + DAY_TICKS, QUARTER_TICKS + DAY_TICKS]:
 		var other := _tower(_shops())
 		_run_at(other, at - 5, 8)
 		check.call(other.events.open_count() == 0 and _count(other, Messages.PARADE_SKIPPED) == 0 and not other.parade.is_announced(), "parade: tick %d is not Q4 WD2, nothing happens" % at)
@@ -176,7 +176,7 @@ static func _gates(check: Callable) -> void:
 	for minute_tick in range(0, DAY_TICKS, 25):
 		fly.clock.set_to_tick(PARADE_DAY + minute_tick)
 		parade_day_flypast = parade_day_flypast or Weather.flypast_now(fly.clock)
-		fly.clock.set_to_tick(PARADE_DAY + DAY_TICKS + minute_tick)
+		fly.clock.set_to_tick(PARADE_DAY + (Clock.WE - Clock.WD2) * DAY_TICKS + minute_tick)
 		weekend_flypast = weekend_flypast or Weather.flypast_now(fly.clock)
 	check.call(not parade_day_flypast and weekend_flypast, "parade: the fly-past keeps its Q4 weekend night, the parade has the WD2")
 

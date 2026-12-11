@@ -137,7 +137,7 @@ static func run(check: Callable) -> void:
 	# Weekends: nobody walks.
 	var weekend := _tower(true, [112], 6)
 	var day_ticks := 2550
-	_run_to(weekend, 2 * day_ticks + LUNCH_TICK, MID_LUNCH)
+	_run_to(weekend, Clock.WE * day_ticks + LUNCH_TICK, MID_LUNCH)
 	check.call(weekend.clock.day_of_week() == Clock.WE and weekend.commerce.lunch_room_of(0) == Commerce.WALK_DESK, "no one walks to lunch at the weekend")
 
 	# A shop that is bulldozed mid-lunch sends its walkers back to their desks.

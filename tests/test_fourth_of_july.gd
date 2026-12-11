@@ -18,7 +18,7 @@ const Mood := preload("res://scripts/sim/mood.gd")
 const MessageLog := preload("res://scripts/view/message_log.gd")
 
 const DAY_TICKS := 2550
-const QUARTER_TICKS := 3 * DAY_TICKS
+const QUARTER_TICKS := 5 * DAY_TICKS  ## A quarter is 5 days (#586)
 const JULY_DAY := 2 * QUARTER_TICKS  ## Year 1, quarter 3, WD1, 05:00.
 const FUNDS := 100000000
 const SPAN := 12  ## Minutes: wider than the longest tick, so a target minute is never skipped.
@@ -140,7 +140,7 @@ static func _gates(check: Callable) -> void:
 	check.call(edge.fourth.is_announced(), "fourth: exactly 1,000 people and 3 stars is enough")
 
 	# Only the first weekday of the third quarter.
-	for offset: Array in [[JULY_DAY + DAY_TICKS, "WD2"], [JULY_DAY + 2 * DAY_TICKS, "WE"], [QUARTER_TICKS, "Q2 WD1"], [3 * QUARTER_TICKS, "Q4 WD1"], [0, "Q1 WD1"]]:
+	for offset: Array in [[JULY_DAY + DAY_TICKS, "WD2"], [JULY_DAY + 2 * DAY_TICKS, "WD3"], [JULY_DAY + 4 * DAY_TICKS, "WE"], [QUARTER_TICKS, "Q2 WD1"], [3 * QUARTER_TICKS, "Q4 WD1"], [0, "Q1 WD1"]]:
 		var other := _tower([] as Array[String])
 		_run_at(other, int(offset[0]) - 5, 8)
 		check.call(other.events.open_count() == 0 and _count(other, Messages.FOURTH_NOTICE) == 0 and _count(other, Messages.FOURTH_SKIPPED) == 0, "fourth: no event on %s" % str(offset[1]))

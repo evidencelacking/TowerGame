@@ -16,7 +16,7 @@ const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const DetailVenues := preload("res://scripts/view/detail_venues.gd")
 const TestNewKinds := preload("res://tests/test_new_kinds.gd")
 
-const QUARTER_TICKS := 7650  ## 3 days of 2550 ticks.
+const QUARTER_TICKS := 12750  ## 5 days of 2550 ticks (#586).
 const SPACES: Array[String] = ["roof_deck", "garden", "pool_deck", "playground"]
 
 

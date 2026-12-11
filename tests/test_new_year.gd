@@ -14,8 +14,8 @@ const MessageLog := preload("res://scripts/view/message_log.gd")
 const Migration := preload("res://scripts/sim/save_migration.gd")
 
 const DAY_TICKS := 2550
-const QUARTER_TICKS := 3 * DAY_TICKS
-const NYE_START := 3 * QUARTER_TICKS + 2 * DAY_TICKS  ## Year 1, quarter 4, WE, 05:00.
+const QUARTER_TICKS := 5 * DAY_TICKS
+const NYE_START := 3 * QUARTER_TICKS + 4 * DAY_TICKS  ## Year 1, quarter 4, WE, 05:00.
 const FUNDS := 100000000
 const SPAN := 12  ## Minutes: wider than the longest tick (a night tick is about 3), so a target minute is never skipped.
 
@@ -138,7 +138,7 @@ static func run(check: Callable) -> void:
 	_run_at(other_day, 3 * QUARTER_TICKS + DAY_TICKS - 5, 30)
 	check.call(not other_day.new_year.is_active() and _count(other_day, Messages.NYE_SKIPPED) == 0 and _count(other_day, Messages.NYE_BOOKED) == 0, "new year: quarter 4 WD2 is an ordinary day")
 	var third := _full()
-	_run_at(third, 2 * QUARTER_TICKS + 2 * DAY_TICKS - 5, 30)
+	_run_at(third, 2 * QUARTER_TICKS + 4 * DAY_TICKS - 5, 30)
 	check.call(not third.new_year.is_active() and _count(third, Messages.NYE_SKIPPED) == 0, "new year: the weekend of quarter 3 is not it")
 
 	# The three requirements, the first missing one named.

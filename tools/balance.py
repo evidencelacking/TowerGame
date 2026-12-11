@@ -20,7 +20,7 @@ DOC = ROOT / "docs" / "balance.md"
 
 READING = """## Reading this
 
-- Each row is the state at the end of that game year (12 game days, 30,600 ticks). Funds are dollars; population
+- Each row is the state at the end of that game year (20 game days, 51,000 ticks). Funds are dollars; population
   is the permanent population the star rules read.
 - The builder (#508) plays like a careful player: a 36-column lobby one floor high, one shaft built to full reach at
   once, rooms placed beside floor that already runs to a shaft (so none is cut off), only a running-cost reserve held

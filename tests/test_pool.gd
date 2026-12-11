@@ -96,7 +96,7 @@ static func run(check: Callable) -> void:
 	check.call(Commerce.pool_takings(break_even + 1) > 0 and Commerce.pool_takings(break_even - 1) < 0, "pool: it pays its way from about %d swimmers a day" % break_even)
 	var balance := t.ledger.balance
 	t.commerce._settle(t.floors, t.rooms, t.grid, t.tenancy, t.ledger, t.messages, t.tick, t.rng)
-	check.call(t.ledger.balance - balance == Commerce.pool_takings(came), "pool: settlement credits the entry money less the wages (%d)" % (t.ledger.balance - balance))
+	check.call(t.ledger.balance - balance == Commerce.booked_daily(Commerce.pool_takings(came)), "pool: settlement credits the entry money less the wages (%d)" % (t.ledger.balance - balance))
 	check.call(t.commerce.customers_last_day(pool) == came, "pool: the day's swimmers grade it")
 
 	# Cleaning: the daily drain shuts it; a housekeeping station makes it short enough for the evening wave.

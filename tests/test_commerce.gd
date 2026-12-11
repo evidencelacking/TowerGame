@@ -94,7 +94,7 @@ static func run(check: Callable) -> void:
 	var day_customers := full.commerce.customers_last_day(fshop)
 	check.call(lines.size() == 1 and lines[0][3] == fshop, "one shop line per shop per day, referencing the room")
 	check.call(day_customers > 0, "a weekday brings customers (%d)" % day_customers)
-	check.call(lines[0][1] == Commerce.income_for("fast_food", day_customers), "the line is the tier income for the day's customers")
+	check.call(lines[0][1] == Commerce.booked_daily(Commerce.income_for("fast_food", day_customers)), "the line is the tier income for the day's customers")
 	check.call(full.commerce.customers_today(fshop) == 0, "the day's count resets after settling")
 	check.call(Finance.totals(full.ledger, 0).get(Ledger.SHOP, 0) == lines[0][1], "the finance window totals shop sales")
 	check.call(Finance.LABELS.has(Ledger.SHOP) and Finance.KINDS.has(Ledger.SHOP), "shop sales have their own finance row")
@@ -113,7 +113,7 @@ static func run(check: Callable) -> void:
 	_run(night, EVENING_TICK, DAY_TICKS - EVENING_TICK)
 	check.call(night.commerce.customers_last_day(nshop) == 0, "no customers from 17:00 to 23:00")
 	var night_lines := _shop_lines(night)
-	check.call(night_lines.size() == 1 and night_lines[0][1] == -3000, "an empty shop loses $3,000 a day")
+	check.call(night_lines.size() == 1 and night_lines[0][1] == Commerce.booked_daily(-3000), "an empty shop loses $3,000 a day, booked at the daily percent")
 
 	# Unreachable: no customers and no ledger line.
 	var cut := _tower(false)

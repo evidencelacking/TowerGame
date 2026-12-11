@@ -6,7 +6,7 @@ extends RefCounted
 const Mixed := preload("res://tools/bench_mixed.gd")
 
 const TICKS := 1000  ## From 8:48: the morning arrivals, the day and the first lunch.
-const PINNED := 5800077224421193134  ## Re-pinned for #83 (lunch walkers). state_hash after TICKS on bench_mixed seed 42, recorded on main at c3d16cc.
+const PINNED := -4657510489840787730  ## Re-pinned for #83 (lunch walkers). state_hash after TICKS on bench_mixed seed 42, recorded on main at c3d16cc. Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
 
 
 static func run(check: Callable) -> void:

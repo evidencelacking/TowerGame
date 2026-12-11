@@ -44,6 +44,7 @@ const CHECK_IN_LATE := 40  ## Minutes past CHECK_IN_TO a planned arrival may sti
 const CHECK_IN_MARGIN := 5  ## Arrival minutes are drawn this far before CHECK_IN_TO: one tick can span a few minutes.
 const CHECK_OUT_FROM := 420  ## 7:00 (tunable guess).
 const CHECK_OUT_TO := 600  ## 10:00: check-out minutes are drawn from [CHECK_OUT_FROM, CHECK_OUT_TO).
+const NIGHT_PERCENT := 60  ## Percent of a night's price that is booked as income: the 20-day year has 5/3 as many nights per quarter (#586, unverified, tune by test).
 const BOOK_PERCENT := 70  ## Chance a clean vacant room is booked on a night (tunable guess).
 const PATIENCE_MINUTES := 90  ## Sim minutes guests keep trying to reach the room before giving up (tunable guess).
 const GIVE_UP_MINUTES := 240  ## Even guests still in transit give up after this long, so a stay can never hang.
@@ -193,6 +194,11 @@ func remove_room(room: int) -> void:
 	_records.erase(room)
 
 
+## A night's price as it is booked as income: NIGHT_PERCENT of it (#586).
+static func booked_night(nightly: int) -> int:
+	return nightly * NIGHT_PERCENT / 100
+
+
 ## The nightly price: the room's catalogue price at its rent level.
 func price(room: int) -> int:
 	var prices: Array = CatalogueScript.row(_rooms.kind_of(room)).get("rent", [])
@@ -335,7 +341,7 @@ func _staying(id: int, r: Array[int], minute: int, night: int, people: PeopleScr
 			var paid: int = int(new_year.priced(r[_CHECKIN_NIGHT], nightly))  # the New Year's premium (#541)
 			new_year.add_takings(paid - nightly)
 			nightly = paid
-		ledger.hotel(at_tick, nightly, id)
+		ledger.hotel(at_tick, booked_night(nightly), id)  # 5 nights a quarter now, not 3 (#586)
 	r[_STATE] = VACANT
 	_parking_run = _UNSET
 	r[_DIRTY_SINCE] = at_tick

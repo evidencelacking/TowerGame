@@ -15,7 +15,7 @@ const Alerts := preload("res://scripts/sim/alerts.gd")
 const Ledger := preload("res://scripts/sim/ledger.gd")
 
 const DAY_TICKS := 2550
-const QUARTER_TICKS := 3 * DAY_TICKS
+const QUARTER_TICKS := 5 * DAY_TICKS  ## A quarter is 5 days (#586)
 const FUNDS := 100000000
 const MIXED := 0x2545F4914F6CDD1D
 
@@ -48,7 +48,7 @@ static func _run_at(t: TowerSim, at: int, steps: int = 30) -> void:
 		t.step()
 
 
-## Steps over the start of day number `day` of a quarter (0 WD1, 1 WD2, 2 WE), 0-based quarter.
+## Steps over the start of day number `day` of a quarter (0 WD1, 1 WD2, 2 WD3, 3 WD4, 4 WE), 0-based quarter.
 static func _day_start(t: TowerSim, day: int, quarter: int = 0) -> void:
 	_run_at(t, quarter * QUARTER_TICKS + day * DAY_TICKS - 5)
 
@@ -76,11 +76,11 @@ static func run(check: Callable) -> void:
 
 
 static func _announcement_and_gates(check: Callable) -> void:
-	# On WD2 a festival is announced: one card, the lobby floor, the notice logged.
+	# On WD4 (the last weekday) a festival is announced: one card, the lobby floor, the notice logged.
 	var t := _tower(_shops())
-	_day_start(t, 1)
+	_day_start(t, 3)
 	var cards := t.events.open_events()
-	check.call(cards.size() == 1 and cards[0][1] == Festival.KIND and cards[0][2] == 1 and t.festival.is_announced(), "festival: WD2 announces it with a card on the lobby floor")
+	check.call(cards.size() == 1 and cards[0][1] == Festival.KIND and cards[0][2] == 1 and t.festival.is_announced(), "festival: WD4 announces it with a card on the lobby floor")
 	check.call(_count(t, Messages.FESTIVAL_NOTICE) == 1 and not t.festival.is_active(), "festival: it is announced the weekday before, not yet on")
 	var def := t.events.kind_def(Festival.KIND)
 	check.call(def.get("manual", false) and def["default"] == Festival.CHOICE_IGNORE and def["costs"] == [0, Festival.SPONSOR_COST] and def["choices"] == 2, "festival: the kind is manual, defaults to ignore and prices the sponsorship")
@@ -90,24 +90,27 @@ static func _announcement_and_gates(check: Callable) -> void:
 	var wd1 := _tower(_shops())
 	_day_start(wd1, 0, 1)
 	var we := _tower(_shops())
-	_day_start(we, 2)
+	_day_start(we, 4)
+	var mid := _tower(_shops())
+	_day_start(mid, 1)
+	check.call(mid.events.open_count() == 0, "festival: WD2 announces nothing: only the last weekday does")
 	check.call(wd1.events.open_count() == 0 and we.events.open_count() == 0, "festival: only the weekday before the weekend announces one")
 
 	# Gates: stars, shops, the fourth quarter. Each draws the same stream.
 	var low := _tower(_shops(), 2)
-	_day_start(low, 1)
+	_day_start(low, 3)
 	check.call(low.events.open_count() == 0 and low.festival.state_ints()[0] == t.festival.state_ints()[0], "festival: no festival below 3 stars, and the stream draws on")
 	var few := _tower(["fast_food", "fast_food", "restaurant"] as Array[String])
-	_day_start(few, 1)
+	_day_start(few, 3)
 	check.call(few.events.open_count() == 0, "festival: no festival with fewer than four food or shop rooms")
 	var q4 := _tower(_shops())
-	_day_start(q4, 1, 3)
+	_day_start(q4, 3, 3)
 	check.call(q4.clock.quarter() == 4 and q4.events.open_count() == 0, "festival: not in the fourth quarter (the fly-past owns it)")
 	var q3 := _tower(_shops())
-	_day_start(q3, 1, 2)
+	_day_start(q3, 3, 2)
 	check.call(q3.clock.quarter() == 3 and q3.events.open_count() == 1, "festival: any other quarter is fine")
 
-	# The odds: about 1 WD2 in 4, the same WD2s on the same seed.
+	# The odds: about 1 WD4 in 4, the same WD4s on the same seed.
 	var days := _roll_days(1, 400)
 	check.call(days.size() > 70 and days.size() < 130 and days == _roll_days(1, 400) and days != _roll_days(2, 400), "festival: about 1 weekend in 4 is rolled, the same on the same seed (%d of 400)" % days.size())
 
@@ -118,15 +121,15 @@ static func _announcement_and_gates(check: Callable) -> void:
 	ints[5] = 1
 	ints[6] = Festival.YEARLY_CAP
 	capped.festival.load_ints(ints)
-	_day_start(capped, 1, 1)
+	_day_start(capped, 3, 1)
 	check.call(capped.clock.year() == 1 and capped.events.open_count() == 0, "festival: one a year: no second in the same year")
 	var next_year := _tower(_shops())
 	next_year.festival.load_ints(ints)
-	_day_start(next_year, 1, 4)
+	_day_start(next_year, 3, 4)
 	check.call(next_year.clock.year() == 2 and next_year.events.open_count() == 1, "festival: the next year allows one again")
 
 
-## The WD2s out of `weeks` on which a festival rolls, for one seed.
+## The WD4s out of `weeks` on which a festival rolls, for one seed.
 static func _roll_days(seed_value: int, weeks: int) -> Array[int]:
 	var t := _tower(_shops())
 	t.festival.one_in = Festival.ONE_IN
@@ -134,7 +137,7 @@ static func _roll_days(seed_value: int, weeks: int) -> Array[int]:
 	var clock := Clock.new()
 	var hit: Array[int] = []
 	for w in weeks:
-		clock.set_to_tick(w * QUARTER_TICKS + DAY_TICKS)
+		clock.set_to_tick(w * QUARTER_TICKS + 3 * DAY_TICKS)
 		clock.day_started = true
 		t.festival.tick(clock, 3, t.people, t.events, t.messages, 1, false)
 		if t.festival.state_ints()[4] == 1:
@@ -145,32 +148,32 @@ static func _roll_days(seed_value: int, weeks: int) -> Array[int]:
 static func _choices(check: Callable) -> void:
 	# Timeout default: ignore. Nobody answers; the card times out and the weekend comes with the small crowd.
 	var ignored := _tower(_shops())
-	_day_start(ignored, 1)
-	_run_at(ignored, 2 * DAY_TICKS - 5, 30)  # past the card's deadline (04:00), into the weekend
+	_day_start(ignored, 3)
+	_run_at(ignored, 4 * DAY_TICKS - 5, 30)  # past the card's deadline (04:00), into the weekend
 	check.call(ignored.events.open_count() == 0 and ignored.events.resolved()[-1][2] == Festival.CHOICE_IGNORE, "festival: unanswered, the card times out to ignore")
 	check.call(ignored.festival.is_active() and ignored.festival.level() == Festival.LEVEL_IGNORE and ignored.festival.boost_percent("fast_food") == Festival.IGNORE_PERCENT and _count(ignored, Messages.FESTIVAL_BEGAN) == 1, "festival: ignored, the weekend crowd is +20% for food and shops")
 	# Explicit ignore and sponsor, by command.
 	var plain := _tower(_shops())
-	_day_start(plain, 1)
+	_day_start(plain, 3)
 	var funds := plain.ledger.balance
 	_answer(plain, Festival.CHOICE_IGNORE)
 	check.call(plain.ledger.balance == funds and plain.festival.is_announced(), "festival: ignoring costs nothing")
-	_run_at(plain, 2 * DAY_TICKS - 5, 30)
+	_run_at(plain, 4 * DAY_TICKS - 5, 30)
 	check.call(plain.festival.level() == Festival.LEVEL_IGNORE, "festival: an answered ignore is the small crowd")
 	var sponsor := _tower(_shops())
-	_day_start(sponsor, 1)
+	_day_start(sponsor, 3)
 	funds = sponsor.ledger.balance
 	_answer(sponsor, Festival.CHOICE_SPONSOR)
 	check.call(funds - sponsor.ledger.balance == Festival.SPONSOR_COST, "festival: sponsoring costs $50,000")
-	_run_at(sponsor, 2 * DAY_TICKS - 5, 30)
+	_run_at(sponsor, 4 * DAY_TICKS - 5, 30)
 	check.call(sponsor.festival.level() == Festival.LEVEL_SPONSOR and sponsor.festival.boost_percent("retail") == Festival.SPONSOR_PERCENT and sponsor.festival.boost_percent("fast_food") == Festival.SPONSOR_PERCENT and sponsor.festival.boost_percent("pool") == Festival.SPONSOR_PERCENT * Festival.OTHER_KINDS_SHARE / 100, "festival: sponsored, food and shops get +60% and the other kinds half of it")
 	check.call(sponsor.festival.held_this_year(1) == 1, "festival: it counts against the year's cap")
 	# It ends when the weekend does.
-	_run_at(sponsor, 3 * DAY_TICKS - 5, 30)
+	_run_at(sponsor, 5 * DAY_TICKS - 5, 30)
 	check.call(not sponsor.festival.is_active() and sponsor.festival.boost_percent("fast_food") == 0, "festival: the crowd goes home with the weekend")
 	# Too poor to sponsor: the card stays open.
 	var poor := _tower(_shops())
-	_day_start(poor, 1)
+	_day_start(poor, 3)
 	poor.ledger.balance = 1000
 	var id: int = poor.events.open_events()[0][0]
 	poor.enqueue(Command.make(poor.tick + 1, Command.CHOOSE_EVENT, [id, Festival.CHOICE_SPONSOR] as Array[int]))
@@ -333,13 +336,13 @@ static func _stress_and_saving(check: Callable) -> void:
 
 	# Saved while announced and while on: the same tower, the same future.
 	var t := _tower(_shops())
-	_day_start(t, 1)
+	_day_start(t, 3)
 	var loaded := TowerSim.new(0, FUNDS)
 	check.call(loaded.load_state(t.save()) and loaded.state_hash() == t.state_hash() and loaded.festival.is_announced(), "festival: a save while announced loads as the same tower")
 	_answer(t, Festival.CHOICE_SPONSOR)
 	_answer(loaded, Festival.CHOICE_SPONSOR)
-	_run_at(t, 2 * DAY_TICKS - 5, 30)
-	_run_at(loaded, 2 * DAY_TICKS - 5, 30)
+	_run_at(t, 4 * DAY_TICKS - 5, 30)
+	_run_at(loaded, 4 * DAY_TICKS - 5, 30)
 	check.call(t.festival.is_active() and loaded.state_hash() == t.state_hash(), "festival: the loaded tower and the original reach the weekend alike")
 	var again := TowerSim.new(0, FUNDS)
 	check.call(again.load_state(t.save()) and again.state_hash() == t.state_hash() and again.festival.level() == Festival.LEVEL_SPONSOR, "festival: a save on the festival day keeps the crowd")

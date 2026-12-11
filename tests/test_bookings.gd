@@ -101,8 +101,8 @@ static func run(check: Callable) -> void:
 	check.call(Commerce.income_for("conference_center", 40) == 12000 and Commerce.income_for("conference_center", 0) == 0, "conference center: $12,000 for 40 delegates, nothing when not booked")
 	var before := g.ledger.balance
 	g.commerce._settle(g.floors, g.rooms, g.grid, g.tenancy, g.ledger, g.messages, 0, g.rng)
-	var restaurant_loss := Commerce.income_for("restaurant", 0)
-	check.call(g.ledger.balance - before == Commerce.income_for("ballroom", full) + restaurant_loss, "ballroom: settlement pays the booking fee (%d)" % (g.ledger.balance - before))
+	var restaurant_loss := Commerce.booked_daily(Commerce.income_for("restaurant", 0))
+	check.call(g.ledger.balance - before == Commerce.booked_daily(Commerce.income_for("ballroom", full)) + restaurant_loss, "ballroom: settlement pays the booking fee (%d)" % (g.ledger.balance - before))
 	before = g.ledger.balance
 	g.commerce._settle(g.floors, g.rooms, g.grid, g.tenancy, g.ledger, g.messages, 0, g.rng)
 	check.call(g.ledger.balance - before == restaurant_loss, "ballroom: a day with no booking earns and costs nothing")
@@ -137,7 +137,7 @@ static func run(check: Callable) -> void:
 	check.call(Synergy.rent_percent(conf_src + [["metro", [1, 100, 8]]]) == 21, "synergy: the rent lift adds to the metro's, under the cap of 30")
 	check.call(Synergy.demand_percent([8, 100, 8], conf_src) == 0, "synergy: a conference center does not touch condo prices")
 
-	# A fixed-seed three day run (WD1, WD2, WE): each room trades on its own days, and a second run agrees.
+	# A fixed-seed five day run (WD1 to WD4, WE): each room trades on its own days, and a second run agrees.
 	var a := _tower(["ballroom", "restaurant", "conference_center", "hotel_single"])
 	var d := _tower(["ballroom", "restaurant", "conference_center", "hotel_single"])
 	var conf_days: Array[int] = []
@@ -146,17 +146,17 @@ static func run(check: Callable) -> void:
 	_guests(d, 40)
 	a.clock.set_to_tick(0)
 	d.clock.set_to_tick(0)
-	for day in 3:
+	for day in Clock.DAYS_PER_QUARTER:
 		for k in DAY_TICKS:
 			a.step()
 			d.step()
 		conf_days.append(a.commerce.customers_last_day(_room(a, "conference_center")))
 		ball_days.append(a.commerce.customers_last_day(_room(a, "ballroom")))
-	check.call(conf_days[0] > 0 and conf_days[1] > 0 and conf_days[2] == 0, "run: the conference center trades on the weekdays only (%s)" % str(conf_days))
-	check.call(ball_days[0] == 0 and ball_days[1] == 0 and ball_days[2] >= 30, "run: the ballroom trades at the weekend only (%s)" % str(ball_days))
+	check.call(conf_days[0] > 0 and conf_days[1] > 0 and conf_days[2] > 0 and conf_days[3] > 0 and conf_days[Clock.WE] == 0, "run: the conference center trades on the weekdays only (%s)" % str(conf_days))
+	check.call(ball_days[0] == 0 and ball_days[1] == 0 and ball_days[2] == 0 and ball_days[3] == 0 and ball_days[Clock.WE] >= 30, "run: the ballroom trades at the weekend only (%s)" % str(ball_days))
 	check.call(a.state_hash() == d.state_hash(), "run: two runs of the seeded days agree")
 
 	# Saves still load, with the booking days kept.
 	var copy := TowerSim.new(1, 1)
 	check.call(copy.load_state(a.save()) and copy.state_hash() == a.state_hash(), "a tower with both rooms survives save and load")
-	check.call(copy.commerce.customers_last_day(_room(copy, "ballroom")) == ball_days[2], "save: the ballroom's last day is kept")
+	check.call(copy.commerce.customers_last_day(_room(copy, "ballroom")) == ball_days[Clock.WE], "save: the ballroom's last day is kept")
