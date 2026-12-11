@@ -209,7 +209,10 @@ func remove_room(room: int) -> void:
 func is_open(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript, room: int) -> bool:
 	if rooms.is_charred(room) or rooms.is_cut_off(room) or rooms.wet.has(room) or not grid.has_occupant(room):
 		return false
-	return tenancy.routed(floors, rooms, grid, room, floors.lobby_span()[0])
+	var span := floors.lobby_span()
+	if span.is_empty():
+		return false
+	return tenancy.routed(floors, rooms, grid, room, span[0])
 
 
 ## The ids of the placed theatres, in room id order.

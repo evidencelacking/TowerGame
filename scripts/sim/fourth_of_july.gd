@@ -37,6 +37,7 @@ extends RefCounted
 ## 21:00 has come, the extra customers today, and whether the card offers hosting.
 
 const EventsScript := preload("res://scripts/sim/events.gd")
+const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const MessagesScript := preload("res://scripts/sim/messages.gd")
 const ClockScript := preload("res://scripts/sim/clock.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
@@ -274,27 +275,32 @@ func _live() -> Dictionary:
 # ---- the day ----
 
 ## Called once a tick after the clock. `slow` is true on the ticks the tower looks for room to open the card.
-func tick(clock: ClockScript, stars: int, population: int, grid: GridScript, people: PeopleScript, events: EventsScript, messages: MessagesScript, weather: WeatherScript, at_tick: int, slow: bool) -> void:
+func tick(clock: ClockScript, stars: int, population: int, grid: GridScript, people: PeopleScript, events: EventsScript, messages: MessagesScript, weather: WeatherScript, at_tick: int, slow: bool, ledger: LedgerScript = null) -> void:
 	_minute = clock.minute_of_day()
 	if clock.day_started:
-		_day_start(clock, stars, population, grid, events, messages, at_tick)
+		_day_start(clock, stars, population, grid, events, messages, at_tick, ledger)
 	elif _armed == 1 and _phase == IDLE and slow and _minute < CALL_AT:
 		_open_card(grid, events, messages, clock, at_tick)  # the list was full at 05:00: try again
 	if (_phase == NOTICE or _armed == 1) and _minute >= CALL_AT:
-		_call(clock, grid, events, messages, weather, at_tick)
+		_call(clock, grid, events, messages, weather, at_tick, ledger)
 	if _phase == ACTIVE and _wait != WAIT_POSTPONED:
 		if _shown == 0 and _minute >= SHOW_AT:
 			_show(people)
 		_crowd_stress(clock, people)
 
 
-func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScript, events: EventsScript, messages: MessagesScript, at_tick: int) -> void:
+func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScript, events: EventsScript, messages: MessagesScript, at_tick: int, ledger: LedgerScript) -> void:
 	_why = WHY_NONE
 	_armed = 0
 	if _phase == ACTIVE and _wait == WAIT_POSTPONED:  # rained off yesterday: tonight is the show
 		_wait = WAIT_MOVED
 		_shown = 0
 		_crowd_counted = false
+		if _level == LEVEL_HOST and not has_deck(grid):  # the deck is gone since the choice: back to the city's show (#574)
+			_level = LEVEL_CITY
+			_refund_host(ledger, messages, at_tick)
+			messages.add(at_tick, MessagesScript.FOURTH_BEGAN, 0)
+			return
 		messages.add(at_tick, MessagesScript.FOURTH_BEGAN, 1)
 		return
 	if _phase == ACTIVE:
@@ -334,8 +340,15 @@ func _open_card(grid: GridScript, events: EventsScript, messages: MessagesScript
 	messages.add(at_tick, MessagesScript.FOURTH_NOTICE, _deck)
 
 
+## Gives the host fee back through the ledger and logs it (#574). A null ledger (a bare unit test) only logs.
+func _refund_host(ledger: LedgerScript, messages: MessagesScript, at_tick: int) -> void:
+	if ledger != null:
+		ledger.refund(at_tick, HOST_COST, KIND)
+	messages.add(at_tick, MessagesScript.FOURTH_REFUND, HOST_COST)
+
+
 ## CALL_AT: the card is read (an unanswered or never-opened one is "ignore"), the roof checked again, the rain asked about.
-func _call(clock: ClockScript, grid: GridScript, events: EventsScript, messages: MessagesScript, weather: WeatherScript, at_tick: int) -> void:
+func _call(clock: ClockScript, grid: GridScript, events: EventsScript, messages: MessagesScript, weather: WeatherScript, at_tick: int, ledger: LedgerScript) -> void:
 	var choice := CHOICE_IGNORE
 	for entry in events.resolved():  # a finite log
 		if entry[0] == _event and _event != 0:
@@ -345,6 +358,8 @@ func _call(clock: ClockScript, grid: GridScript, events: EventsScript, messages:
 	_event = 0
 	_armed = 0
 	var host: bool = choice == CHOICE_HOST and has_deck(grid)
+	if choice == CHOICE_HOST and not host:  # the $50,000 was charged at the choice: give it back (#574)
+		_refund_host(ledger, messages, at_tick)
 	_level = LEVEL_HOST if host else LEVEL_CITY
 	_phase = ACTIVE
 	_shown = 0
