@@ -58,6 +58,7 @@ const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const DifficultyScript := preload("res://scripts/sim/difficulty.gd")
 const SaveMigrationScript := preload("res://scripts/sim/save_migration.gd")
+const ScenarioScript := preload("res://scripts/sim/scenario.gd")
 
 ## The only way input changes the simulation. Queued for a tick and applied at one fixed
 ## point in that tick (see step). Integers only, so it saves and hashes exactly.
@@ -93,6 +94,7 @@ class Command:
 	const SET_SCHEDULE := 21  ## Sets one shaft schedule slot: args are shaft id, slot (0 to 5: weekday then weekend, 3 periods each), mode (0 normal, 1 express to top, 2 to bottom), response distance, departure wait in seconds. See Rooms.set_schedule.
 	const CHOOSE_EVENT := 50  ## Answers an open event: args are event id, choice (0 declines). See Events.choose.
 	const REPAIR_ROOM := 51  ## Repairs the burned-out room covering a cell: args are floor, x. Costs Fire.repair_cost. See Tower.repair_room.
+	const KEEP_PLAYING := 53  ## The scenario loss card (#583): play on freely, limits lifted. No args. See Scenario.keep_playing.
 	const CHOOSE_FILM := 52  ## Chooses a movie theatre's film: args are room id, film id (1 to 6). Charges the licence once. See Theatre.choose.
 	const CHEAT_MONEY := 100  ## Cheat (#39): args[0] dollars (1 to CHEAT_MONEY_MAX) are added to the balance. Sets cheated.
 	const CHEAT_UNLOCK_ALL := 101  ## Cheat (#39): args[0] 1 unlocks every room kind, 0 restores star gating. Sets cheated.
@@ -112,7 +114,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 65  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 66  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -217,6 +219,8 @@ var unlock_all: bool = false
 var cheated: bool = false
 ## The difficulty preset (#380, Difficulty): fixed when the tower is built, saved with it. Normal changes nothing.
 var difficulty: int = DifficultyScript.DEFAULT
+## The scenario this tower plays (#583, Scenario): none unless started by the new-game screen. Saved with the tower.
+var scenario := ScenarioScript.new()
 
 ## Shop customers and daily sales (see Commerce). Saved: today's and yesterday's counts.
 var commerce := CommerceScript.new()
@@ -254,6 +258,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	ledger = LedgerScript.new(DifficultyScript.scale(starting_funds, preset, DifficultyScript.FUNDS))
 	set_difficulty(preset)
 	rooms.floors = floors
+	rooms.scenario = scenario
 	word_of_mouth.attach(grades, rooms, grid, people)
 	grades.add_modifier(rent.grade_modifier)
 	complaints.attach(grades, rooms, grid, people, rent)
@@ -310,6 +315,16 @@ func enqueue(command: Command) -> bool:
 ## People in the tower right now (derived from people, not saved).
 func population() -> int:
 	return people.in_tower_count() + commerce.visitors_inside(clock.minute_of_day())
+
+
+## The highest floor holding a room the lobby's routes reach (a scenario's floor goal, #583): a room cut off from the
+## lobby does not count, so a spire nobody can climb is not a skyscraper. 0 for a tower with none.
+func reached_top_floor() -> int:
+	var top := 0
+	for id in rooms.room_ids():
+		if grid.has_occupant(id) and not rooms.is_cut_off(id):
+			top = maxi(top, grid.run_of(id)[0])
+	return top
 
 
 ## The permanent population (#456): everyone registered with the tower (residents, workers and hotel guests, each once),
@@ -583,6 +598,8 @@ func _apply_command(command: Command) -> void:
 				last_refusal = rent.set_rent(rooms, command.args[0], command.args[1])
 				if not _note_refusal(MessagesScript.RENT_REFUSED, command.args[0]):
 					messages.add(tick, MessagesScript.RENT_SET, command.args[0], command.args[1])
+		Command.KEEP_PLAYING:
+			scenario.keep_playing()
 		Command.CHOOSE_FILM:
 			if command.args.size() == 2:
 				theatre.choose(rooms, ledger, tick, command.args[0], command.args[1])
@@ -782,6 +799,8 @@ func _run_systems() -> void:
 		evaluate_step(eval_step)
 	if StarRulesScript.is_check_tick(tick):
 		promote_stars()
+	if clock.day_started and scenario.is_active():  # once a day: the scenario judges its goal (#583)
+		scenario.judge(clock, stars, permanent_population(), reached_top_floor(), ledger.balance)
 
 
 ## True on this tick for a slow system with the given offset (see SLOW_EVERY).
@@ -995,6 +1014,7 @@ func _state_ints() -> Array[int]:
 		ints.append(2)  # likewise (#39)
 	if difficulty != DifficultyScript.NORMAL:
 		ints.append(3 + difficulty)  # likewise (#380)
+	ints.append_array(scenario.hash_ints())  # likewise (#583)
 	ints.append(_queue.size())
 	for command in _queue:
 		ints.append(command.tick)
@@ -1045,7 +1065,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "last_refusal": last_refusal, "queue": queued}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1103,6 +1123,9 @@ func load_state(data: Dictionary) -> bool:
 	var theatre_ints: Variant = data.get("theatre")
 	var looks_ints: Variant = data.get("looks")
 	var districts_ints: Variant = data.get("districts")
+	var scenario_ints: Variant = data.get("scenario")
+	if not (scenario_ints is Array and ScenarioScript.valid_ints(scenario_ints)):
+		return false
 	var queue_data: Variant = data.get("queue")
 	if not (clock_ints is Array and grid_ints is Array and ledger_ints is Array and floors_ints is Array and rooms_ints is Array and messages_ints is Array and people_ints is Array and grades_ints is Array and names_ints is Array and rent_ints is Array and hotel_ints is Array and commerce_ints is Array and housekeeping_ints is Array and recycling_ints is Array and vip_ints is Array and pests_ints is Array and evaluation_ints is Array and demands_ints is Array and events_ints is Array and fire_ints is Array and threat_ints is Array and mood_ints is Array and life_ints is Array and weather_ints is Array and pipe_ints is Array and stall_ints is Array and festival_ints is Array and new_year_ints is Array and parade_ints is Array and fourth_ints is Array and wedding_ints is Array and theatre_ints is Array and looks_ints is Array and districts_ints is Array and queue_data is Array):
 		return false
@@ -1178,6 +1201,7 @@ func load_state(data: Dictionary) -> bool:
 	stars = loaded_stars
 	cheated = loaded_cheated == 1
 	set_difficulty(loaded_difficulty as int)
+	scenario.load_ints(scenario_ints)
 	_queue = loaded_queue
 	trips.resume(clock)
 	_widen_old_station()  # a v58 or older 32-wide station spans the floor now (#361)

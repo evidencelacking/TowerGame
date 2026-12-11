@@ -1,0 +1,134 @@
+extends "res://tools/balance_play.gd"
+## Scripted winnability runs for the scenarios (#583). It reuses the balance builder (tools/balance_play.gd: a greedy
+## builder that places rooms through the sim's own calls between ticks) on a scenario tower, and plays until the scenario
+## is won or lost. It only measures: no sim number or scenario target is changed here. Where a scenario bans a kind, the
+## builder swaps it for a condo. Run by tools/scenario_run.gd.
+##
+## For a floor goal past one shaft's reach (30) it builds one spire once it has 3 stars (the express lift) and the funds:
+## a new wing, an express lift from the ground lobby to the goal floor, a sky lobby there, a floor spine beside it, a local
+## lift up from the sky lobby and a hotel room just above it. Every loop is bounded by the scenario's deadline.
+
+const SPIRE_FUNDS := 1500000  ## Spare funds before the spire is started (it costs about $1,300,000 for floor 60).
+const SPIRE_LIFT := 15  ## Floors the local lift above the sky lobby climbs.
+const SKY_FLOORS: Array[int] = [15, 30, 45, 60, 75, 90]
+
+var _scenario_id: int = 0
+var _spire_done: bool = false
+var _spire_wing: int = -1
+var _wing_floor: int = 300000  ## The builder's wing rule, eased: money from one-off condo sales never piles up the way rent does.
+
+
+## Plays scenario `id` with builder `strategy` from `seed_value`. Returns {"status", "days", "date", "stars", "people",
+## "funds", "top", "score", "rows": [[quarter, funds, people, stars, top floor]], "built": {kind: count}, "notes"}. status
+## is "won", "lost" or "open" (the deadline passed without the scenario ending, which the sim does not allow).
+static func attempt(id: int, strategy: String, seed_value: int = SEED) -> Dictionary:
+	var run: RefCounted = (load("res://tools/scenario_bot.gd") as GDScript).new()
+	return run.call("_attempt", id, strategy, seed_value)
+
+
+func _attempt(id: int, strategy: String, seed_value: int) -> Dictionary:
+	_scenario_id = id
+	_strategy = strategy
+	_wing_funds = _wing_floor
+	_t = ScenarioStart.build(id, seed_value)
+	if str(ScenarioTable.field(id, "start")) == ScenarioTable.START_RESCUE:
+		_adopt()
+	else:
+		_t.floors.build_lobby(_t.ledger, 0, 1, 0, WING - 1, LOBBY_HEIGHT)
+		_add_shaft(WING / 2)
+	var rows: Array = []
+	var deadline_days: int = int(ScenarioTable.field(id, "quarters")) * ClockScript.DAYS_PER_QUARTER + 2
+	var day := 0
+	while day < deadline_days and _t.scenario.is_active():
+		_spire()
+		if not _saving_for_spire():
+			_build_day()
+		for _i in DAY_TICKS:
+			_t.step()
+		day += 1
+		if day % ClockScript.DAYS_PER_QUARTER == 0:
+			_trace_quarter(day / ClockScript.DAYS_PER_QUARTER, 0)
+			rows.append([day / ClockScript.DAYS_PER_QUARTER, _t.ledger.balance, _t.permanent_population(), _t.stars, _t.rooms.highest_room_floor(_t.grid)])
+	var status := "open"
+	if _t.scenario.status == Scenario.WON:
+		status = "won"
+	elif _t.scenario.status != Scenario.ACTIVE:
+		status = "lost"
+	return {"status": status, "days": _t.scenario.ended_days, "date": Scenario.date_text(_t.scenario.ended_days), "stars": _t.stars,
+		"people": _t.permanent_population(), "funds": _t.ledger.balance, "top": _t.rooms.highest_room_floor(_t.grid),
+		"score": _t.scenario.score, "rows": rows, "built": _counts, "notes": _notes, "trace": _trace}
+
+
+## Takes over a ready-made tower (Rescue): finds its wings, shafts and what it already holds, as if the builder had made it.
+func _adopt() -> void:
+	_top = MAX_TOP
+	var reach := 0
+	for x in GridScript.WIDTH_UNITS:
+		if _t.floors.has_lobby_at(1, x):
+			reach = x + 1
+	_wings = maxi(1, (reach + WING - 1) / WING)
+	for id in _t.rooms.shaft_ids():
+		var kind := _t.rooms.kind_of(id)
+		if kind == "local_shaft":
+			_shafts.append(id)
+		elif kind == "service_shaft":
+			_service.append(id)
+	_service_wings = _wings if not _service.is_empty() else 0
+	for id in _t.rooms.room_ids():
+		var kind := _t.rooms.kind_of(id)
+		_counts[kind] = int(_counts.get(kind, 0)) + 1
+
+
+## The strategy's cycle with any kind the scenario bans swapped for a condo.
+func _cycle(stars: int) -> Array[String]:
+	var banned: Array = ScenarioTable.field(_scenario_id, "banned", [])
+	var out: Array[String] = []
+	for kind in super._cycle(stars):
+		out.append("condo" if banned.has(kind) else kind)
+	return out
+
+
+## The spire for a floor goal above one shaft's reach. Waits for 3 stars and the funds, then builds in order and stops at the
+## first refusal (a note says which), so a failed build never loops.
+func _spire() -> void:
+	var goal := int(ScenarioTable.field(_scenario_id, "floor", 0))
+	if _spire_done or goal <= MAX_TOP or _t.unlocked_stars() < 3 or not SKY_FLOORS.has(goal):
+		return
+	if _spire_wing < 0:
+		if _spare() < SPIRE_FUNDS:
+			return
+		if not _grow():
+			_spire_done = true
+			_notes.append("spire: no room for another wing")
+			return
+		_spire_wing = _wings - 1
+	var x0 := WING * _spire_wing
+	_spire_done = true
+	var express := CatalogueScript.IDS.find("express_shaft")
+	var local := CatalogueScript.IDS.find("local_shaft")
+	var hotel := CatalogueScript.IDS.find("hotel_single")
+	var result := _t.rooms.place_shaft(_t.grid, _t.floors, _t.ledger, _t.tick, express, 1, goal, x0 + 10)
+	if result != Rooms.OK:
+		_notes.append("spire: express lift refused (%d)" % result)
+		return
+	for level in range(2, goal):
+		result = _t.floors.build_span(_t.ledger, _t.tick, level, x0 + 16, x0 + 21)
+		if result != Floors.OK and result != Floors.ALREADY_BUILT:
+			_notes.append("spire: floor %d refused (%d)" % [level, result])
+			return
+	result = _t.floors.build_lobby(_t.ledger, _t.tick, goal, x0 + 10, x0 + 21, 1, _t.grid)
+	if result != Floors.OK:
+		_notes.append("spire: sky lobby refused (%d)" % result)
+		return
+	result = _t.rooms.place_shaft(_t.grid, _t.floors, _t.ledger, _t.tick, local, goal, goal + SPIRE_LIFT, x0 + 16)
+	if result != Rooms.OK:
+		_notes.append("spire: upper lift refused (%d)" % result)
+		return
+	result = _t.rooms.place_room(_t.grid, _t.floors, _t.ledger, _t.tick, hotel, goal + 1, x0 + 12, _t.unlocked_stars())
+	_notes.append("spire built on day %d: hotel room above floor %d (%d)" % [_t.scenario.elapsed_days(_t.clock), goal, result])
+
+
+## True while the builder holds back to save for the spire: 3 stars reached, the goal needs one, and the funds are not there yet.
+func _saving_for_spire() -> bool:
+	var goal := int(ScenarioTable.field(_scenario_id, "floor", 0))
+	return goal > MAX_TOP and not _spire_done and _t.unlocked_stars() >= 3 and _spare() < SPIRE_FUNDS

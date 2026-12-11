@@ -42,6 +42,7 @@ extends RefCounted
 ##   63 -> 64  demands: one int becomes four: open mask, all 4 staggered demands released, no release day (-1), all warned  (#558)
 ##   64 -> 65  the 20-day year (#586): clock day WD2 becomes the last weekday and WE moves to day 4, saved day counts
 ##             (vip, new_year, demands) are re-counted, and events gains its last random card tick (none)
+##   65 -> 66  adds "scenario" at rest: no scenario, a free game                  (#583)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -55,6 +56,7 @@ const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const ScenarioScript := preload("res://scripts/sim/scenario.gd")
 const MIN_VERSION := 40
 ## The looks each kind had before v55 (#516), frozen: the old automatic look was a hash of the room id modulo this.
 const OLD_LOOK_COUNTS: Dictionary = {"office": 5, "restaurant": 4, "fast_food": 4, "retail": 4}
@@ -151,6 +153,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		64:
 			if not _widen_calendar(out):
 				return {}
+		65:
+			out["scenario"] = ScenarioScript.rest_ints()  # no scenario: a free game (#583)
 		_:
 			return {}
 	out["version"] = version + 1

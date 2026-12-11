@@ -28,13 +28,19 @@ func _ready() -> void:
 		Tutorial.pending = false
 		NewGameSettings.applied = NewGameSettings.DEFAULT_FUNDS if tutorial else NewGameSettings.funds()
 		NewGameSettings.applied_difficulty = Difficulty.DEFAULT if tutorial else NewGameSettings.difficulty()
-		if tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT:
+		NewGameSettings.applied_scenario = 0 if tutorial else NewGameSettings.pending_scenario  # a scenario (#583) is picked on the start menu
+		NewGameSettings.pending_scenario = 0
+		var scenario_id := NewGameSettings.applied_scenario
+		if scenario_id != 0:
+			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id)
+			_tower = $Hud/SimDriver.tower
+		elif tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT:
 			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty)
 			_tower = $Hud/SimDriver.tower
 		# Demo content until building commands exist (refs #6).
-		for i in range(0 if tutorial else 20):
+		for i in range(0 if tutorial or scenario_id != 0 else 20):
 			_tower.grid.place(i + 1, 1 + i % 8, 10 + (i * 7) % 60, 4 + i % 5)
-		if not tutorial:
+		if not tutorial and scenario_id == 0:
 			_tower.grid.place(100, -2, 20, 12)
 	# Debug switch (#156): `python tools/play.py -- --unlock-all`. Off unless asked for.
 	if "--unlock-all" in OS.get_cmdline_user_args():
@@ -57,6 +63,10 @@ func _ready() -> void:
 	add_child(banner)
 	banner.bind(_tower)
 	banner.unlocked.connect(($Toolbar as Toolbar).mark_new)
+	var scenario_banner := ScenarioBanner.new()  # the goal and the time left, and the win and loss cards (#583)
+	scenario_banner.name = "ScenarioBanner"
+	add_child(scenario_banner)
+	scenario_banner.bind(_tower, $Hud/SimDriver as SimDriver)
 	var person_window := PersonWindow.new()
 	person_window.name = "PersonWindow"
 	add_child(person_window)

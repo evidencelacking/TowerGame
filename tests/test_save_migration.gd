@@ -99,6 +99,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("new_year")  # #541
 		62:
 			out.erase("parade")  # #542
+		66:
+			out.erase("scenario")  # #583
 		65:
 			var clock: Array = out["clock"]
 			clock[2] = 0 if clock[2] == 0 else (1 if clock[2] == Clock.LAST_WEEKDAY else 2)  # the test tower sits on WD1, WD4 or WE only

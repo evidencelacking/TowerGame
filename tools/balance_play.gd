@@ -61,6 +61,7 @@ var _service: Array[int] = []  ## Service shaft ids (housekeepers ride these).
 var _service_wings: int = 0  ## Wings that have a service shaft.
 var _counts: Dictionary = {}
 var _cycle_pos: int = 0  ## Rooms placed from the strategy's cycle so far (services do not count).
+var _wing_funds: int = WING_FUNDS  ## Spare funds needed before a wing is built; a scenario bot may lower it.
 var _quiet_days: int = 0
 var _last_pop: int = 0
 var _notes: Array[String] = []
@@ -322,7 +323,7 @@ func _grow() -> bool:
 		return true
 	if _wings < MAX_WINGS:
 		var x0 := WING * _wings
-		if x0 + WING > GridScript.WIDTH_UNITS or _spare() < WING_FUNDS:
+		if x0 + WING > GridScript.WIDTH_UNITS or _spare() < _wing_funds:
 			return false  # a wing without its shaft would be cut off: save up for both first
 		if _t.floors.build_lobby(_t.ledger, _t.tick, 1, x0, x0 + WING - 1, LOBBY_HEIGHT, _t.grid) != Floors.OK:
 			return false
