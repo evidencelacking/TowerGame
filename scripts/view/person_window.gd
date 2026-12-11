@@ -11,6 +11,8 @@ const PersonInfo := preload("res://scripts/view/person_info.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const NamesScript := preload("res://scripts/sim/names.gd")
 const NewsFeed := preload("res://scripts/view/news_feed.gd")
+const FollowDiary := preload("res://scripts/view/follow_diary.gd")
+const FollowPanel := preload("res://scripts/view/follow_panel.gd")
 
 const RECENT_STORIES := 3  ## Stories about this person shown in the window.
 
@@ -22,6 +24,8 @@ var camera: TowerCamera = null  ## Followed when the Follow button is on (#289).
 var follow_button: Button
 var _view := PeopleView.new()
 var _shown_tick: int = -1
+var _diary: FollowDiary = null  ## The followed person's diary (#581), or null when nobody is followed: then none of it costs anything.
+var _diary_panel: FollowPanel = null
 
 
 func _init() -> void:
@@ -74,6 +78,8 @@ func open_person(id: int) -> void:
 	if tower == null or tower.people.index_of(id) == -1:
 		return
 	person_id = id
+	if _diary != null:  # following someone else: start their diary
+		_diary.begin(tower, id)
 	_refresh(true)
 
 
@@ -81,6 +87,10 @@ func open_person(id: int) -> void:
 func set_following(on: bool) -> void:
 	if follow_button.button_pressed != on:
 		follow_button.set_pressed_no_signal(on)
+	if on and is_open():
+		_start_diary()
+	else:
+		_end_diary()
 	if camera == null:
 		return
 	if on and is_open():
@@ -91,6 +101,29 @@ func set_following(on: bool) -> void:
 
 func is_following() -> bool:
 	return camera != null and camera.is_following()
+
+
+## The diary lines of the followed person (#581), oldest first; empty when nobody is followed.
+func diary_lines() -> Array[String]:
+	return [] if _diary == null else _diary.events()
+
+
+func _start_diary() -> void:
+	if _diary == null:
+		_diary = FollowDiary.new()
+	if _diary_panel == null:
+		_diary_panel = FollowPanel.new()
+		add_child(_diary_panel)
+	_diary.begin(tower, person_id)
+	_diary_panel.show_diary(_diary.person_name(), _diary.events())
+
+
+func _end_diary() -> void:
+	if _diary != null:
+		_diary.end()
+		_diary = null
+	if _diary_panel != null:
+		_diary_panel.visible = false
 
 
 ## Points the camera at the shown person now: their drawn spot, or the car they ride; if neither is known
@@ -108,9 +141,11 @@ func _push_follow_target() -> void:
 ## The camera's pan ended the follow: the button follows suit.
 func _on_follow_stopped() -> void:
 	follow_button.set_pressed_no_signal(false)
+	_end_diary()
 
 
 func close() -> void:
+	_end_diary()
 	if camera != null:
 		camera.stop_follow()
 	follow_button.set_pressed_no_signal(false)
@@ -144,6 +179,9 @@ func _refresh(reset_field: bool) -> void:
 	panel.show_info(info["name"], lines, info["name"], reset_field)
 	if is_following():
 		_push_follow_target()
+	if _diary != null:
+		_diary.observe(tower)
+		_diary_panel.show_diary(_diary.person_name(), _diary.events())
 
 
 ## "Recent:" then this person's newest stories, one per line; nothing when they have none.
@@ -167,7 +205,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	var click := event as InputEventMouseButton
-	if click != null and click.pressed and not panel.contains_point(click.position):
+	if click != null and click.pressed and not panel.contains_point(click.position) and not (_diary_panel != null and _diary_panel.contains_point(click.position)):
 		close()  # a click on another person reopens in _unhandled_input
 
 
