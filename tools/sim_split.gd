@@ -17,6 +17,8 @@ const TripsScript := preload("res://scripts/sim/trips.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const ClockScript := preload("res://scripts/sim/clock.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
+const DataCentreScript := preload("res://scripts/sim/data_centre.gd")
+const ParkingEvScript := preload("res://scripts/sim/parking_ev.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
 
 
@@ -75,11 +77,13 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.rent.collect(t.rooms, t.people, t.ledger, t.tick, t.clock.quarter_started, t.rent_bonus_percent(), t.districts)
 		t.commerce.collect_rent(t.rooms, t.rent, t.ledger, t.tick, t.clock.quarter_started)
 		HelipadScript.collect(t.rooms, t.ledger, t.tick)
+		ParkingEvScript.collect(t.rooms, t.grid, t.people, t.hotel, t.ledger, t.tick)
 		HospitalScript.collect(t.rooms, t.grid, t.people, t.ledger, t.tick)
 		mark.call("daily rent")
 	if t.clock.quarter_started:
+		DataCentreScript.collect(t.rooms, t.grid, t.ledger, t.tick)
 		var rent_income := t._quarter_rent()
-		var running := RunningCostsScript.charge(t.rooms, t.floors, t.ledger, t.tick)
+		var running := RunningCostsScript.charge(t.rooms, t.floors, t.ledger, t.tick, t.clock.quarter())
 		if rent_income > 0 or running > 0:
 			t.messages.add(t.tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
 		mark.call("quarter")

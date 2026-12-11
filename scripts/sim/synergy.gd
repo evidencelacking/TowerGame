@@ -24,6 +24,7 @@ extends RefCounted
 const NoiseScript := preload("res://scripts/sim/noise.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
+const ParkingScript := preload("res://scripts/sim/parking.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
 const MOOD := 0
@@ -105,6 +106,16 @@ const RULES: Array = [
 ]
 
 
+## Tower-wide boosts that grow with how many of a kind stand (#607, #608): kind -> [[effect, target kind, percent per
+## group, group size, cap]]. A source adds percent for each whole group of `group size` of its kind, cut at its own cap
+## (the data centre: +1% office rent and +1% co-working sales per centre, at most +3%; EV charging bays: +2% condo
+## sale price per 10 bays, at most +4%). Added to the rule total in total(), which still applies the effect's CAPS.
+const BULK: Dictionary = {
+	"data_centre": [[RENT, "office", 1, 1, 3], [SALES, "coworking", 1, 1, 3]],
+	"parking_ev": [[CONDO_DEMAND, "condo", 2, 10, 4]],
+}
+
+
 ## The kinds some rule names as its source, built on first use from RULES (which never changes at run time).
 static var _source_kinds: Dictionary = {}
 
@@ -114,6 +125,8 @@ static func is_source(kind: String) -> bool:
 	if _source_kinds.is_empty():
 		for rule: Array in RULES:
 			_source_kinds[rule[0]] = true
+		for bulk_kind: String in BULK:
+			_source_kinds[bulk_kind] = true
 	return _source_kinds.has(kind)
 
 
@@ -145,6 +158,14 @@ static func total(effect: int, target_kind: String, run: Array, others: Array) -
 		for rule: Array in RULES:
 			if rule[2] == effect and rule[0] == other[0] and rule[1] == target_kind and in_reach(run, other[1], rule[4], rule[5]):
 				sum += int(rule[3])
+	var counts := {}  # kind -> how many in `others`, for the BULK sources
+	for other: Array in others:
+		if BULK.has(other[0]):
+			counts[other[0]] = int(counts.get(other[0], 0)) + 1
+	for kind: String in counts:
+		for rule: Array in BULK[kind]:
+			if rule[0] == effect and rule[1] == target_kind:
+				sum += mini(int(counts[kind]) / int(rule[3]) * int(rule[2]), int(rule[4]))
 	return clampi(sum, -CAPS[effect], CAPS[effect])
 
 
@@ -185,10 +206,16 @@ static func sales_percent(kind: String, run: Array, others: Array) -> int:
 ## without such rooms: the answer is empty and every total is 0.
 static func others_of(grid: GridScript, rooms: RoomsScript, linked: bool = true) -> Array:
 	var list := []
+	var bays: Dictionary = {}  # the working parking chain, found when the first EV bay turns up (#608)
 	for id in rooms.room_ids():
 		var kind := rooms.kind_of(id)
 		if not (is_source(kind) or CARE_KINDS.has(kind)):
 			continue  # the common case first: most rooms are no source, and the checks below cost more
+		if kind == ParkingScript.EV_KIND:  # a bay cut off from the ramp column gives nothing
+			if bays.is_empty():
+				bays = ParkingScript.working_ids(rooms, grid)
+			if not bays.has(id):
+				continue
 		if is_active(grid, rooms, id, kind, linked):
 			list.append([kind, grid.run_of(id)])
 	return list

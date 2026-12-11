@@ -17,6 +17,8 @@ const HOTEL := 8  ## A hotel room's nightly price, paid once at check-out; amoun
 
 const SHOP := 9  ## A shop's daily takings (fast food, #150); negative when the day loses money. Own kind for the finance window.
 const WINDFALL := 10  ## Found money that is never refused (the buried treasure, #220); amount is positive; ref is the floor.
+const CONTRACT := 11  ## A data centre's quarterly contract (#607); amount is positive; ref is the room id. Own kind for the finance window.
+const CHARGING := 12  ## An EV charging bay's daily takings (#608); amount is positive; ref is the first bay. Own kind for the finance window.
 
 ## Results returned by charge().
 const OK := 0
@@ -82,6 +84,16 @@ func shop_sales(at_tick: int, amount: int, ref: int) -> void:
 ## Earns a hotel room's nightly price (zero or more) at check-out; ref is the room id.
 func hotel(at_tick: int, amount: int, ref: int) -> void:
 	_add(at_tick, amount * income_pct / 100, HOTEL, ref)
+
+
+## Books a data centre's contract pay (#607): scaled by the difficulty income percent like rent; ref is the room id.
+func contract(at_tick: int, amount: int, ref: int) -> void:
+	_add(at_tick, amount * income_pct / 100, CONTRACT, ref)
+
+
+## Books EV charging takings (#608); ref is the first bay.
+func charging(at_tick: int, amount: int, ref: int) -> void:
+	_add(at_tick, amount * income_pct / 100, CHARGING, ref)
 
 
 ## Books found money (the buried treasure): positive, never refused; ref is the floor it was found on.

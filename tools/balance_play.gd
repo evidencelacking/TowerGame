@@ -335,7 +335,7 @@ func _grow() -> bool:
 
 ## Funds the builder may spend: the balance less the next quarter's running costs and a margin.
 func _spare() -> int:
-	return _t.ledger.balance - RunningCosts.quarterly_total(_t.rooms, _t.floors) - RESERVE_MARGIN
+	return _t.ledger.balance - RunningCosts.quarterly_total(_t.rooms, _t.floors, _t.clock.quarter()) - RESERVE_MARGIN
 
 
 ## One car per CARS_PER_PEOPLE people on each shaft, as far as the stars let it.
@@ -362,7 +362,7 @@ func _trace_quarter(year: int, quarter: int) -> void:
 		sums[line[2]] = int(sums.get(line[2], 0)) + int(line[1])
 	_line_at = _t.ledger.lines.size()
 	var income := 0
-	for k: int in [Ledger.INCOME, Ledger.SALE, Ledger.HOTEL, Ledger.SHOP, Ledger.WINDFALL]:
+	for k: int in [Ledger.INCOME, Ledger.SALE, Ledger.HOTEL, Ledger.SHOP, Ledger.WINDFALL, Ledger.CONTRACT, Ledger.CHARGING]:
 		income += int(sums.get(k, 0))
 	var other := int(sums.get(Ledger.REFUND, 0)) + int(sums.get(Ledger.PAYOUT, 0))
 	_trace.append("y%dq%d build=%d income=%d (rent %d sale %d hotel %d shop %d) upkeep=%d other=%d bal=%d pop=%d stars=%d rooms=%d top=%d cut=%d vacant=%d built=%s stops=%s short=%s" % [

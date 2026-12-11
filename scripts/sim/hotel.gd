@@ -49,6 +49,7 @@ const BOOK_PERCENT := 70  ## Chance a clean vacant room is booked on a night (tu
 const PATIENCE_MINUTES := 90  ## Sim minutes guests keep trying to reach the room before giving up (tunable guess).
 const GIVE_UP_MINUTES := 240  ## Even guests still in transit give up after this long, so a stay can never hang.
 const PARKING_KIND := "parking_space"
+const EV_KIND := "parking_ev"  ## An EV charging bay is a parking space too (#608).
 
 ## Room states.
 const VACANT := 0
@@ -148,7 +149,7 @@ func parking_free() -> int:
 		spaces = int(working_spaces.call())
 	else:
 		for id in _rooms.room_ids():
-			if _rooms.kind_of(id) == PARKING_KIND:
+			if _rooms.kind_of(id) == PARKING_KIND or _rooms.kind_of(id) == EV_KIND:
 				spaces += 1
 	var held := 0
 	for id: int in _records:

@@ -15,7 +15,7 @@ const VC := preload("res://scripts/view/view_consts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const TestPests := preload("res://tests/test_pests.gd")
 
-const BASEMENT: Array[String] = ["recycling", "parking_ramp", "parking_space"]
+const BASEMENT: Array[String] = ["recycling", "parking_ramp", "parking_space", "parking_ev"]
 
 
 ## Records every draw call, so two draws can be compared.
@@ -77,6 +77,7 @@ static func _rooms(check: Callable, classic: GraphicsStyle, detailed: GraphicsSt
 	ids["parking_ramp"] = TestPests._room(t, "parking_ramp", -1, 104)
 	ids["parking_space"] = TestPests._room(t, "parking_space", -1, 108)
 	ids["recycling"] = TestPests._room(t, "recycling", -3, 100)
+	ids["parking_ev"] = TestPests._room(t, "parking_ev", -1, 100)  # beside the ramp, on its other side: working
 	var every_kind := true
 	var same_as_looks := true
 	var detailed_draws := true

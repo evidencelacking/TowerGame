@@ -26,7 +26,7 @@ const KIND_BITS: Dictionary = {
 	"security": SECURITY,
 	"medical": MEDICAL, "clinic": MEDICAL, "emergency_room": MEDICAL,
 	"movie_theatre": FUN, "nightclub": FUN, "casino": FUN, "arcade": FUN, "bowling": FUN, "ballroom": FUN, "party_hall": FUN,
-	"parking_ramp": PARKING, "parking_space": PARKING,
+	"parking_ramp": PARKING, "parking_space": PARKING, "parking_ev": PARKING,
 }
 const STORE_KINDS: Array[String] = ["retail", "grocery", "fast_food", "restaurant", "cafe", "pizza", "sushi", "fine_dining", "bar", "deli"]  ## The kinds a floor-1 room draws as a lobby storefront.
 

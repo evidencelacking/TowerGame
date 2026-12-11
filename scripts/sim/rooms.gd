@@ -118,7 +118,7 @@ const EXPRESS_CAR_CAPACITY := 36  ## People an express car holds (owner ruling 2
 const CARS_BY_STAR: Array[int] = [2, 4, 8, 8, 8]
 const SHAFT_FLOOR_LIMIT := 30  ## Local and service shafts span at most this many floors (I, K).
 
-const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward"]
+const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev"]
 ## Rooms two floors tall, underground (recycling) or above ground (a kind whose placement is not underground,
 ## #328; see _check_place_tall). Their grid run is on the lower (deeper) floor under the room's id, and the
 ## upper floor is a second grid occupant under id + 1 that is not a room of its own (see room_of).
@@ -298,7 +298,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		return result
 	if kind == Parking.RAMP_KIND:
 		result["reason"] = Parking.check_ramp(self, grid, floors, floor_number, x_left, width)
-	elif kind == Parking.SPACE_KIND:
+	elif Parking.is_space(kind):
 		result["reason"] = Parking.check_space(self, grid, floor_number, x_left, width)
 	if result["reason"] != OK:
 		return result
@@ -527,7 +527,7 @@ func is_charred(id: int) -> bool:
 
 ## Kinds whose use does not depend on a walking route (#368): the building fabric and links, the car-reached parking,
 ## and the recycling centre (trucks, not people, come to it). Owner to confirm the last two.
-const ALWAYS_OPEN_KINDS: Array[String] = ["lobby", "floor", "parking_ramp", "parking_space", "recycling"]
+const ALWAYS_OPEN_KINDS: Array[String] = ["lobby", "floor", "parking_ramp", "parking_space", "parking_ev", "recycling"]
 
 
 ## True for a kind that is only usable while a route from the ground lobby reaches it (#368).
@@ -552,8 +552,21 @@ func unmet_needs(grid: GridScript, id: int) -> Array[String]:
 	var run: Array[int] = grid.run_of(id)
 	for need: Array in CatalogueScript.row(kind).get("needs", []):
 		var found := false
+		if is_link_kind(need[0]):  # a shaft is a link, not a room: it is near when the room is within `floors` of its span (#607)
+			for shaft: int in _shafts:
+				if kind_of(shaft) != need[0]:
+					continue
+				var span: int = _shafts[shaft][0]
+				var low: int = _level(_shafts[shaft][1])
+				var here := _level(run[0])
+				var gap := maxi(maxi(low - here, here - (low + span - 1)), 0)
+				if int(need[1]) == CatalogueScript.NEEDS_TOWER or gap <= (0 if int(need[1]) == CatalogueScript.NEEDS_SAME_FLOOR else int(need[2])):
+					found = true
+					break
 		for other in room_ids():
-			if kind_of(other) != need[0] or is_charred(other) or is_cut_off(other) or not grid.has_occupant(other):
+			if found:
+				break
+			if is_link_kind(need[0]) or kind_of(other) != need[0] or is_charred(other) or is_cut_off(other) or not grid.has_occupant(other):
 				continue
 			var there: Array[int] = grid.run_of(other)
 			if int(need[1]) == CatalogueScript.NEEDS_TOWER or _floors_between(run[0], there[0]) <= (0 if int(need[1]) == CatalogueScript.NEEDS_SAME_FLOOR else int(need[2])):

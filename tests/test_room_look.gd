@@ -10,7 +10,7 @@ const RoomLook := preload("res://scripts/view/room_look.gd")
 const TestPests := preload("res://tests/test_pests.gd")
 
 
-const BASEMENT: Array[String] = ["recycling", "parking_ramp", "parking_space"]
+const BASEMENT: Array[String] = ["recycling", "parking_ramp", "parking_space", "parking_ev"]
 
 
 static func run(check: Callable) -> void:
@@ -36,6 +36,7 @@ static func run(check: Callable) -> void:
 	var far_space := TestPests._room(t, "parking_space", -1, 116)
 	t.rooms.bulldoze(t.grid, t.floors, t.ledger, 0, -1, 112)  # cuts the chain: the far space is broken
 	ids["recycling"] = TestPests._room(t, "recycling", -3, 100)
+	ids["parking_ev"] = TestPests._room(t, "parking_ev", -1, 100)  # beside the ramp, on its other side: working
 	var colours: Dictionary = {}
 	var all_placed := true
 	for kind in kinds:
