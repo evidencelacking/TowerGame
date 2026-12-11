@@ -57,7 +57,7 @@ static func run(check: Callable) -> void:
 		var limit: int = groups[group]
 		var members: Array[String] = []
 		for id: String in Catalogue.IDS:
-			if Catalogue.field(id, "limit_group") == group and Rooms.PLACEABLE.has(id) and id != "parking_space":
+			if Catalogue.field(id, "limit_group") == group and Rooms.PLACEABLE.has(id) and id != "parking_space" and id != "parking_ev":
 				members.append(id)
 		check.call(not members.is_empty() and int(Catalogue.field(members[0], "limit")) == limit, "%s: catalogue limit is %d" % [group, limit])
 		var t := _tower()

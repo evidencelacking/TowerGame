@@ -15,17 +15,21 @@ const FloorsScript := preload("res://scripts/sim/floors.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
+const SUMMER_QUARTER := 3  ## Clock.quarter() of the summer quarter, when a row's "upkeep_summer" (cooling, #607) is added.
 
-## Dollars per quarter for one room kind; 0 when the row has no upkeep.
-static func upkeep_of(kind: String) -> int:
-	return int(CatalogueScript.row(kind).get("upkeep", 0))
+
+## Dollars per quarter for one room kind; 0 when the row has no upkeep. quarter (1 to 4, Clock.quarter) adds the summer
+## extra in the summer quarter; the default 0 is a quarter with none.
+static func upkeep_of(kind: String, quarter: int = 0) -> int:
+	var row := CatalogueScript.row(kind)
+	return int(row.get("upkeep", 0)) + (int(row.get("upkeep_summer", 0)) if quarter == SUMMER_QUARTER else 0)
 
 
 ## What the tower would pay now: every placed room and link, plus the lobby if built.
-static func quarterly_total(rooms: RoomsScript, floors: FloorsScript) -> int:
+static func quarterly_total(rooms: RoomsScript, floors: FloorsScript, quarter: int = 0) -> int:
 	var total := 0
 	for id in rooms.room_ids():
-		total += upkeep_of(rooms.kind_of(id))
+		total += upkeep_of(rooms.kind_of(id), quarter)
 	if floors.has_lobby():
 		total += upkeep_of("lobby")
 	return total
@@ -33,10 +37,10 @@ static func quarterly_total(rooms: RoomsScript, floors: FloorsScript) -> int:
 
 ## Charges one quarter's running costs, one ledger line per room (ref: room id) and one for the
 ## lobby (ref: 0). Returns the total.
-static func charge(rooms: RoomsScript, floors: FloorsScript, ledger: LedgerScript, at_tick: int) -> int:
+static func charge(rooms: RoomsScript, floors: FloorsScript, ledger: LedgerScript, at_tick: int, quarter: int = 0) -> int:
 	var total := 0
 	for id in rooms.room_ids():
-		var amount := upkeep_of(rooms.kind_of(id))
+		var amount := upkeep_of(rooms.kind_of(id), quarter)
 		if amount > 0:
 			ledger.running_cost(at_tick, amount, id)
 			total += amount

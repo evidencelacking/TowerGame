@@ -18,11 +18,17 @@ const FloorsScript := preload("res://scripts/sim/floors.gd")
 
 const RAMP_KIND := "parking_ramp"
 const SPACE_KIND := "parking_space"
+const EV_KIND := "parking_ev"  ## A space variant (#608): chains like a space, counts as a space, and earns per car (parking_ev.gd).
 const TOP_FLOOR := -1  ## The first ramp goes on B1, just under the ground lobby.
 
 
 static func is_parking(kind: String) -> bool:
-	return kind == RAMP_KIND or kind == SPACE_KIND
+	return kind == RAMP_KIND or kind == SPACE_KIND or kind == EV_KIND
+
+
+## True for a kind that is a parking space: the plain space and the EV charging bay (#608).
+static func is_space(kind: String) -> bool:
+	return kind == SPACE_KIND or kind == EV_KIND
 
 
 ## The ids of the ramps and spaces that are connected to the top of the ramp column.
@@ -51,7 +57,7 @@ static func working_spaces(rooms: Rooms, grid: GridScript) -> int:
 	var count := 0
 	var working := working_ids(rooms, grid)
 	for id: int in working:
-		if rooms.kind_of(id) == SPACE_KIND:
+		if is_space(rooms.kind_of(id)):
 			count += 1
 	return count
 
@@ -111,6 +117,16 @@ static func check_ramp(rooms: Rooms, grid: GridScript, floors: FloorsScript, flo
 	if above == GridScript.EMPTY or rooms.kind_of(above) != RAMP_KIND:
 		return Rooms.RAMP_NOT_BELOW_RAMP
 	return Rooms.OK
+
+
+## Working EV charging bays (#608): bays chained to the ramp column, so "next to existing parking" is enforced by check_space.
+static func working_bays(rooms: Rooms, grid: GridScript) -> int:
+	var count := 0
+	var working := working_ids(rooms, grid)
+	for id: int in working:
+		if rooms.kind_of(id) == EV_KIND:
+			count += 1
+	return count
 
 
 ## Why a space cannot go at (floor, x_left, width), or Rooms.OK: it must touch the ramp or a working space.

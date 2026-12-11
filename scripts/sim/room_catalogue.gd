@@ -29,6 +29,7 @@ extends RefCounted
 ##   upkeep         quarterly running cost in dollars (see running_costs.gd); absent means free (stairs).
 ##                  Charged per shaft for elevators, per room otherwise, once for the ground lobby.
 ##                  All tunable (owner ruling); the kinds in UPKEEP_UNVERIFIED are guesses.
+##   upkeep_summer  extra quarterly running cost in the summer quarter (Q3, Clock.quarter 3) only (data centre cooling, #607).
 ##   staff          workers a room employs (our own kinds: gym, daycare, clinic, ...). Their wages are folded into
 ##                  the shop's empty-day loss in commerce.gd; names.gd gives them job titles. All tunable.
 ##   capacity       passengers per car (car rows only; 0 elsewhere).
@@ -42,7 +43,7 @@ const RESCUE_COST := 500000  ## Fire rescue, dollars (decided 2026-11-10).
 
 ## Kinds whose upkeep is a guess: only the $10,000 per elevator (local shaft) is in the reference.
 const UPKEEP_UNVERIFIED: Array[String] = [
-	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground",
+	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground", "data_centre", "parking_ev",
 ]
 
 const PLACE_ANYWHERE := 0  ## Above or below ground.
@@ -82,6 +83,7 @@ const IDS: Array[String] = [
 	"bowling", "arcade",
 	"roof_deck", "garden", "pool_deck", "playground",
 	"condo_double", "condo_triple",
+	"data_centre", "parking_ev",
 ]
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
@@ -297,6 +299,15 @@ const _ROWS: Dictionary = {
 	"fine_dining": {"staff": 5, "width": 20, "height": 1, "cost": 300000, "per_unit": false, "star": 4,
 		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
+	# Modern rooms (#607, #608, our own design; every number a tunable). The data centre: a late-game contract earner,
+	# underground or above, that needs a service elevator near it (degraded it pays half) and hums loudly (noise.gd).
+	# The EV charging bay is a parking space (it chains, and counts for demand) that charges per car (parking_ev.gd).
+	"data_centre": {"upkeep": 20000, "upkeep_summer": 8000, "staff": 2, "width": 24, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
+		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
+		"limit_group": "", "limit_scope": "tower", "needs": [["service_shaft", NEEDS_NEAR, 3]]},
+	"parking_ev": {"upkeep": 1000, "width": 4, "height": 1, "cost": 30000, "per_unit": false, "star": 3,
+		"removable": true, "placement": PLACE_CHAIN, "limit": 512,
+		"limit_group": "parking_shops", "limit_scope": "tower"},
 	"bar": {"staff": 3, "width": 14, "height": 1, "cost": 140000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
@@ -342,6 +353,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"bowling": "Bowling Alley",  # #324
 	"roof_deck": "Roof Deck", "garden": "Terrace Garden", "pool_deck": "Pool Deck",  # #320
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
+	"data_centre": "Data Centre", "parking_ev": "EV Charging Bay",  # #607, #608
 }
 
 

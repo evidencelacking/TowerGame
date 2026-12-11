@@ -168,6 +168,24 @@ static func build() -> Dictionary:
 			"spots": [[14, 28]]}],
 		"spots": [[-10, 28, "r"]],
 	}
+	# Data centre (#607): rows of dark server cabinets with blinking status lamps, a cold aisle between them and a cooling duct overhead.
+	out["data_centre"] = {
+		"hue": "office", "look": "full",
+		"fixed": [[0, 2, 24, 3, "furn"], [2, 3, 20, 1, "lamp"], [0, 28, 24, 2, "ink"]],
+		"repeats": [{"pad": 3, "every": 12, "lo": 0, "hi": 9, "reserve": 12, "shapes": [
+			[0, 7, 8, 21, "ink"], [1, 9, 6, 1, "furn"], [1, 13, 6, 1, "furn"], [1, 17, 6, 1, "furn"], [1, 21, 6, 1, "furn"],
+			[5, 10, 1, 1, "lamp"], [5, 14, 1, 1, "red"], [5, 18, 1, 1, "lamp"], [5, 22, 1, 1, "lamp"]],
+			"spots": []}],
+		"spots": [],
+	}
+	# EV charging bay (#608): a parking space with a car, plus a green charger post and its cable.
+	out["parking_ev"] = {
+		"hue": "parking", "look": "full",
+		"fixed": [[0, 22, 1, 8, "white"], [-1, 22, 1, 8, "white", "r"], [8, 2, 16, 1, "lamp"],
+			[3, 20, 22, 6, "car"], [7, 14, 12, 6, "car"], [9, 15, 3, 4, "window"], [14, 15, 3, 4, "window"],
+			[5, 25, 4, 5, "ink"], [18, 25, 4, 5, "ink"], [25, 12, 4, 17, "furn"], [26, 14, 2, 4, "green"], [26, 19, 2, 1, "lamp"],
+			[22, 22, 3, 1, "green"], [2, 21, 1, 2, "red"]],
+	}
 	# Helicopter pad (#409): open sky, a steel platform with a white H and a red beacon on a mast (lit while the room is lit).
 	out["helipad"] = {
 		"hue": "office", "look": "full",
