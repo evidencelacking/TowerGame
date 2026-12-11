@@ -142,7 +142,7 @@ func why() -> int:
 ## The arrival notice's event kind (Events.kinds). Manual: Events never rolls it; open() starts it. The labels and
 ## text follow the held suite's nightly price.
 func kind() -> Dictionary:
-	return {"id": KIND, "class": EventsScript.ORDINARY, "manual": true, "choices": 3, "timeout": NOTICE_TICKS, "floor": 0,
+	return {"id": KIND, "class": EventsScript.ORDINARY, "manual": true, "paced": true, "choices": 3, "timeout": NOTICE_TICKS, "floor": 0,
 		"default": CHOICE_STANDARD, "title": "VIP arrival", "dynamic": _live_texts,
 		"ignored": "Nothing: the VIP is given the standard rate."}
 

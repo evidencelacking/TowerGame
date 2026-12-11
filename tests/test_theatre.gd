@@ -166,8 +166,8 @@ static func run(check: Callable) -> void:
 
 	# The audience: a pure function, weekend lift, fade after the run.
 	check.call(Theatre.audience(1, 0, Clock.WD1) == 115 and Theatre.fill_percent(1, 0, Clock.WE) == 100 and Theatre.audience(1, 0, Clock.WE) == 128, "theatre: 90% of 128 seats on a weekday, full at the weekend (draw +15 points, capped)")
-	check.call(Theatre.fade_percent(1, 12) == 0 and Theatre.fade_percent(1, 13) == 10 and Theatre.fade_percent(1, 15) == 10 and Theatre.fade_percent(1, 16) == 20, "theatre: 10% weaker for each game week past the run")
-	check.call(Theatre.fade_percent(1, 12 + 3 * 11) == 100 and Theatre.audience(1, 12 + 3 * 11, Clock.WD1) == 0, "theatre: a long-past film draws nobody")
+	check.call(Theatre.fade_percent(1, 12) == 0 and Theatre.fade_percent(1, 13) == 10 and Theatre.fade_percent(1, 17) == 10 and Theatre.fade_percent(1, 18) == 20, "theatre: 10% weaker for each game week (a quarter's five days) past the run")
+	check.call(Theatre.fade_percent(1, 12 + Clock.DAYS_PER_QUARTER * 11) == 100 and Theatre.audience(1, 12 + Clock.DAYS_PER_QUARTER * 11, Clock.WD1) == 0, "theatre: a long-past film draws nobody")
 	check.call(Theatre.fill_percent(1, 13, Clock.WD1) == 81, "theatre: a faded film fills less (%d)" % Theatre.fill_percent(1, 13, Clock.WD1))
 	check.call(Theatre.outside_part(115) == 69, "theatre: 60% of an audience is from outside")
 
@@ -257,7 +257,7 @@ static func run(check: Callable) -> void:
 	check.call(Commerce.income_for("party_hall", 0) == 0 and Commerce.income_for("party_hall", 9) == 0 and Commerce.income_for("party_hall", 10) == 2500 and Commerce.income_for("party_hall", 20) == 4500 and Commerce.income_for("party_hall", 30) == 6500, "party hall: fee tiers $0, $2,500, $4,500 and $6,500")
 	var money := full.ledger.balance
 	full.commerce._settle(full.floors, full.rooms, full.grid, full.tenancy, full.ledger, full.messages, 0, full.rng)
-	check.call(full.ledger.balance - money == Commerce.income_for("party_hall", crowd) and _takings(full, _room(full, "party_hall")) == Commerce.income_for("party_hall", crowd), "party hall: the fee lands on the shop sales line (%d)" % (full.ledger.balance - money))
+	check.call(full.ledger.balance - money == Commerce.booked_daily(Commerce.income_for("party_hall", crowd)) and _takings(full, _room(full, "party_hall")) == Commerce.booked_daily(Commerce.income_for("party_hall", crowd)), "party hall: the fee lands on the shop sales line (%d)" % (full.ledger.balance - money))
 	# A hotel room no route reaches is no hotel.
 	var unreached := _tower(3, false)
 	_put(unreached, "party_hall", 3, 110)

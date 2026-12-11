@@ -9,7 +9,7 @@ const Mixed := preload("res://tools/bench_mixed.gd")
 const WARMUP := 120
 const EVAL_AT := 2380  ## Clock ticks into the day: the evaluation runs at 2400 and the day starts at 2550.
 const TICKS := 190
-const PINNED := 1057024579556789838  ## Re-pinned for #83 (lunch walkers: the commerce ints gain the walker list, and office workers walk out to lunch). state_hash after the run below on bench_mixed seed 42. Re-recorded for #452: the evaluation now runs one step a tick, which moves the hash and nothing else (the old value comes back when the steps run together).
+const PINNED := 8998822235801751066  ## Re-pinned for #83 (lunch walkers: the commerce ints gain the walker list, and office workers walk out to lunch). state_hash after the run below on bench_mixed seed 42. Re-recorded for #452: the evaluation now runs one step a tick, which moves the hash and nothing else (the old value comes back when the steps run together). Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
 
 
 static func run(check: Callable) -> void:

@@ -63,7 +63,7 @@ static func run(check: Callable) -> void:
 	check.call(w.clock.day_of_week() == Clock.WD1, "fixture: a new tower starts on a weekday")
 	w.step()
 	check.call(w.rooms.schedule_slot == 0, "a weekday morning reads slot 0")
-	w.clock.set_to_tick(2 * 2550 + 10)  # the third day of the quarter, just after 5:00
+	w.clock.set_to_tick(Clock.WE * 2550 + 10)  # the weekend day of the quarter, just after 5:00
 	w.step()
 	check.call(w.clock.day_of_week() == Clock.WE and w.rooms.schedule_slot == RoomsScript.slot_for(true, w.clock.period()) and w.rooms.schedule_slot == 3, "the weekend reads the weekend slot")
 

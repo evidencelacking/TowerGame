@@ -1,17 +1,23 @@
 extends RefCounted
 ## The in-game clock. Integers only; see CLAUDE.md.
 ##
-## A day has 6 periods. Days run WD1, WD2, WE: one such week is one quarter, and 4 quarters
-## (12 days) are one year. The start state is 5:00, period 1, WD1, Q1, year 1.
+## A day has 6 periods. Days run WD1, WD2, WD3, WD4, WE: one such week is one quarter, and 4 quarters
+## (20 days) are one year (#586). Rules key on a day TYPE, never a day number: quarter start (WD1: rent, renewals),
+## any weekday (is_weekday), the last weekday (WD4: "the day before the weekend") and the weekend (WE).
+## The start state is 5:00, period 1, WD1, Q1, year 1.
 ## advance() moves one tick; Tower._run_systems() calls it once per tick.
 
 const PERIODS := 6
-const DAYS_PER_QUARTER := 3
+const DAYS_PER_QUARTER := 5
 const QUARTERS_PER_YEAR := 4
 const MINUTES_PER_DAY := 1440
 const WD1 := 0
 const WD2 := 1
-const WE := 2
+const WD3 := 2
+const WD4 := 3
+const WE := 4
+const LAST_WEEKDAY := WD4
+const DAYS_PER_YEAR := DAYS_PER_QUARTER * QUARTERS_PER_YEAR
 
 # Per-period length in ticks. All unverified, tune by play.
 # Night periods are fast (few ticks), rush hours slow (many ticks).
@@ -34,7 +40,7 @@ const PERIOD_6_START := 1260  # 21:00, unverified, tune by play
 ## Set on the single tick a quarter begins (WD1 starts), cleared on the next advance().
 ## Rent and WD1-only systems read it. It is not set in the start state.
 var quarter_started: bool = false
-## Set on the single tick a day begins (a new WD1, WD2 or WE; the tick a quarter begins is also one),
+## Set on the single tick a day begins (a new weekday or WE; the tick a quarter begins is also one),
 ## cleared on the next advance(). Derived each tick, so it is not saved or hashed.
 var day_started: bool = false
 
@@ -74,9 +80,43 @@ func period() -> int:
 	return _period + 1
 
 
-## The day of the quarter: WD1, WD2 or WE.
+## The day of the quarter: WD1 to WD4, or WE.
 func day_of_week() -> int:
 	return _day
+
+
+## True on a weekday (WD1 to WD4): offices are open, the weekend rules do not apply.
+func is_weekday() -> bool:
+	return _day != WE
+
+
+## True on the last weekday (WD4), the day before the weekend.
+func is_last_weekday() -> bool:
+	return _day == LAST_WEEKDAY
+
+
+## True on the first day of the quarter (WD1): rent and renewals.
+func is_quarter_start() -> bool:
+	return _day == WD1
+
+
+## True on the weekend day (WE).
+func is_weekend() -> bool:
+	return _day == WE
+
+
+## The day index the clock had (0 to DAYS_PER_QUARTER - 1) for an old 3-day-quarter save day (0 WD1, 1 WD2, 2 WE): the
+## same day type in the 5-day week, WD2 becoming the last weekday (#586).
+static func day_from_v64(old_day: int) -> int:
+	return WD1 if old_day == 0 else (LAST_WEEKDAY if old_day == 1 else WE)
+
+
+## A sim-wide day count (as Hotel.night_of) in the old 12-day year -> the same position in the 20-day year.
+static func day_count_from_v64(old_count: int) -> int:
+	if old_count < 0:
+		return old_count
+	var quarters := old_count / 3
+	return quarters * DAYS_PER_QUARTER + day_from_v64(old_count % 3)
 
 
 ## The quarter of the year, 1 to 4.

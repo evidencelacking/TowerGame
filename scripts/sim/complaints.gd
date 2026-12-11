@@ -118,7 +118,7 @@ func warm() -> void:
 
 ## True on a weekday in a tower with enough offices (refreshes the cached coverage when the layout changed).
 func _food_applies() -> bool:
-	if clock != null and clock.day_of_week() == ClockScript.WE:
+	if clock != null and clock.is_weekend():
 		return false
 	var vacancies: int = commerce.vacancy_revision if commerce != null else 0
 	if _food_revision != _rooms.layout_revision or _food_vacancies != vacancies:

@@ -47,11 +47,15 @@ of these together. "Ref" means the value comes from the reference; anything else
 
 | Knob | File | Now | Easier | Notes |
 |---|---|---|---|---|
-| Fire chance | `fire.gd` CHANCE | about 4% a day | Down | Ours |
+| Fire chance | `fire.gd` CHANCE | about 2.4% a day | Down | Ours |
 | Fire spread | `fire.gd` SPREAD_PERCENT | 35% a period | Down | Ours |
-| Threat chance | `threat.gd` CHANCE | about 3% a day | Down | Ours |
-| Stuck elevator | `stall.gd` ARM_ONE_IN | about 1 day in 8 | Up | Ours |
+| Threat chance | `threat.gd` CHANCE | about 1.8% a day | Down | Ours |
+| Stuck elevator | `stall.gd` ARM_ONE_IN | about 1 day in 13 | Up | Ours |
 | Street festival | `festival.gd` ONE_IN / YEARLY_CAP | 1 in 4 weekends, 1 a year | n/a | Mostly an upside |
+| Burst pipe | `pipe.gd` ONE_DAY_IN | 1 day in 33 | Up | Ours |
+| Event gap | `events.gd` GAP_TICKS | 1 day between random cards | Up | Ours |
+| Daily shop and food takings | `commerce.gd` DAILY_TAKINGS_PERCENT | 67% booked | Up | Ours |
+| Hotel night takings | `hotel.gd` NIGHT_PERCENT | 60% booked | Up | Ours |
 | Open event cap | `events.gd` MAX_OPEN | 3 | Down | Ours |
 
 ## Hotel, cleaning and services

@@ -9,7 +9,7 @@ extends RefCounted
 ##
 ## A theatre with no film holds no shows. Each show seats SEATS; the fill is the film's draw (percent), plus WEEKEND_BONUS
 ## points on the weekend day (WE), capped at 100, then cut by the film's fade. A film is FADE_STEP percent weaker for each
-## game week (a quarter: WD1, WD2, WE, Clock.DAYS_PER_QUARTER days) it has run past its run days, up to nothing. Choosing a
+## game week (a quarter: Clock.DAYS_PER_QUARTER days) it has run past its run days, up to nothing. Choosing a
 ## film starts its age at 0; choosing the film already showing is refused and costs nothing.
 ##
 ## The audience: OUTSIDE_PERCENT of it comes from the street (visitors: never counted in the population, the stars or

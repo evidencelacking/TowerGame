@@ -74,7 +74,7 @@ static func run(check: Callable) -> void:
 	# The gate: 3,000 people, a security office, halved for each office beyond the first.
 	var gate := _tower(1)
 	var one: int = ThreatScript.chance(gate.rooms, 3000, false)
-	check.call(one == ThreatScript.CHANCE and ThreatScript.CHANCE * 2 * 100 / ThreatScript.CHANCE_DEN == 3, "with one office the odds are about 3% a day (two morning rolls)")
+	check.call(one == ThreatScript.CHANCE and ThreatScript.CHANCE * 2 * 100 / ThreatScript.CHANCE_DEN == 1, "with one office the odds are about 1.8% a day (two morning rolls)")
 	check.call(ThreatScript.chance(gate.rooms, 2999, false) == 0, "no threat under 3,000 people")
 	check.call(ThreatScript.chance(gate.rooms, 3000, true) == 0, "no second threat while one runs")
 	_put(gate, "security", 12, 120)

@@ -36,7 +36,7 @@ Copy from the strategy game (`D:\Claude\Game Test`), then fit.
 | ID | Task | Done when | Issue |
 |---|---|---|---|
 | 1.1 | Sim core: `Tower` state, fixed tick, command queue, seeded RNG | 1,000 ticks identical twice | #1 |
-| 1.2 | Clock: 6 periods at different speeds; 2 WD + 1 WE = a quarter; 12 days a year; start 5:00 on 1st WD, 1Q, year 1 | Tests for each rollover | #2 |
+| 1.2 | Clock: 6 periods at different speeds; 4 WD + 1 WE = a quarter; 20 days a year (#586); start 5:00 on 1st WD, 1Q, year 1 | Tests for each rollover | #2 |
 | 1.3 | Grid: floors B10 to 100, unit columns, occupancy map | Place and query cells | #3 |
 | 1.4 | Full-screen window, resizable, integer pixel scale, windowed/full-screen setting | Sharp at 1080p and 4K | #4 |
 | 1.5 | Camera: pan (drag, keys, edges), zoom steps, clamp to the world | Reaches floor 100 and B10 | #5 |

@@ -7,10 +7,13 @@ const Metrics := preload("res://tools/cadence_metrics.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const TestPopulation := preload("res://tests/test_population.gd")
 
+## Re-measured for the 20-day year (#586): a day's rent is a fifth of the quarter (was a third), hotel nights book at
+## NIGHT_PERCENT, the burst pipe rolls 1 in 33 (day 2 of the old table had a burst: fewer complaints, higher quality),
+## and day 3 is now a weekday. The other columns are the original per-tick figures within the tolerances below.
 const REFERENCE: Array[Array] = [
-	[806586, 144000, 5760000, 0, 507, 344, 142, 0, 120480],
-	[806586, 104000, 0, 0, 243, 326, 160, 0, 123355],
-	[806828, 34000, 0, 0, 507, 316, 170, 0, 117445],
+	[484000, 86400, 5760000, 0, 507, 344, 142, 0, 120480],
+	[484000, 62400, 0, 0, 507, 327, 159, 0, 118620],
+	[484000, 20400, 0, 0, 507, 317, 169, 0, 117555],
 ]
 const DAYS := 3  ## Days measured: all of the reference's three. Day 1 holds the condo sale and the hotel check-ins. The day-end readout is the cost, so cadence_metrics shares one stress table (#571).
 const RENT_TOLERANCE_PERCENT := 1  ## Rent is collected daily from the same tenants: it should barely move.

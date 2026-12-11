@@ -290,7 +290,7 @@ const SHOP_EVENING := 1050  ## 17:30.
 const SHOP_EVENING_WINDOW := 120
 const SHOP_EVENING_PERCENT := 25
 ## Visitors from outside (#154, 6.10): per shop kind, the visitors who arrive for that kind's meal
-## in each of the 6 clock periods, on a weekday (WD1, WD2) and on the weekend (WE). They enter by
+## in each of the 6 clock periods, on a weekday (WD1 to WD4) and on the weekend (WE). They enter by
 ## the ground lobby only (until the metro and theatre exist), pick a reachable shop of the kind at
 ## random and are served like anyone else (seats permitting). Weekends peak for shopping and food.
 ## Night periods bring none. All unverified tunables, tune by play.
@@ -318,6 +318,7 @@ const CITY_VISITORS: Dictionary = {
 	"casino": [[0, 0, 0, 0, 8, 6], [0, 0, 0, 0, 14, 10]],  # the city gambles after dark (#319)
 }
 ## Days a shop stays vacant after its renter leaves before a new renter takes it (if reachable).
+const DAILY_TAKINGS_PERCENT := 67  ## Percent of a day's shop and food result that is booked: the 20-day year has 5/3 as many days per quarter; the review chose 0.67, a little over 3/5, for shop and food (#586, unverified, tune by test).
 const RELET_DAYS := 3
 
 const SETTLE_MINUTE := 1380  ## 23:00: the day's takings are credited.
@@ -537,7 +538,7 @@ func is_vacant(room: int) -> bool:
 
 
 ## Visitors from outside who come for this kind's meal in a clock period (1 to 6) on a day of the
-## quarter (Clock.WD1, WD2 or WE).
+## quarter (Clock.WD1 to WD4 or WE).
 static func visitors_for(kind: String, period: int, day: int) -> int:
 	if not VISITORS.has(kind) or period < 1 or period > Clock.PERIODS:
 		return 0
@@ -606,6 +607,11 @@ func remove_room(room: int) -> void:
 static func food_of(kind: String, room: int) -> String:
 	var foods: Array = PROFILES[kind]["food"]
 	return foods[room % foods.size()]
+
+
+## A day's shop or food result as it is booked: DAILY_TAKINGS_PERCENT of it (#586).
+static func booked_daily(amount: int) -> int:
+	return amount * DAILY_TAKINGS_PERCENT / 100
 
 
 ## Daily income in dollars for a customer count (negative is a loss).
@@ -1052,6 +1058,7 @@ func _settle(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy
 			amount += amount * SynergyScript.sales_percent(rooms.kind_of(id), grid.run_of(id), sources) / 100
 		if amount > 0 and DINING_FAMILY.has(rooms.kind_of(id)):  # a varied dining scene draws more
 			amount += amount * dining_mix_percent(rooms) / 100
+		amount = booked_daily(amount)  # a quarter has 5 days now, not 3 (#586)
 		ledger.shop_sales(at_tick, amount, id)
 		net += amount
 	var counts: Dictionary = {}

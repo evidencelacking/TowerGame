@@ -17,7 +17,7 @@ const TestHotel := preload("res://tests/test_hotel.gd")
 const People := preload("res://scripts/sim/people.gd")
 const TestEvaluation := preload("res://tests/test_evaluation.gd")
 
-const QUARTER_TICKS := 7650  ## 3 days of 2,550 ticks.
+const QUARTER_TICKS := 12750  ## 5 days of 2,550 ticks (#586).
 
 
 ## A linked tower with two offices on floor 3, both leased, their workers having made trips.
@@ -43,11 +43,11 @@ static func _command(t: TowerSim, room: int, level: int) -> void:
 	t.step()
 
 
-## Steps through the quarter's three day starts (the clock is set to one tick before each), so the
+## Steps through the quarter's five day starts (the clock is set to one tick before each), so the
 ## rent a quarter pays is all credited. Leaves the clock on the new quarter's first tick.
 static func settle_quarter(t: TowerSim) -> void:
-	for day in 3:
-		t.clock.set_to_tick((day + 1) * (QUARTER_TICKS / 3) - 1)
+	for day in 5:
+		t.clock.set_to_tick((day + 1) * (QUARTER_TICKS / 5) - 1)
 		t.step()
 
 
@@ -166,7 +166,7 @@ static func run(check: Callable) -> void:
 			if line[2] == tower.ledger.INCOME:
 				sum += line[1]
 		gained.append(sum)
-	check.call(gained[1] == 2 * 10000, "two default offices pay $20,000 over a quarter's three days (got %d)" % gained[1])
+	check.call(gained[1] == 2 * 10000, "two default offices pay $20,000 over a quarter's five days (got %d)" % gained[1])
 	check.call(gained[0] == 2 * rents[0] and gained[2] == 2 * rents[3], "rent income follows each office's level")
 	check.call(gained[0] < gained[1] and gained[1] < gained[2], "income rises with the rent level")
 	mid.step()
@@ -177,38 +177,40 @@ static func run(check: Callable) -> void:
 	settle_quarter(empty)
 	check.call(empty.clock.quarter_started and _income_at(empty, empty.tick) == 0, "an unleased office pays no rent")
 
-	# Daily rent (#261): a third a day, the remainder on the quarter's last day; a leaver stops paying.
+	# Daily rent (#261): a fifth a day, the remainder on the quarter's last day; a leaver stops paying.
 	var daily := _two_offices()
 	var d_from := daily.ledger.lines.size()
-	daily.clock.set_to_tick(QUARTER_TICKS / 3 - 1)
+	daily.clock.set_to_tick(QUARTER_TICKS / 5 - 1)
 	daily.step()
-	check.call(daily.clock.day_started and not daily.clock.quarter_started and _income_at(daily, daily.tick) == 2 * 3333, "day 1 pays a third of the quarterly rent")
-	daily.clock.set_to_tick(2 * (QUARTER_TICKS / 3) - 1)
-	daily.step()
+	check.call(daily.clock.day_started and not daily.clock.quarter_started and _income_at(daily, daily.tick) == 2 * 2000, "day 1 pays a fifth of the quarterly rent")
+	for day in [2, 3, 4]:  # the quarter's other day starts
+		daily.clock.set_to_tick(day * (QUARTER_TICKS / 5) - 1)
+		daily.step()
 	daily.clock.set_to_tick(QUARTER_TICKS - 1)
 	daily.step()
-	check.call(_income_at(daily, daily.tick) == 2 * 3334, "the last day pays the remainder")
+	check.call(_income_at(daily, daily.tick) == 2 * 2000, "the last day pays the remainder")
 	var d_total := 0
 	for line: Array in daily.ledger.lines.slice(d_from):
 		if line[2] == daily.ledger.INCOME:
 			d_total += line[1]
-	check.call(d_total == 2 * 10000, "three days pay exactly one quarter's rent")
-	check.call(Rent.day_share(10000, false) == 3333 and Rent.day_share(10000, true) == 3334, "day_share: a third, then the remainder")
+	check.call(d_total == 2 * 10000, "five days pay exactly one quarter's rent")
+	check.call(Rent.day_share(10003, false) == 2000 and Rent.day_share(10003, true) == 10003 - 4 * 2000, "day_share: a fifth, then the remainder")
 	var leaver := _two_offices()
 	var l_from := leaver.ledger.lines.size()
-	leaver.clock.set_to_tick(QUARTER_TICKS / 3 - 1)
+	leaver.clock.set_to_tick(QUARTER_TICKS / 5 - 1)
 	leaver.step()
 	for x in [110, 120]:
 		leaver.rooms.bulldoze(leaver.grid, leaver.floors, leaver.ledger, leaver.tick, 3, x)
-	leaver.clock.set_to_tick(2 * (QUARTER_TICKS / 3) - 1)
-	leaver.step()
+	for day in [2, 3, 4]:  # the quarter's other day starts
+		leaver.clock.set_to_tick(day * (QUARTER_TICKS / 5) - 1)
+		leaver.step()
 	leaver.clock.set_to_tick(QUARTER_TICKS - 1)
 	leaver.step()
 	var l_total := 0
 	for line: Array in leaver.ledger.lines.slice(l_from):
 		if line[2] == leaver.ledger.INCOME:
 			l_total += line[1]
-	check.call(l_total == 2 * 3333, "a tenant who leaves after day 1 pays one day")
+	check.call(l_total == 2 * 2000, "a tenant who leaves after day 1 pays one day")
 
 	# Saves: levels survive, a bad list is refused, bulldozing forgets the level.
 	var other := TowerSim.new(7, 100000000)

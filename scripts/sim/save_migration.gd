@@ -40,8 +40,11 @@ extends RefCounted
 ##   62 -> 63  adds "fourth" at rest: no Fourth of July held or skipped yet                             (#552)
 ##   45 -> 46  vip: appends the air-arrival stream (state 0), no draw yet (day -1), not by air  (#409)
 ##   63 -> 64  demands: one int becomes four: open mask, all 4 staggered demands released, no release day (-1), all warned  (#558)
+##   64 -> 65  the 20-day year (#586): clock day WD2 becomes the last weekday and WE moves to day 4, saved day counts
+##             (vip, new_year, demands) are re-counted, and events gains its last random card tick (none)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
+const ClockScript := preload("res://scripts/sim/clock.gd")
 const PipeScript := preload("res://scripts/sim/pipe.gd")
 const StallScript := preload("res://scripts/sim/stall.gd")
 const FestivalScript := preload("res://scripts/sim/festival.gd")
@@ -145,10 +148,50 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["fourth"] = FourthScript.rest_ints()  # no Fourth of July held or skipped (#552)
 		63:
 			out["demands"] = _stagger_demands(out.get("demands"))  # every staggered demand already released (#558)
+		64:
+			if not _widen_calendar(out):
+				return {}
 		_:
 			return {}
 	out["version"] = version + 1
 	return out
+
+
+## The v65 calendar (#586): a day of the 3-day quarter becomes the same day type in the 5-day week, the day counts the
+## sim saved (Hotel.night_of values) are re-counted the same way, and the events block gains its last-random-card tick.
+static func _widen_calendar(out: Dictionary) -> bool:
+	if not out.has("clock") and not out.has("events"):
+		return true  # a bare version marker (can_migrate probes with one): nothing to change
+	var clock: Variant = out.get("clock")
+	var events: Variant = out.get("events")
+	if not (clock is Array and clock.size() == 6 and events is Array and events.size() >= 7):
+		return false
+	if not _events_in_v64_layout(events):
+		return true  # already the v65 layout (a test stamps an old version on a current save): nothing to change
+	clock[2] = ClockScript.day_from_v64(int(clock[2]))
+	events.insert(5, 0)  # no random card has opened yet (the gap is clear)
+	var vip: Variant = out.get("vip")
+	if vip is Array and vip.size() >= 8:
+		for at in [2, 3, 7]:  # visit day, next visit day, last draw day
+			vip[at] = ClockScript.day_count_from_v64(int(vip[at]))
+	var new_year: Variant = out.get("new_year")
+	if new_year is Array and new_year.size() >= 2:
+		new_year[1] = ClockScript.day_count_from_v64(int(new_year[1]))
+	var demands: Variant = out.get("demands")
+	if demands is Array and demands.size() == 4:
+		demands[2] = ClockScript.day_count_from_v64(int(demands[2]))
+	return true
+
+
+## True when the events ints have the v64 layout: no last-random-card field, so the open count is the sixth int and the
+## ints end exactly after the resolved log. (The v65 layout reads as something else, so this also tells the two apart.)
+static func _events_in_v64_layout(events: Array) -> bool:
+	if typeof(events[5]) != TYPE_INT or events[5] < 0 or events[5] > 3:  # EventsScript.MAX_OPEN
+		return false
+	var at: int = 6 + int(events[5]) * 7
+	if events.size() <= at or typeof(events[at]) != TYPE_INT or events[at] < 0:
+		return false
+	return events.size() == at + 1 + int(events[at]) * 4
 
 
 ## The demands ints of v64: the old open mask, then everything released and warned, so an old save changes nothing.

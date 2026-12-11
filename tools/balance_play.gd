@@ -36,7 +36,7 @@ const BAY := 4  ## Columns kept free at the right end of each wing for its servi
 const ROOMS_PER_STATION := 90  ## Hotel rooms one housekeeping station keeps clean (its six housekeepers clean about 18 a day each).
 const SERVICE_COVER := 2  ## A service the stars do not need yet waits until the spare funds are this many times its price.
 const SKIP_LIMIT := 12  ## Kinds tried in a row that found no spot before the builder gives up for the day (pending services come first).
-const STALL_DAYS := 24  ## Two game years with no placement and no population growth is reported as stalled.
+const STALL_DAYS := 2 * ClockScript.DAYS_PER_QUARTER * ClockScript.QUARTERS_PER_YEAR  ## Two game years with no placement and no population growth is reported as stalled.
 
 ## Services: [kind, how many, star that unlocks it, strategies that build it ("" = all), demand id that asks for it (0 = none, build once)].
 ## A service with a demand is built while the demand is open; the others once. Security is built as soon as it is
@@ -106,6 +106,40 @@ func _play(strategy: String, years: int, seed_value: int, funds: int, max_days: 
 			_notes.append("bankrupt in year %d" % year)
 			break
 	return {"rows": rows, "notes": _notes, "hash": _t.state_hash(), "trace": _trace}
+
+
+## Income check (#586): builds for `build_days` days with money no object (so the builder never waits on the economy)
+## and returns the tower's save, to be measured under any calendar by net_over_year.
+static func build_save(strategy: String, build_days: int, seed_value: int = SEED, funds: int = 500000000) -> Dictionary:
+	var run: RefCounted = (load("res://tools/balance_play.gd") as GDScript).new()
+	return run.call("_build_save", strategy, build_days, seed_value, funds)
+
+
+func _build_save(strategy: String, build_days: int, seed_value: int, funds: int) -> Dictionary:
+	_setup(strategy, seed_value, funds)
+	for _day in build_days:
+		_build_day()
+		for _i in DAY_TICKS:
+			_t.step()
+	return {"save": _t.save(), "built": _counts}
+
+
+## Loads a save made by build_save (an older calendar's save is migrated) and plays one whole year of this code's
+## calendar without building. Returns the funds change over the year (the yearly net: takings less rent and running
+## costs), the ledger totals by kind (Ledger.HOTEL, SHOP, INCOME, COST...), the stars and the people.
+static func net_over_year(save: Dictionary) -> Dictionary:
+	var t: TowerSim = TowerSim.new(0)
+	if not t.load_state(save):
+		return {}
+	var start: int = t.ledger.balance
+	var first_line: int = t.ledger.lines.size()
+	for _i in DAYS_PER_YEAR * DAY_TICKS:
+		t.step()
+	var by_kind: Dictionary = {}
+	for n in range(first_line, t.ledger.lines.size()):
+		var line: Array = t.ledger.lines[n]
+		by_kind[line[2]] = int(by_kind.get(line[2], 0)) + int(line[1])
+	return {"start": start, "net": t.ledger.balance - start, "people": t.permanent_population(), "stars": t.stars, "by_kind": by_kind}
 
 
 func _add_shaft(x: int) -> void:

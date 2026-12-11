@@ -11,8 +11,8 @@ const TestRunningCosts := preload("res://tests/test_running_costs.gd")
 const TestPersonWindow := preload("res://tests/test_person_window.gd")
 const RunningCosts := preload("res://scripts/sim/running_costs.gd")
 
-const QUARTER_TICKS := 7650
-const LAST_DAY_RENT := 2 * 3334  ## two default offices: $10,000 a quarter each, a third a day, the remainder on the last.
+const QUARTER_TICKS := 12750  ## 5 days of 2,550 ticks (#586)
+const LAST_DAY_RENT := 2 * (10000 - (10000 / 5) * 4)  ## two default offices: $10,000 a quarter each, a fifth a day, the remainder on the last.
 
 
 ## Sum of ledger lines of one kind in one quarter, worked out here from the raw lines.
@@ -26,7 +26,7 @@ static func _sum(t: TowerSim, kind: int, quarter: int) -> int:
 
 static func run(check: Callable) -> void:
 	# Quarters and labels.
-	check.call(Finance.ticks_per_quarter() == QUARTER_TICKS, "a quarter is three days of 2,550 ticks")
+	check.call(Finance.ticks_per_quarter() == QUARTER_TICKS, "a quarter is five days of 2,550 ticks")
 	check.call(Finance.quarter_of(0) == 0 and Finance.quarter_of(QUARTER_TICKS - 1) == 0, "ticks up to the quarter start are quarter 0")
 	check.call(Finance.quarter_of(QUARTER_TICKS) == 1 and Finance.quarter_of(5 * QUARTER_TICKS) == 5, "the quarter start tick opens the next quarter")
 	check.call(Finance.quarter_label(0) == "Y1 Q1" and Finance.quarter_label(4) == "Y2 Q1" and Finance.quarter_label(7) == "Y2 Q4", "quarter labels count years and quarters")
@@ -40,8 +40,8 @@ static func run(check: Callable) -> void:
 
 	# A scripted quarter: build in quarter 0, then the quarter start credits rent and charges costs.
 	var t := TestRunningCosts._tower()
-	for day in 3:  # rent is credited at each day start; tick and clock agree
-		t.tick = (day + 1) * (QUARTER_TICKS / 3) - 1
+	for day in 5:  # rent is credited at each day start; tick and clock agree
+		t.tick = (day + 1) * (QUARTER_TICKS / 5) - 1
 		t.clock.set_to_tick(t.tick)
 		t.step()
 	check.call(t.clock.quarter_started and Finance.quarter_of(t.tick) == 1, "the scripted tick starts quarter 1")

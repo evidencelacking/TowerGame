@@ -2,8 +2,9 @@ class_name Fire
 extends RefCounted
 ## Fire (M9 9.2, #217): the first real event kind. Integers only; its own seeded stream.
 ##
-## Gate (through Events): 3 stars or more, and at least one security office. Odds: [4%] a day, rolled
-## each period (CHANCE per 100,000 per period, CHANCE_DEN), so about 4% over the six periods.
+## Gate (through Events): 3 stars or more, and at least one security office. Odds: [2.4%] a day, rolled
+## each period (CHANCE per 100,000 per period, CHANCE_DEN), so about 2.4% over the six periods: the old 4% a day of a
+## 12-day year, cut by 3/5 so a 20-day year keeps the same yearly count (#586).
 ## When the event opens the fire starts in one random room, preferring a room people live or work in.
 ## The owner may pay $500,000 (choice 1) for a rescue craft: it arrives one period after the answer,
 ## puts out every fire, and the first two rooms that were burning (oldest first) are lost.
@@ -30,7 +31,7 @@ const Rng := preload("res://scripts/sim/sim_rng.gd")
 
 const KIND := 101  ## The event kind id in Events.kinds.
 const SEED_SALT := 0x46495245  ## "FIRE".
-const CHANCE := 670  ## Per period, out of CHANCE_DEN: about 4% over a day's six periods.
+const CHANCE := 402  ## Per period, out of CHANCE_DEN: about 2.4% over a day's six periods (670 x 3/5, #586).
 const CHANCE_DEN := 100000
 const MIN_STARS := 3
 const SPREAD_PERCENT := 35  ## Chance per period that a burning room ignites each neighbour.

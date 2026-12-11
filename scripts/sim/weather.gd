@@ -105,7 +105,7 @@ func rain_periods() -> Array[int]:
 ## The sim flags the fly-past: a Q4 weekend between 21:00 and 23:00.
 static func flypast_now(clock: ClockScript) -> bool:
 	var minute: int = clock.minute_of_day()
-	return clock.quarter() == FLYPAST_QUARTER and clock.day_of_week() == ClockScript.WE and minute >= FLYPAST_FROM and minute < FLYPAST_TO
+	return clock.quarter() == FLYPAST_QUARTER and clock.is_weekend() and minute >= FLYPAST_FROM and minute < FLYPAST_TO
 
 
 ## True on the one tick the fly-past window opens (21:00 begins period 6).

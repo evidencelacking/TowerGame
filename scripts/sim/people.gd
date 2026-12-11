@@ -505,7 +505,7 @@ func goal_room(i: int) -> int:
 	return work_of(i)
 
 
-## The person's day plan for a clock day (Clock.WD1, WD2 or WE) as [minute, destination] pairs in
+## The person's day plan for a clock day (a weekday WD1 to WD4, or WE) as [minute, destination] pairs in
 ## time order. A worker's weekend plan is empty; a resident's is a short outing. Derived, not stored.
 func day_plan(i: int, day: int) -> Array[Array]:
 	var plan: Array[Array] = []

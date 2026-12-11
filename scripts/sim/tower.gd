@@ -112,7 +112,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 64  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 65  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -758,7 +758,7 @@ func _run_systems() -> void:
 		if not messages.recent(MessagesScript.TRIP_UNREACHABLE, tick - TripsScript.WARN_EVERY_TICKS + 1):
 			messages.add(tick, MessagesScript.TRIP_UNREACHABLE, trips.blocked_transfers)
 		trips.blocked_transfers = 0
-	rooms.schedule_slot = RoomsScript.slot_for(clock.day_of_week() == Clock.WE, clock.period())
+	rooms.schedule_slot = RoomsScript.slot_for(clock.is_weekend(), clock.period())
 	CarsScript.tick(rooms)
 	trips.collect_arrivals(floors, rooms, grid, people)
 	people.tick(clock)

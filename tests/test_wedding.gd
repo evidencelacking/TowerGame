@@ -11,7 +11,7 @@ const Clock := preload("res://scripts/sim/clock.gd")
 const Messages := preload("res://scripts/sim/messages.gd")
 
 const DAY_TICKS := 2550
-const WE_START := 2 * DAY_TICKS  ## First tick of the first quarter's weekend.
+const WE_START := Clock.WE * DAY_TICKS  ## First tick of the first quarter's weekend.
 const GATE := {"population": 15000, "cathedral": true}
 
 
@@ -87,7 +87,7 @@ static func _schedule_and_success(check: Callable) -> void:
 	check.call(note[2] == 1 and note[3] == 1, "wedding: set for the first quarter's weekend, year 1")
 	_step_to(t, 400)
 	check.call(_count(t, Messages.WEDDING_SET) == 1, "wedding: the notice is posted once, not on every check")
-	_jump(t, 2 * DAY_TICKS - 100, 5)
+	_jump(t, WE_START - 100, 5)
 	check.call(t.wedding.is_scheduled() and not t.wedding.is_day(), "wedding: it does not start on a weekday")
 	_jump(t, WE_START + 20, 25)
 	check.call(t.wedding.is_day() and not t.wedding.top_rank(), "wedding: the weekend day begins the wedding day")
@@ -134,7 +134,7 @@ static func _lone_day(blocked: int, fire_at_minute: int = -1) -> Dictionary:
 	var clock := Clock.new()
 	var messages := Messages.new()
 	var w := Wedding.new()
-	clock.set_to_tick(DAY_TICKS)  # weekday 2, the start of the day
+	clock.set_to_tick(Clock.WD4 * DAY_TICKS)  # the last weekday, the start of the day
 	w.check(true, clock, messages, 0)
 	var guard := 0
 	while guard < 4 * DAY_TICKS and not (clock.day_of_week() == Clock.WE and clock.minute_of_day() >= Wedding.CEREMONY_START + 120):
@@ -175,7 +175,7 @@ static func _after_success(check: Callable) -> void:
 	check.call(t.wedding.top_rank(), "wedding (after): it succeeded")
 	var sets := _count(t, Messages.WEDDING_SET)
 	var done_state := t.wedding.state_ints()
-	_jump(t, 3 * DAY_TICKS + WE_START + 1500, 40)  # on past the next quarter's weekend
+	_jump(t, Clock.DAYS_PER_QUARTER * DAY_TICKS + WE_START + 1500, 40)  # on past the next quarter's weekend
 	check.call(_count(t, Messages.WEDDING_SET) == sets and _count(t, Messages.WEDDING_DONE) == 1 and t.wedding.state_ints() == done_state, "wedding (after): no second wedding is set and the flag stays (idempotent)")
 	t.wedding.check(true, t.clock, t.messages, t.tick)
 	check.call(not t.wedding.is_scheduled(), "wedding (after): even a direct check does not set another")

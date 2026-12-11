@@ -226,7 +226,7 @@ static func _flypast(check: Callable) -> void:
 	var exact := true
 	var progress_ok := true
 	var last := -1
-	for _i in 2 * 12 * DAY_TICKS:  # two whole years
+	for _i in 2 * Clock.DAYS_PER_YEAR * DAY_TICKS:  # two whole years
 		clock.advance()
 		var minute := clock.minute_of_day()
 		var want := clock.quarter() == 4 and clock.day_of_week() == Clock.WE and minute >= 1260 and minute < 1380
@@ -244,13 +244,13 @@ static func _flypast(check: Callable) -> void:
 	check.call(exact and flagged == 76, "fly-past: flagged only on a Q4 weekend from 21:00 to 23:00 (%d ticks in two years: 120 of period 6's 480 minutes is 38 of its 150 ticks a year)" % flagged)
 	check.call(opened == 2 and progress_ok, "fly-past: opens once a year and crosses the sky from 0 to 999")
 	var q4_weekend := Clock.new()
-	q4_weekend.set_to_tick(11 * DAY_TICKS + PERIOD_6_AT)
+	q4_weekend.set_to_tick(19 * DAY_TICKS + PERIOD_6_AT)
 	check.call(Weather.flypast_now(q4_weekend) and q4_weekend.quarter() == 4 and q4_weekend.day_of_week() == Clock.WE, "fly-past: the window starts at 21:00 on the Q4 weekend")
 	var q3 := Clock.new()
-	q3.set_to_tick(8 * DAY_TICKS + PERIOD_6_AT)
+	q3.set_to_tick(14 * DAY_TICKS + PERIOD_6_AT)
 	check.call(q3.quarter() == 3 and q3.day_of_week() == Clock.WE and not Weather.flypast_now(q3), "fly-past: not on a Q3 weekend")
 	var weekday := Clock.new()
-	weekday.set_to_tick(10 * DAY_TICKS + PERIOD_6_AT)
+	weekday.set_to_tick(16 * DAY_TICKS + PERIOD_6_AT)
 	check.call(weekday.quarter() == 4 and weekday.day_of_week() != Clock.WE and not Weather.flypast_now(weekday), "fly-past: not on a Q4 weekday")
 
 	# The view: the craft enters left of the view, leaves right of it, never goes backwards, and the layer hides outside the window.
@@ -267,13 +267,13 @@ static func _flypast(check: Callable) -> void:
 
 	# In the tower the notice comes once, only on the Q4 weekend.
 	var notices := {}
-	for day in [8, 10, 11]:  # a Q3 weekend, a Q4 weekday, the Q4 weekend
+	for day in [14, 16, 19]:  # a Q3 weekend, a Q4 weekday, the Q4 weekend
 		var t := TowerSim.new(2, 100000000)
 		t.clock.set_to_tick(day * DAY_TICKS + PERIOD_6_AT - 5)
 		for _i in 200:
 			t.step()
 		notices[day] = _count(t, Messages.FLYPAST)
-	check.call(notices[8] == 0 and notices[10] == 0 and notices[11] == 1, "fly-past: the tower logs one notice, on the Q4 weekend only")
+	check.call(notices[14] == 0 and notices[16] == 0 and notices[19] == 1, "fly-past: the tower logs one notice, on the Q4 weekend only")
 
 
 static func run(check: Callable) -> void:

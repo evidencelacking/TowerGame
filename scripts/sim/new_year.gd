@@ -318,7 +318,7 @@ func _day_start(clock: ClockScript, stars: int, grid: GridScript, messages: Mess
 		_phase = IDLE
 		_penalty = 0
 		_dirty_left = 0
-	if clock.quarter() != ClockScript.QUARTERS_PER_YEAR or clock.day_of_week() != ClockScript.WE or _phase != IDLE:
+	if clock.quarter() != ClockScript.QUARTERS_PER_YEAR or not clock.is_weekend() or _phase != IDLE:
 		return
 	var gap := missing(stars)
 	if gap[0] != WHY_NONE:

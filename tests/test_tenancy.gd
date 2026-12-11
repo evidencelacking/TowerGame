@@ -10,7 +10,7 @@ const Clock := preload("res://scripts/sim/clock.gd")
 
 const MORNING_TICK := 700  ## Weekday, mid morning.
 const AFTERNOON_TICK := 1500  ## Weekday, 14:00.
-const WEEKEND_TICK := 5200  ## Day 3 of the quarter, the weekend.
+const WEEKEND_TICK := 10300  ## Day 5 of the quarter, the weekend (4 * 2550 + 100).
 
 
 ## Lobby on floors 1-2 over columns 100-131, a floor 3 above it, one office on floor 3.

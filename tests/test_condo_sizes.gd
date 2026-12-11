@@ -16,7 +16,7 @@ const TestCondos := preload("res://tests/test_condos.gd")
 const DAY_TICKS := 2550
 const SIZES: Array[String] = ["studio", "condo", "penthouse"]
 ## state_hash of old_tower_hash() taken on main before the sizes existed: existing saves must play the same.
-const OLD_TOWER_HASH := -1785370881578037039
+const OLD_TOWER_HASH := 998123644261251417  ## Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
 
 
 static func _floor_of(kind: String) -> int:

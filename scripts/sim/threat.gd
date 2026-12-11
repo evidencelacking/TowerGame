@@ -29,7 +29,7 @@ const Rng := preload("res://scripts/sim/sim_rng.gd")
 
 const KIND := 102  ## The event kind id in Events.kinds.
 const SEED_SALT := 0x54485254  ## "THRT".
-const CHANCE := 1520  ## Per morning roll, out of CHANCE_DEN, with one office: about 3% over the day's two rolls.
+const CHANCE := 912  ## Per morning roll, out of CHANCE_DEN, with one office: about 1.8% over the day's two rolls (1520 x 3/5, #586).
 const CHANCE_DEN := 100000
 const MIN_STARS := 3
 const MIN_POPULATION := 3000

@@ -11,7 +11,11 @@ extends RefCounted
 ##   - the tower has the kind's "min_stars";
 ##   - fewer than MAX_OPEN events are open;
 ##   - a fire-class event and a threat-class event never fire within DAY_TICKS of each other
-##     (the "at least a day between a fire and a threat" rule, read literally; our choice, #214).
+##     (the "at least a day between a fire and a threat" rule, read literally; our choice, #214);
+##   - pacing (#586): a "paced" kind (burst pipe, stuck elevator, VIP) does not open within GAP_TICKS (one day) of
+##     any random card opening. A blocked roll is skipped, never queued. Fire and threat ignore the gap, and
+##     opening one sets it for the paced kinds. Fixed-date cards (festival, parade, Fourth of July) are not paced
+##     and do not set it.
 ##
 ## An event is data: [id, kind, floor, state, fired tick, deadline tick, choices]. State is OPEN
 ## while it awaits a choice. Choice 0 is always decline; 1 to choices - 1 are the kind's own. The
@@ -53,6 +57,7 @@ const THREAT := 2
 const OPEN := 0
 const DECLINE := 0
 const DAY_TICKS := 2550  ## One game day: the sum of Clock's PERIOD_n_TICKS.
+const GAP_TICKS := DAY_TICKS  ## Pacing (#586): no new paced card within this many ticks of a random card opening.
 const FIELDS := 7  ## Ints per open event.
 const RESOLVED_FIELDS := 4
 
@@ -66,6 +71,7 @@ var _resolved: Array[Array] = []
 var _next_id: int = 1
 var _last_fire: int = 0  ## Tick + 1 of the last fire-class event, 0 for none.
 var _last_threat: int = 0  ## Tick + 1 of the last threat-class event, 0 for none.
+var _last_random: int = 0  ## Tick + 1 of the last random card to open (fire, threat or paced), 0 for none (#586).
 
 
 func reseed(tower_seed: int) -> void:
@@ -137,13 +143,21 @@ func choose(id: int, choice: int, at_tick: int) -> bool:
 	return false
 
 
+## True when pacing (#586) forbids a card of this kind opening now: the kind is "paced" and a random card opened
+## within GAP_TICKS. The owning system skips its roll then, and does not try again.
+func gap_blocks(kind_id: int, at_tick: int) -> bool:
+	return bool(kind_def(kind_id).get("paced", false)) and _last_random != 0 and at_tick - (_last_random - 1) < GAP_TICKS
+
+
 ## Opens a card of a manual kind now (see the header). Returns the new event's id, or 0 when nothing opened:
 ## the kind is unknown, or MAX_OPEN cards are already open. Draws nothing from the Events stream. A kind with a
 ## "deadline_minute" needs the clock to find it; otherwise the clock may be left out.
 func open(kind_id: int, floor_number: int, at_tick: int, clock: Object = null) -> int:
 	var def := kind_def(kind_id)
-	if def.is_empty() or _events.size() >= MAX_OPEN:
+	if def.is_empty() or _events.size() >= MAX_OPEN or gap_blocks(kind_id, at_tick):
 		return 0
+	if bool(def.get("paced", false)):
+		_last_random = at_tick + 1
 	var timeout: int = clock.ticks_until_minute(int(def["deadline_minute"])) if def.has("deadline_minute") and clock != null else int(def["timeout"])
 	var id := _next_id
 	_events.append([id, kind_id, floor_number, OPEN, at_tick, at_tick + timeout, def["choices"]])
@@ -186,6 +200,8 @@ func _roll(clock: Object, stars: int, at_tick: int) -> void:
 			continue
 		if def.has("periods") and not (def["periods"] as Array).has(clock.period()):
 			continue
+		if gap_blocks(int(def["id"]), at_tick):
+			continue  # paced: skipped, never queued (#586)
 		var cls: int = def["class"]
 		if cls == THREAT and _last_fire != 0 and at_tick - (_last_fire - 1) < DAY_TICKS:
 			continue
@@ -198,6 +214,8 @@ func _roll(clock: Object, stars: int, at_tick: int) -> void:
 			_last_fire = at_tick + 1
 		elif cls == THREAT:
 			_last_threat = at_tick + 1
+		if cls != ORDINARY or bool(def.get("paced", false)):
+			_last_random = at_tick + 1
 
 
 func _log(event: Array, choice: int, at_tick: int) -> void:
@@ -207,7 +225,7 @@ func _log(event: Array, choice: int, at_tick: int) -> void:
 
 
 func state_ints() -> Array[int]:
-	var ints: Array[int] = [_rng.state, rolls, _next_id, _last_fire, _last_threat, _events.size()]
+	var ints: Array[int] = [_rng.state, rolls, _next_id, _last_fire, _last_threat, _last_random, _events.size()]
 	for event in _events:
 		ints.append_array(event)
 	ints.append(_resolved.size())
@@ -217,19 +235,19 @@ func state_ints() -> Array[int]:
 
 
 static func valid_ints(ints: Array) -> bool:
-	if ints.size() < 7:
+	if ints.size() < 8:
 		return false
 	for value in ints:
 		if typeof(value) != TYPE_INT:
 			return false
-	var open: int = ints[5]
-	if ints[1] < 0 or ints[2] < 1 or ints[3] < 0 or ints[4] < 0 or open < 0 or open > MAX_OPEN:
+	var open: int = ints[6]
+	if ints[1] < 0 or ints[2] < 1 or ints[3] < 0 or ints[4] < 0 or ints[5] < 0 or open < 0 or open > MAX_OPEN:
 		return false
-	var at := 6 + open * FIELDS
+	var at := 7 + open * FIELDS
 	if ints.size() <= at:
 		return false
 	for n in open:
-		var base := 6 + n * FIELDS
+		var base := 7 + n * FIELDS
 		if ints[base] < 1 or ints[base + 6] < 1 or ints[base + 3] != OPEN:
 			return false
 	var logged: int = ints[at]
@@ -242,9 +260,10 @@ func load_ints(ints: Array) -> void:
 	_next_id = ints[2]
 	_last_fire = ints[3]
 	_last_threat = ints[4]
+	_last_random = ints[5]
 	_events = []
-	var at := 6
-	for _n in int(ints[5]):
+	var at := 7
+	for _n in int(ints[6]):
 		_events.append(ints.slice(at, at + FIELDS))
 		at += FIELDS
 	_resolved = []

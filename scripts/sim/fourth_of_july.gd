@@ -20,7 +20,7 @@ extends RefCounted
 ##              Offered only when the tower has a roof deck, garden, pool deck or observation deck that stands, is reached and is not
 ##              built over (DECK_KINDS); the card says why when it has none, and offers only "ignore". Hosting needs HOST_COST in
 ##              funds: without it the choice is refused and the card stays open (Tower's CHOOSE_EVENT).
-## At CALL_AT the card is read. A hosted show on a rainy evening is POSTPONED once a year: it moves to the next day (WD2) with
+## At CALL_AT the card is read. A hosted show on a rainy evening is POSTPONED once a year: it moves to the next day with
 ## no boost tonight and, tomorrow, the same evening in full; the rain is not asked about a second time. The $50,000 is kept.
 ##
 ## Boost: Commerce adds the extra visitors apart from the ordinary crowd, with no random draw, after the rain's cut (Weather.cut
@@ -317,7 +317,7 @@ func _day_start(clock: ClockScript, stars: int, population: int, grid: GridScrip
 			events.withdraw(_event)
 		_event = 0
 		_phase = IDLE
-	if clock.quarter() != QUARTER or clock.day_of_week() != ClockScript.WD1:
+	if clock.quarter() != QUARTER or not clock.is_quarter_start():
 		return
 	_postponed = 0  # a new year's July: the rain may postpone once again
 	var gap := missing(stars, population)

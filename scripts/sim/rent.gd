@@ -102,7 +102,7 @@ func remove_room(room: int) -> void:
 	_levels.erase(room)
 
 
-## One day's share of a quarterly rent (#261): a third each day, and the last day of the quarter
+## One day's share of a quarterly rent (#261): a fifth each day (Clock.DAYS_PER_QUARTER), and the last day of the quarter
 ## takes the rest, so a tenant who stays all quarter pays exactly the quarterly figure.
 static func day_share(quarterly: int, last_day: bool) -> int:
 	var third := quarterly / ClockScript.DAYS_PER_QUARTER

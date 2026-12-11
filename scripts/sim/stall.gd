@@ -40,7 +40,7 @@ const MIN_SHAFTS := 2  ## Passenger shafts (local and express) the tower needs.
 const SHAFT_KIND := "local_shaft"
 const PASSENGER_KINDS: Array[String] = ["local_shaft", "express_shaft"]
 const RUSH_PERIODS: Array[int] = [1, 2, 5]  ## Residents leave in period 1, offices fill at 9:00 (period 2), everyone leaves from 17:00 (period 5).
-const ARM_ONE_IN := 24  ## A rush period arms a stall with this chance (about one day in eight).
+const ARM_ONE_IN := 40  ## A rush period arms a stall with this chance (about one day in 13; 24 x 5/3 for the 20-day year, #586).
 const NOTICE_TICKS := 100  ## About 40 game minutes to answer; then routine repair applies.
 const RESCUE_COST := 10000
 const STRESS_PER_MINUTE := 4  ## Extra stress a stalled car's riders gain each minute while aboard.
@@ -107,7 +107,7 @@ func rescue_cost() -> int:
 
 
 func kind() -> Dictionary:
-	return {"id": KIND, "class": EventsScript.ORDINARY, "manual": true, "choices": 2, "timeout": NOTICE_TICKS, "floor": 0,
+	return {"id": KIND, "class": EventsScript.ORDINARY, "manual": true, "paced": true, "choices": 2, "timeout": NOTICE_TICKS, "floor": 0,
 		"default": CHOICE_REPAIR, "costs": [0, rescue_cost()], "title": "Stuck elevator",
 		"text": "An elevator car has stalled with riders aboard and their stress is climbing. A rescue crew (%s) frees them and the car is back after one period. Routine repair (free) frees them too, but the car is out for the rest of the day and the riders are far more upset." % Difficulty.money(rescue_cost()),
 		"labels": ["Routine repair (free)", "Rescue crew (%s)" % Difficulty.money(rescue_cost())],
@@ -126,6 +126,9 @@ func tick(clock: ClockScript, stars: int, people: PeopleScript, events: EventsSc
 		_armed_until = 0
 	if _phase == IDLE:
 		if _armed_until != 0 and stars >= MIN_STARS:
+			if events.gap_blocks(KIND, at_tick):
+				_armed_until = 0  # pacing (#586): a card opened within the last day, so this roll is skipped, not kept waiting
+				return
 			_try_stall(events, messages, at_tick)
 		return
 	var index := _car_index()
