@@ -99,6 +99,7 @@ static func run(check: Callable) -> void:
 	_crowd(check)
 	_spaces(check)
 	_rain_postpone(check)
+	_refund(check)
 	_stress_and_mood(check)
 	_saving(check)
 
@@ -435,6 +436,29 @@ static func _rain_postpone(check: Callable) -> void:
 	_answer(year2, Fourth.CHOICE_HOST)
 	_to_minute(year2, 1025)
 	check.call(year2.fourth.is_postponed(), "fourth: and the rain may postpone it again")
+
+
+## #574: the $50,000 host fee comes back when the deck is gone at 17:00 or on the moved night.
+static func _refund(check: Callable) -> void:
+	var deck: Array[String] = ["roof_deck"]
+	var t := _tower([] as Array[String], 3, 1000, deck)
+	_run_at(t, JULY_DAY - 5, 8)
+	_answer(t, Fourth.CHOICE_HOST)
+	var paid := t.ledger.balance
+	t.destroy_room(t.rooms.room_ids().filter(func(i: int) -> bool: return t.rooms.kind_of(i) == "roof_deck")[0])
+	_to_minute(t, 1025)
+	check.call(t.fourth.level() == Fourth.LEVEL_CITY and t.ledger.balance >= paid + Fourth.HOST_COST and _count(t, Messages.FOURTH_REFUND) == 1 and _first(t, Messages.FOURTH_REFUND)[2] == Fourth.HOST_COST, "fourth: a host choice with no deck at 17:00 is refunded and logged (#574)")
+	check.call(MessageLog.describe(Messages.FOURTH_REFUND, Fourth.HOST_COST, 0).contains("50000"), "fourth: the refund line has words")
+	# Moved night.
+	var m := _tower([] as Array[String], 3, 1000, deck)
+	_run_at(m, JULY_DAY - 5, 8)
+	_rain(m)
+	_answer(m, Fourth.CHOICE_HOST)
+	_to_minute(m, 1025)
+	check.call(m.fourth.is_postponed() and _count(m, Messages.FOURTH_REFUND) == 0, "fourth: hosted and rained off, no refund yet")
+	m.destroy_room(m.rooms.room_ids().filter(func(i: int) -> bool: return m.rooms.kind_of(i) == "roof_deck")[0])
+	_run_at(m, JULY_DAY + DAY_TICKS - 5, 8)
+	check.call(m.fourth.level() == Fourth.LEVEL_CITY and not m.fourth.hosted() and _count(m, Messages.FOURTH_REFUND) == 1, "fourth: the moved night re-checks the deck, refunds and drops to the city show (#574)")
 
 
 ## The condo and hotel residents' mood rises one step once at 21:00 when hosted; the city's show leaves it.

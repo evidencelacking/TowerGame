@@ -372,6 +372,7 @@ func destroy_room(id: int) -> void:
 		commerce.remove_room(id)
 		hotel.remove_room(id)
 		pests.remove_room(id)
+		theatre.remove_room(id)
 
 
 ## Lets go of everything the other systems hold for a room that a join or split removed (#321).
@@ -718,7 +719,7 @@ func _run_systems() -> void:
 	festival.tick(clock, stars, people, events, messages, tick, _slow_due(EVENTS_AT))
 	new_year.tick(clock, stars, floors, grid, hotel, people, messages, tick, _slow_due(NEW_YEAR_AT))
 	parade.tick(clock, stars, permanent_population(), floors, grid, people, events, messages, tick, _slow_due(PARADE_AT))
-	fourth.tick(clock, stars, permanent_population(), grid, people, events, messages, weather, tick, _slow_due(FOURTH_AT))
+	fourth.tick(clock, stars, permanent_population(), grid, people, events, messages, weather, tick, _slow_due(FOURTH_AT), ledger)
 	run_wedding()
 	refresh_reach()
 	if _slow_due(TENANCY_AT):

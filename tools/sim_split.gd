@@ -35,7 +35,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.festival.tick(t.clock, t.stars, t.people, t.events, t.messages, t.tick, t._slow_due(Tower.EVENTS_AT))
 	t.run_wedding()
 	t.parade.tick(t.clock, t.stars, t.permanent_population(), t.floors, t.grid, t.people, t.events, t.messages, t.tick, t._slow_due(Tower.PARADE_AT))
-	t.fourth.tick(t.clock, t.stars, t.permanent_population(), t.grid, t.people, t.events, t.messages, t.weather, t.tick, t._slow_due(Tower.FOURTH_AT))
+	t.fourth.tick(t.clock, t.stars, t.permanent_population(), t.grid, t.people, t.events, t.messages, t.weather, t.tick, t._slow_due(Tower.FOURTH_AT), t.ledger)
 	t.new_year.tick(t.clock, t.stars, t.floors, t.grid, t.hotel, t.people, t.messages, t.tick, t._slow_due(Tower.NEW_YEAR_AT))
 	mark.call("weather/pipe/stall/festival/parade/fourth/new_year")
 	t.refresh_reach()
