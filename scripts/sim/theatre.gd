@@ -267,7 +267,7 @@ func _show(day: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript,
 		var from_tower := mini(total - outside, inside)
 		outside_today += outside
 		tower_today += from_tower
-		ledger.shop_sales(at_tick, (outside + from_tower) * TICKET, room)
+		ledger.shop_sales(at_tick, LedgerScript.daily((outside + from_tower) * TICKET), room)  # 5 days a quarter now (#586)
 
 
 ## The audience sets out (#557): real people from outside, one per paid seat up to AUDIENCE_CAP, for every open theatre showing a

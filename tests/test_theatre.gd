@@ -182,7 +182,7 @@ static func run(check: Callable) -> void:
 	check.call(b.state_hash() == c.state_hash() and _takings(b, bid) == _takings(c, _room(c, "movie_theatre")), "theatre: two seeded runs agree")
 	# Day one is WD1: 80% of 128 is 102 seats, 61 from outside, three shows, nobody in the tower to fill the rest.
 	var seats := Theatre.audience(2, 0, Clock.WD1)
-	check.call(_takings(b, bid) == 3 * Theatre.outside_part(seats) * Theatre.TICKET, "theatre: three shows a day at $10 a seat, outside viewers only while the tower is empty (%d)" % _takings(b, bid))
+	check.call(_takings(b, bid) == Ledger.daily(Theatre.outside_part(seats) * Theatre.TICKET) * 3, "theatre: three shows a day at $10 a seat, outside viewers only while the tower is empty (%d)" % _takings(b, bid))
 	check.call(b.theatre.outside_today == 3 * Theatre.outside_part(seats) and b.theatre.tower_today == 0, "theatre: outside viewers are counted apart")
 
 	# Outside viewers never reach the population or the visitors; tower people fill the rest of the seats.
@@ -199,7 +199,7 @@ static func run(check: Callable) -> void:
 	check.call(d.theatre.outside_today == 3 * Theatre.outside_part(seats), "theatre: with people about, the outside viewers are still 60%% (%d)" % d.theatre.outside_today)
 	check.call(d.permanent_population() == e.permanent_population() and d.people.count() - d.theatre.audience_count() == e.people.count() and d.commerce.visitors_today() == e.commerce.visitors_today(), "theatre: outside viewers are not in the population or the visitors")
 	check.call(d.theatre.tower_today > 0 and d.theatre.tower_today <= 3 * (seats - Theatre.outside_part(seats)), "theatre: tower people fill part of the other 40%% (%d)" % d.theatre.tower_today)
-	check.call(_takings(d, _room(d, "movie_theatre")) == (d.theatre.outside_today + d.theatre.tower_today) * Theatre.TICKET, "theatre: every seat sold pays $10")
+	check.call(_takings(d, _room(d, "movie_theatre")) == Ledger.daily((d.theatre.outside_today + d.theatre.tower_today) * Theatre.TICKET), "theatre: every seat sold pays $10")
 
 	# The shop boost: floor 4 is the theatre's upper floor, so floor 9 is 5 floors off and floor 10 is 6.
 	var with_film := _boost_tower(true)
