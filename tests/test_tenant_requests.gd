@@ -10,6 +10,7 @@ const TR := preload("res://scripts/sim/tenant_requests.gd")
 const Messages := preload("res://scripts/sim/messages.gd")
 const Mood := preload("res://scripts/sim/mood.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
+const Demands := preload("res://scripts/sim/demands.gd")
 const MessageLog := preload("res://scripts/view/message_log.gd")
 const StarWindow := preload("res://scripts/view/star_window.gd")
 const TestHotel := preload("res://tests/test_hotel.gd")
@@ -214,6 +215,7 @@ static func run(check: Callable) -> void:
 
 	_express_checks(check, events)
 	_parking_checks(check, events)
+	_quiet_gate_checks(check, events)
 
 	# Words: the log line and the demands panel name the tenant.
 	var w := _tower()
@@ -348,3 +350,27 @@ static func _parking_checks(check: Callable, events: Object) -> void:
 	check.call(gone.tenant_requests.open_count() == 1, "parking: the grace day keeps it open")
 	gone.tenant_requests._expire(105, gone.rooms, gone.grid, gone.people, gone.messages, gone.tick)
 	check.call(gone.tenant_requests.open_count() == 0 and _count(gone, Messages.TENANT_MISSED) == 1 and gone.people.mood_of(gone.people.index_of(0)) == 80 - TR.MISS_MOOD, "parking: missed after the deadline with the mood drop")
+
+
+## A tower with one resident of `home_kind` on floor 8 and a noisy office on floor 9, so a QUIET ask is unmet. The resident has been here two days.
+static func _quiet_tower(home_kind: String) -> TowerSim:
+	var q := TowerSim.new(5, 2000000000)
+	q.stars = 3
+	q.floors.build_lobby(q.ledger, 0, 1, 0, 399, 2)
+	for f in range(3, 12):
+		q.floors.fill_span(f, 0, 399)
+	var home := _place(q, home_kind, 8, 0)
+	_place(q, "office", 9, 100)
+	q.people.add_person(home, -1, q.rng)
+	q.tenant_requests.load_ints(_state(q))
+	return q
+
+
+## A coming-soon demand notice does not block a request, and assisted living never gets a QUIET request (#584 gameplay review).
+static func _quiet_gate_checks(check: Callable, events: Object) -> void:
+	var soon := _quiet_tower("condo")
+	soon.demands._soon = 1 << (Demands.RECYCLING - 1)  # what update() sets before a staggered demand opens
+	check.call(not soon.demands.soon_ids().is_empty() and soon.demands.all_met(), "coming soon: a notice is pending and no demand is open")
+	check.call(_raise(soon, 3, events) >= 0 and soon.tenant_requests.request_at(0)[0] == TR.QUIET, "coming soon: a request still issues while a notice is pending")
+	var assisted := _quiet_tower("assisted")
+	check.call(_raise(assisted, 3, events) == -1 and assisted.tenant_requests.open_count() == 0, "assisted living: never gets a QUIET request, however loud the neighbour")
