@@ -86,6 +86,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.RAMP_NOT_UNDER_LOBBY: "The first ramp goes on B1 under the lobby",
 	RoomsScript.RAMP_NOT_BELOW_RAMP: "A ramp goes directly below a ramp",
 	RoomsScript.LOBBY_FLOOR: "Floor 1 takes only food and shops beside the lobby",
+	RoomsScript.NOT_LOBBY_FLOOR: "The parcel room goes on a lobby floor: the ground floor or a sky lobby",
 	RoomsScript.NOT_ON_LOBBY: "Ground-floor shops must open onto the lobby",
 	RoomsScript.OFF_TOWER: "Runs off the tower's edge",
 	RoomsScript.OVERLAPS_ROOM: "Overlaps another room",

@@ -51,6 +51,8 @@ static func step(t: Tower, mark: Callable) -> void:
 	mark.call("commerce")
 	t.theatre.tick(t.clock, t.floors, t.rooms, t.grid, t.people, t.tenancy, t.ledger, t.tick)
 	mark.call("theatre")
+	t.parcels.tick(t.clock, t.floors, t.rooms, t.grid, t.people)
+	mark.call("parcels")
 	if t._slow_due(Tower.VIP_AT):
 		t.vip.tick(t.clock, t.stars, t.people, t.grades, t.messages, t.events, t.ledger, t.grid, t.tick)
 	mark.call("vip")
@@ -120,6 +122,7 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.word_of_mouth.warm()
 		mark.call("eval 0: warm caches")
 	elif eval_step == 1:
+		t.parcels.refresh(t.rooms, t.grid, t.people)
 		t.mood.update(t.rooms, t.grid, t.floors, t.grades, t.people)
 		mark.call("eval 1: mood.update")
 	elif eval_step == 2:

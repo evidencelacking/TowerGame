@@ -42,7 +42,7 @@ const RESCUE_COST := 500000  ## Fire rescue, dollars (decided 2026-11-10).
 
 ## Kinds whose upkeep is a guess: only the $10,000 per elevator (local shaft) is in the reference.
 const UPKEEP_UNVERIFIED: Array[String] = [
-	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground",
+	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground", "parcel_room",
 ]
 
 const PLACE_ANYWHERE := 0  ## Above or below ground.
@@ -82,6 +82,7 @@ const IDS: Array[String] = [
 	"bowling", "arcade",
 	"roof_deck", "garden", "pool_deck", "playground",
 	"condo_double", "condo_triple",
+	"parcel_room",
 ]
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
@@ -326,6 +327,9 @@ const _ROWS: Dictionary = {
 	"playground": {"upkeep": 2000, "width": 12, "height": 1, "cost": 90000, "per_unit": false, "star": 2,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
+	"parcel_room": {"upkeep": 2000, "staff": 1, "width": 8, "height": 1, "cost": 40000, "per_unit": false, "star": 2,
+		"removable": true, "placement": PLACE_LOBBY_FLOORS, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
 	"pool": {"upkeep": 6000, "staff": 4, "width": 24, "height": 2, "cost": 700000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
@@ -341,6 +345,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"condo_double": "Family Condo", "condo_triple": "Grand Family Condo",  # #321
 	"bowling": "Bowling Alley",  # #324
 	"roof_deck": "Roof Deck", "garden": "Terrace Garden", "pool_deck": "Pool Deck",  # #320
+	"parcel_room": "Parcel Room",  # #606
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
 }
 
