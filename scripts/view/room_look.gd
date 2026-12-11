@@ -5,6 +5,7 @@ extends RefCounted
 ## use (palette.gd) at native resolution, in an empty or an in-use look, with the state marks over it.
 ## No images. The colour constants below are the info-panel and legend colours.
 
+const PhotoTime := preload("res://scripts/view/photo_time.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const CommerceScript := preload("res://scripts/sim/commerce.gd")
@@ -238,7 +239,7 @@ static func state_facts(tower: Tower, id: int, kind: String, broken: Variant = n
 ## its splash frame (0 to SPLASH_FRAMES - 1, or -1) and the board place it left from. "anim" is all of it in one array,
 ## which the renderer compares to know when to repaint a pool.
 static func _pool_life(tower: Tower, id: int) -> Dictionary:
-	var minute: int = tower.clock.minute_of_day()
+	var minute: int = PhotoTime.minute(tower)
 	var keeps: bool = PoolLifeScript.has_housekeeping(tower.rooms)
 	var swimmers := PoolLifeScript.swimmers(tower.commerce.customers_today(id), minute, keeps)
 	var cleaning := PoolLifeScript.is_cleaning(minute, keeps)
