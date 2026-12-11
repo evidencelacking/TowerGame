@@ -81,5 +81,6 @@ static func collect(rooms: RoomsScript, grid: GridScript, people: PeopleScript, 
 		return 0
 	var got := admissions(ers.size(), tower_patients(people), rooms.helipad_reachable())
 	var amount := day_income(got[0] + got[1], working(rooms, grid, OPERATING).size(), working(rooms, grid, IMAGING).size(), working(rooms, grid, WARD).size())
+	amount = LedgerScript.daily(amount)  # 5 days a quarter now, not 3 (#586)
 	ledger.income(at_tick, amount, ers[0])
 	return amount
