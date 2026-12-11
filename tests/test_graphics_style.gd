@@ -63,6 +63,9 @@ static func _rooms(check: Callable, classic: GraphicsStyle, detailed: GraphicsSt
 	var ids: Dictionary = {}
 	var floor_number := 3
 	for kind: String in RoomLook.KINDS:
+		if kind == "parcel_room":  # lobby floors only (#606): beside the lobby on floor 1
+			ids[kind] = TestPests._room(t, kind, 1, 132)
+			continue
 		if BASEMENT.has(kind):
 			continue
 		t.floors.fill_span(floor_number, 100, 139)

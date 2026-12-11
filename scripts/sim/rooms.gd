@@ -27,8 +27,9 @@ const UNKNOWN_KIND := 20  ## Not a room kind that can be placed yet.
 const BELOW_GROUND := 21  ## Basements take no office or condo.
 const LOBBY_FLOOR := 22  ## Floor 1 is the lobby floor (unverified): only the GROUND_KINDS may stand beside the lobby on it.
 ## Food and shop kinds that may stand on floor 1 outside the lobby's span (owner ruling 2026-12-04, #549).
-const GROUND_KINDS: Array[String] = ["fast_food", "restaurant", "retail", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli"]
+const GROUND_KINDS: Array[String] = ["fast_food", "restaurant", "retail", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "parcel_room"]
 const NOT_ON_LOBBY := 98  ## A floor-1 shop must touch the lobby, directly or through a chain of floor-1 shops (#561).
+const NOT_LOBBY_FLOOR := 101  ## The parcel room stands on a lobby floor only: floor 1 or a sky lobby (#606).
 const STRANDS_SHOPS := 99  ## Removing this floor-1 shop would leave shops beside it cut off from the lobby (#561).
 const OFF_TOWER := 23  ## The room runs off the tower's width.
 const OVERLAPS_ROOM := 24  ## Another room is in the way.
@@ -117,7 +118,7 @@ const EXPRESS_CAR_CAPACITY := 36  ## People an express car holds (owner ruling 2
 const CARS_BY_STAR: Array[int] = [2, 4, 8, 8, 8]
 const SHAFT_FLOOR_LIMIT := 30  ## Local and service shafts span at most this many floors (I, K).
 
-const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev"]
+const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev"]
 ## Rooms two floors tall, underground (recycling) or above ground (a kind whose placement is not underground,
 ## #328; see _check_place_tall). Their grid run is on the lower (deeper) floor under the room's id, and the
 ## upper floor is a second grid occupant under id + 1 that is not a room of its own (see room_of).
@@ -281,6 +282,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 			return result
 	if kind == "penthouse" and floor_number < CatalogueScript.PENTHOUSE_MIN_FLOOR:
 		result["reason"] = TOO_LOW
+		return result
+	if CatalogueScript.field(kind, "placement") == CatalogueScript.PLACE_LOBBY_FLOORS and not floors.is_lobby_floor(floor_number):
+		result["reason"] = NOT_LOBBY_FLOOR
 		return result
 	if floor_number == 1 and not GROUND_KINDS.has(kind):
 		result["reason"] = LOBBY_FLOOR

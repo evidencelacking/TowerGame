@@ -19,6 +19,9 @@ static func run(check: Callable) -> void:
 	var ids: Dictionary = {}
 	var floor_number := 3
 	for kind in kinds:  # one floor each, so no kind runs out of width
+		if kind == "parcel_room":  # lobby floors only (#606): beside the lobby on floor 1
+			ids[kind] = TestPests._room(t, kind, 1, 132)
+			continue
 		if BASEMENT.has(kind):
 			continue
 		t.floors.fill_span(floor_number, 100, 139)

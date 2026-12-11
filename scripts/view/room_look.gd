@@ -69,6 +69,7 @@ const ROOF_DECK_COLOR := Color(0.62, 0.55, 0.42)  ## The outdoor spaces (#320): 
 const GARDEN_COLOR := Color(0.36, 0.62, 0.34)  ## Terrace garden green.
 const POOL_DECK_COLOR := Color(0.30, 0.62, 0.74)  ## Pool deck water blue.
 const PLAYGROUND_COLOR := Color(0.90, 0.68, 0.22)  ## Playground yellow.
+const PARCEL_COLOR := Color(0.72, 0.56, 0.36)  ## Parcel room: cardboard brown (#606).
 const BOWLING_COLOR := Color(0.24, 0.42, 0.70)  ## The bowling alley (#324): lane blue.
 const ARCADE_COLOR := Color(0.55, 0.30, 0.78)  ## The arcade (#324): neon violet.
 const RECYCLING_COLOR := Color(0.45, 0.65, 0.40)
@@ -92,7 +93,7 @@ const INK := Color(0.10, 0.08, 0.08)
 const SPLASH_FRAME_TICKS := 2  ## Sim ticks per frame of the cannonball; PoolLife.SPLASH_TICKS / this frames in all.
 const SPLASH_FRAMES := 5
 const PoolLifeScript := preload("res://scripts/sim/pool_life.gd")
-const KINDS: Array[String] = ["hotel_single", "hotel_twin", "hotel_suite", "housekeeping", "fast_food", "restaurant", "retail", "security", "medical", "recycling", "parking_ramp", "parking_space", "gym", "daycare", "clinic", "nightclub", "coworking", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "helipad", "school", "ballroom", "conference_center", "pool", "movie_theatre", "party_hall", "emergency_room", "operating_room", "imaging", "patient_ward", "bowling", "arcade", "roof_deck", "garden", "pool_deck", "playground", "data_centre", "parking_ev"]
+const KINDS: Array[String] = ["hotel_single", "hotel_twin", "hotel_suite", "housekeeping", "fast_food", "restaurant", "retail", "security", "medical", "recycling", "parking_ramp", "parking_space", "gym", "daycare", "clinic", "nightclub", "coworking", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "helipad", "school", "ballroom", "conference_center", "pool", "movie_theatre", "party_hall", "emergency_room", "operating_room", "imaging", "patient_ward", "bowling", "arcade", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "data_centre", "parking_ev"]
 
 
 static func handles(kind: String) -> bool:
@@ -124,6 +125,7 @@ static func base_color(kind: String) -> Color:
 		"garden": return GARDEN_COLOR
 		"pool_deck": return POOL_DECK_COLOR
 		"playground": return PLAYGROUND_COLOR
+		"parcel_room": return PARCEL_COLOR
 		"school": return SCHOOL_COLOR
 		"ballroom": return BALLROOM_COLOR
 		"conference_center": return CONFERENCE_COLOR

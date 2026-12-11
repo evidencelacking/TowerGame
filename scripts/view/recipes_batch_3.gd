@@ -238,6 +238,15 @@ static func build() -> Dictionary:
 		],
 		"spots": [],
 	}
+	# Parcel room (#606): pigeonhole shelves of boxes on the left, a counter with a parcel on it and a lamp on the right.
+	out["parcel_room"] = {
+		"hue": "shop", "look": "full",
+		"fixed": [
+			[4, 6, 30, 22, "furn"], [6, 8, 8, 6, "gold"], [16, 8, 8, 6, "wood"], [6, 17, 8, 6, "wood"], [16, 17, 8, 6, "gold"],
+			[-36, 20, 32, 8, "furn", "r"], [-30, 14, 10, 6, "gold", "r"], [-14, 4, 6, 3, "lamp", "r"],
+		],
+		"spots": [[-20, 28, "r"]],
+	}
 	# Grocery: rows of shelving with produce crates in front, a checkout counter at the back.
 	out["grocery"] = {
 		"hue": "shop", "look": "full",

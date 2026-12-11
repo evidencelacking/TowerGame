@@ -94,7 +94,7 @@ static func run(check: Callable) -> void:
 
 static func _catalogue(check: Callable) -> void:
 	var n := Catalogue.IDS.size()
-	check.call(Catalogue.IDS[n - 4] == "condo_double" and Catalogue.IDS[n - 3] == "condo_triple" and Catalogue.IDS.find("condo") == 6, "ids: the family condos are appended last and the condo keeps its id")
+	check.call(Catalogue.IDS[n - 5] == "condo_double" and Catalogue.IDS[n - 4] == "condo_triple" and Catalogue.IDS.find("condo") == 6, "ids: the family condos are appended last and the condo keeps its id")
 	check.call(int(Catalogue.row("condo_double")["people"]) == 5 and int(Catalogue.row("condo_triple")["people"]) == 6, "catalogue: a double holds 5 and a triple 6 residents, against 3")
 	check.call(Catalogue.field("condo_double", "width") == 32 and Catalogue.field("condo_triple", "width") == 48, "catalogue: a double is two condos wide and a triple three")
 	check.call(Catalogue.cost("condo_double") == 190000 and Catalogue.cost("condo_triple") == 300000, "catalogue: sale prices $190,000 and $300,000")
