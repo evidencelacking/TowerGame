@@ -61,6 +61,9 @@ var _seen_volleys: int = -1
 var _minute_override: int = -1  ## A capture holds the clock's minute here.
 var _force: bool = false  ## A capture draws the decorations whatever the sim says.
 var _force_streamers: bool = false
+var _view := Rect2(-1.0e7, -1.0e7, 2.0e7, 2.0e7)  ## The camera's world rect, padded: what _draw bothers to draw (unbounded until the renderer follows).
+var _view_drawn := Vector2.ZERO  ## The view's centre at the last draw: a big pan redraws before the twinkle's next step.
+const VIEW_PAD := 160.0
 
 
 ## Where the tower is, in world pixels: the top of its highest floor, its edges and the ground.
@@ -70,6 +73,13 @@ func set_scene(roof_y: float, tower_left: float, tower_right: float, ground_y: f
 	_right = tower_right
 	_ground_y = ground_y
 	queue_redraw()
+
+
+## The renderer hands over the camera's centre and view size each frame; only decorations inside it (plus a pad) are drawn.
+func follow(camera_pos: Vector2, view_size: Vector2) -> void:
+	_view = Rect2(camera_pos - view_size * 0.5, view_size).grow(VIEW_PAD)
+	if visible and camera_pos.distance_to(_view_drawn) > VIEW_PAD * 0.5:
+		queue_redraw()
 
 
 ## Holds the picture at a minute of the day with the decorations on (for captures).
@@ -191,6 +201,7 @@ func _draw() -> void:
 	var minute: int = _minute()
 	var detailed: bool = ViewSettings.detailed_graphics
 	_refresh_rects()
+	_view_drawn = _view.get_center() if _view.size.x < 1.0e6 else Vector2.ZERO
 	var streamers: bool = _force_streamers or bool(tower.new_year.streamers())
 	if _lights_on(minute):
 		_draw_glow(minute, detailed)
@@ -216,7 +227,8 @@ func _draw_glow(minute: int, detailed: bool) -> void:
 		if detailed:
 			draw_rect(Rect2(_lobby.position.x, _lobby.position.y, _lobby.size.x, _lobby.size.y * 0.5), Color(rose, alpha * 0.7))
 	for i in _rects.size():
-		draw_rect(_rects[i], warm if i % 2 == 0 else rose)
+		if _view.intersects(_rects[i]):
+			draw_rect(_rects[i], warm if i % 2 == 0 else rose)
 
 
 ## Swags of bulbs along the lobby ceiling and under each hotel floor's roof line.
@@ -227,6 +239,8 @@ func _draw_lights(detailed: bool) -> void:
 			_swag(_lobby.position.x + 2.0, _lobby.end.x - 2.0, _lobby.position.y + 4.0 + k * 9.0, 22.0, 5.0, k * 3, detailed)
 	for i in _rects.size():
 		var r: Rect2 = _rects[i]
+		if not _view.intersects(r):
+			continue
 		_swag(r.position.x + 1.0, r.end.x - 1.0, r.position.y + 3.0, 14.0, 3.0, i, detailed)
 
 
@@ -236,13 +250,35 @@ func _swag(x0: float, x1: float, y: float, span: float, sag: float, phase: int, 
 	var n: int = 0
 	var wire := Color(0.12, 0.10, 0.14, 0.9)
 	var step: float = 4.0 if detailed else 6.0
+	var from_x: float = _view.position.x
+	var to_x: float = _view.end.x
+	if y > _view.end.y or y + sag + 4.0 < _view.position.y:
+		return
 	while x < x1:
 		var w: float = minf(span, x1 - x)
+		if x + w < from_x or x > to_x:
+			x += span
+			n += 1
+			continue
 		var px: float = x
+		var run_x: float = 0.0  # the wire is one pixel a column: merge each level stretch into one rect
+		var run_y: float = 0.0
+		var run_w: int = 0
 		while px < x + w:
 			var u: float = (px - x) / maxf(span, 1.0)
-			draw_rect(Rect2(roundf(px), roundf(y + sag * 4.0 * u * (1.0 - u)), 1, 1), wire)
+			var wy: float = roundf(y + sag * 4.0 * u * (1.0 - u))
+			var wx: float = roundf(px)
+			if run_w > 0 and wy == run_y and wx == run_x + run_w:
+				run_w += 1
+			else:
+				if run_w > 0:
+					draw_rect(Rect2(run_x, run_y, run_w, 1), wire)
+				run_x = wx
+				run_y = wy
+				run_w = 1
 			px += 1.0
+		if run_w > 0:
+			draw_rect(Rect2(run_x, run_y, run_w, 1), wire)
 		var bx: float = x
 		var k: int = 0
 		while bx < x + w:
@@ -301,9 +337,11 @@ func _draw_hats(minute: int, detailed: bool) -> void:
 	if not _force and minute >= 300:
 		return
 	for i in _rects.size():
+		var r: Rect2 = _rects[i]
+		if not _view.intersects(r):
+			continue
 		if not _force and int(tower.hotel.state_of(_ids[i])) != Hotel.STAYING:
 			continue
-		var r: Rect2 = _rects[i]
 		var guests: int = 2 if r.size.x >= 40.0 else 1
 		for g in guests:
 			var cx: float = r.position.x + r.size.x * (0.3 + 0.4 * g) if guests == 2 else r.position.x + r.size.x * 0.5

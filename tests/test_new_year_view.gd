@@ -37,3 +37,41 @@ static func run(check: Callable) -> void:
 	layer.call("_process", 0.5)
 	check.call(tower.state_hash() == before, "new year view: the layer reads the sim and changes nothing")
 	layer.free()
+
+	# The fireworks scene (#579): the byte-search scan matches the old cell-by-cell scan on a ragged tower with a shaft and a lobby.
+	var ragged := TowerSim.new(3, 1000)
+	ragged.floors.fill_span(1, 10, 60)
+	ragged.floors.fill_span(2, 12, 40)
+	ragged.floors.fill_span(3, 20, 25)
+	ragged.floors.fill_span(9, 5, 5)
+	ragged.floors.fill_span(30, 100, 130)
+	ragged.floors.mark_shaft(30, 131)  # a shaft bit on an unbuilt cell is not a floor
+	ragged.floors.mark_shaft(2, 15)
+	check.call(_scene_matches(ragged.floors), "new year view: the fireworks scene scan matches the cell-by-cell scan")
+	check.call(_scene_matches(TowerSim.new(3, 1000).floors), "new year view: an empty tower has no fireworks scene")
+
+
+static func _scene_matches(floors: Object) -> bool:
+	var top: int = 0
+	var left: int = 400
+	var right: int = -1
+	var spans := PackedInt32Array()
+	for floor_number: int in range(100, 0, -1):
+		var first: int = -1
+		var last: int = -2
+		for column: int in 400:
+			if floors.has_floor(floor_number, column):
+				if first < 0:
+					first = column
+				last = column
+		if first < 0:
+			continue
+		if top == 0:
+			top = floor_number
+		left = mini(left, first)
+		right = maxi(right, last)
+		if spans.size() < 16 and floor_number > top - 8:
+			spans.append(first)
+			spans.append(last)
+	var got: Dictionary = TowerRenderer.scene_extents(floors)
+	return got["top"] == top and got["left"] == left and got["right"] == right and got["spans"] == spans

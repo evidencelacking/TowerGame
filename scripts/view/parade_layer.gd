@@ -41,6 +41,7 @@ var _ground: float = float(VC.GridScript.FLOOR_MAX * VC.CELL_H)
 var _lobby := Rect2()
 var _windows: Array[Vector3] = []  ## Spectators in the windows of floors 1 to 3: x, feet, a look number.
 var _rooms_revision: int = -1
+const _IDLE_FRAME: Dictionary = {"dress": false, "passing": false}
 var _frame: Dictionary = {}
 var draws: int = 0  ## Pictures drawn, for tests and the capture tool's cost reading.
 var _warm: Array[String] = []
@@ -121,7 +122,7 @@ func _process(_delta: float) -> void:
 
 ## Works out what is on the street now from the sim: the dressing's window, the procession's place, the weather.
 func _compute() -> void:
-	_frame = {"dress": false, "passing": false}
+	_frame = _IDLE_FRAME  # shared and never written: most of the year nothing is dressed, and a new Dictionary a frame is waste
 	if tower == null:
 		return
 	var parade: Object = tower.parade
