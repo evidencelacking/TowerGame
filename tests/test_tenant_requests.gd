@@ -12,6 +12,7 @@ const Mood := preload("res://scripts/sim/mood.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
 const MessageLog := preload("res://scripts/view/message_log.gd")
 const StarWindow := preload("res://scripts/view/star_window.gd")
+const TestHotel := preload("res://tests/test_hotel.gd")
 
 const DAY := Clock.DAY_TICKS
 
@@ -211,6 +212,9 @@ static func run(check: Callable) -> void:
 	gone.tenant_requests._settle(gone.rooms, gone.grid, gone.hotel, gone.people, gone.ledger, gone.messages, gone.tick, 1)
 	check.call(gone.tenant_requests.open_count() == 0 and _count(gone, Messages.TENANT_MET) == 0 and _count(gone, Messages.TENANT_MISSED) == 0, "gone: a request whose tenant has gone just ends")
 
+	_express_checks(check, events)
+	_parking_checks(check, events)
+
 	# Words: the log line and the demands panel name the tenant.
 	var w := _tower()
 	w.tenant_requests.load_ints(_state(w, [[TR.EXPRESS, 0, _offices(w)[0], Clock.DAYS_PER_QUARTER, Clock.DAYS_PER_QUARTER + 6]]))
@@ -246,3 +250,101 @@ static func _run_days(seed_value: int) -> Array[int]:
 		t.clock.set_to_tick(d * DAY - 1)
 		t.step()
 	return [t.state_hash(), _count(t, Messages.TENANT_ASKED)]
+
+
+## The kinds raised over `rounds` fresh rolls on a tower at `stars` (a dictionary of kind -> true), plus the gap between raise and deadline for EXPRESS.
+static func _kinds_raised(t: TowerSim, stars: int, events: Object, rounds: int) -> Dictionary:
+	var kinds: Dictionary = {}
+	for _i: int in rounds:
+		var state := _state(t)
+		state[1] = 777 + _i * 7919  # a different stream each round
+		t.tenant_requests.load_ints(state)
+		if _raise(t, stars, events) >= 0:
+			var r: Array[int] = t.tenant_requests.request_at(0)
+			kinds[r[0]] = r[4] - r[3]
+	return kinds
+
+
+## The express request (#584): only from 3 stars, 6 days, met any time up to the grace day, missed after.
+static func _express_checks(check: Callable, events: Object) -> void:
+	var low := _tower()
+	check.call(not _kinds_raised(low, 2, events, 10).has(TR.EXPRESS), "express: never raised below 3 stars")
+	var high := _tower()
+	var kinds := _kinds_raised(high, 3, events, 10)
+	check.call(kinds.has(TR.EXPRESS) and kinds[TR.EXPRESS] == TR.EXPRESS_DEADLINE_DAYS and kinds.has(TR.FOOD) and kinds[TR.FOOD] == TR.DEADLINE_DAYS, "express: raised at 3 stars with 6 days, a food ask keeps 3")
+	var office := _offices(high)[0]
+	check.call(not TR.satisfied(TR.EXPRESS, office, high.rooms, high.grid, high.hotel), "express: unmet with no express shaft")
+	var placed: int = high.rooms.place_shaft(high.grid, high.floors, high.ledger, 0, Catalogue.IDS.find("express_shaft"), 1, 12, 380)
+	check.call(placed == 0 and TR.satisfied(TR.EXPRESS, office, high.rooms, high.grid, high.hotel), "express: an express stop within 10 floors meets it")
+	var skipped := _tower()
+	skipped.rooms.place_shaft(skipped.grid, skipped.floors, skipped.ledger, 0, Catalogue.IDS.find("express_shaft"), 1, 12, 380)
+	check.call(not _kinds_raised(skipped, 3, events, 10).has(TR.EXPRESS), "express: skipped when a stop is already in reach")
+	# Met before the deadline.
+	var early := _tower()
+	var eo := _offices(early)[0]
+	early.tenant_requests.load_ints(_state(early, [[TR.EXPRESS, 0, eo, 100, 106]]))
+	early.tenant_requests._expire(104, early.rooms, early.grid, early.people, early.messages, early.tick)
+	check.call(early.tenant_requests.open_count() == 1, "express: still open on day 4 of 6")
+	early.rooms.place_shaft(early.grid, early.floors, early.ledger, 0, Catalogue.IDS.find("express_shaft"), 1, 12, 380)
+	var funds := early.ledger.balance
+	early.tenant_requests._settle(early.rooms, early.grid, early.hotel, early.people, early.ledger, early.messages, early.tick, 1)
+	check.call(early.tenant_requests.open_count() == 0 and early.ledger.balance == funds + TR.MONEY_REWARD and _count(early, Messages.TENANT_MET) == 1, "express: met before the deadline pays $10,000")
+	# Met in the grace day (day 7), still open then, and missed after.
+	var late := _tower()
+	var lo := _offices(late)[0]
+	late.tenant_requests.load_ints(_state(late, [[TR.EXPRESS, 0, lo, 100, 106]]))
+	late.tenant_requests._expire(106, late.rooms, late.grid, late.people, late.messages, late.tick)
+	late.tenant_requests._expire(107, late.rooms, late.grid, late.people, late.messages, late.tick)
+	check.call(late.tenant_requests.open_count() == 1, "express: still open in the grace day (day 7)")
+	late.rooms.place_shaft(late.grid, late.floors, late.ledger, 0, Catalogue.IDS.find("express_shaft"), 1, 12, 380)
+	late.tenant_requests._settle(late.rooms, late.grid, late.hotel, late.people, late.ledger, late.messages, late.tick, 1)
+	check.call(late.tenant_requests.open_count() == 0 and _count(late, Messages.TENANT_MET) == 1, "express: met in the grace day counts")
+	var missed := _tower()
+	var mo := _offices(missed)[0]
+	missed.tenant_requests.load_ints(_state(missed, [[TR.EXPRESS, 0, mo, 100, 106]]))
+	missed.people.set_mood(missed.people.index_of(0), 80)
+	missed.tenant_requests._expire(107, missed.rooms, missed.grid, missed.people, missed.messages, missed.tick)
+	check.call(missed.tenant_requests.open_count() == 1, "express: day 7 does not miss it yet")
+	missed.tenant_requests._expire(108, missed.rooms, missed.grid, missed.people, missed.messages, missed.tick)
+	check.call(missed.tenant_requests.open_count() == 0 and _count(missed, Messages.TENANT_MISSED) == 1 and missed.people.mood_of(missed.people.index_of(0)) == 80 - TR.MISS_MOOD, "express: missed after day 7 with the mood drop")
+
+
+## The suite's parking request (#584): from 3 stars, met when a free space appears, skipped when one is free, missed after the deadline.
+static func _parking_checks(check: Callable, events: Object) -> void:
+	var suite_tower := func(parking: bool) -> TowerSim:
+		var t: TowerSim = TestHotel._tower(1, "hotel_suite", true, parking)
+		t.stars = 3
+		var suite: int = TestHotel._room(t)
+		t.people.add_person(suite, -1, t.rng)
+		t.tenant_requests.load_ints(_state(t))
+		return t
+	var none: TowerSim = suite_tower.call(false)
+	check.call(none.hotel.parking_free() == 0, "parking: the fixture suite has no free space")
+	var low: TowerSim = suite_tower.call(false)
+	low.stars = 2
+	check.call(_raise(low, 2, events) == -1, "parking: never raised below 3 stars")
+	var raised: TowerSim = suite_tower.call(false)
+	check.call(_raise(raised, 3, events) >= 0 and raised.tenant_requests.request_at(0)[0] == TR.PARKING and raised.tenant_requests.request_at(0)[4] - raised.tenant_requests.request_at(0)[3] == TR.DEADLINE_DAYS, "parking: a suite asks for parking at 3 stars with 3 days")
+	var free: TowerSim = suite_tower.call(true)
+	check.call(free.hotel.parking_free() > 0 and _raise(free, 3, events) == -1, "parking: skipped when a space is already free")
+	# Met when a space appears.
+	var met: TowerSim = suite_tower.call(false)
+	var suite: int = TestHotel._room(met)
+	met.tenant_requests.load_ints(_state(met, [[TR.PARKING, 0, suite, 100, 103]]))
+	met.people.set_mood(met.people.index_of(0), 60)
+	met.tenant_requests._settle(met.rooms, met.grid, met.hotel, met.people, met.ledger, met.messages, met.tick, 1)
+	check.call(met.tenant_requests.open_count() == 1, "parking: stays open while no space is free")
+	met.rooms.place_room(met.grid, met.floors, met.ledger, 0, Catalogue.IDS.find("parking_ramp"), -1, 110)
+	met.rooms.place_room(met.grid, met.floors, met.ledger, 0, Catalogue.IDS.find("parking_space"), -1, 114)
+	var funds := met.ledger.balance
+	met.tenant_requests._settle(met.rooms, met.grid, met.hotel, met.people, met.ledger, met.messages, met.tick, 1)
+	check.call(met.tenant_requests.open_count() == 0 and met.people.mood_of(met.people.index_of(0)) == 70 and met.ledger.balance == funds and _count(met, Messages.TENANT_MET) == 1, "parking: a free space meets it with +10 mood and no money")
+	# Missed after the deadline.
+	var gone: TowerSim = suite_tower.call(false)
+	var gs: int = TestHotel._room(gone)
+	gone.tenant_requests.load_ints(_state(gone, [[TR.PARKING, 0, gs, 100, 103]]))
+	gone.people.set_mood(gone.people.index_of(0), 80)
+	gone.tenant_requests._expire(104, gone.rooms, gone.grid, gone.people, gone.messages, gone.tick)
+	check.call(gone.tenant_requests.open_count() == 1, "parking: the grace day keeps it open")
+	gone.tenant_requests._expire(105, gone.rooms, gone.grid, gone.people, gone.messages, gone.tick)
+	check.call(gone.tenant_requests.open_count() == 0 and _count(gone, Messages.TENANT_MISSED) == 1 and gone.people.mood_of(gone.people.index_of(0)) == 80 - TR.MISS_MOOD, "parking: missed after the deadline with the mood drop")
