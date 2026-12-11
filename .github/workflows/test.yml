@@ -26,6 +26,12 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The Godot tests split across parallel jobs (#571); shard 1 also runs the lint, clean-room,
+    # UI and tool checks. tools/issue.py merge needs every job to pass.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -47,5 +53,5 @@ jobs:
         run: |
           echo "GODOT=$HOME/godot/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
           "$HOME/godot/Godot_v${GODOT_VERSION}_linux.x86_64" --headless --path . --import
-      - name: Run all checks
-        run: python tools/check.py --full
+      - name: Run checks (shard ${{ matrix.shard }} of 3)
+        run: python tools/check.py --full --shard ${{ matrix.shard }}/3

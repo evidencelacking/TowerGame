@@ -2,6 +2,7 @@
 
   --staged           pre-commit: secret scan, clean-room check, then tests relevant to staged files
   --full             pre-push and CI: every test
+  --full --shard i/n CI's parallel jobs (#571): Godot test files i of n; shard 1 also runs the rest
   --commit-msg FILE  commit-msg: format rules
 """
 import glob
@@ -127,7 +128,7 @@ def kill_tree(process):
     process.wait(timeout=30)
 
 
-def run_game_tests():
+def run_game_tests(shard=None):
     godot = find_godot()
     if not godot:
         return ["Godot not found. Install it or set the GODOT environment variable."]
@@ -137,9 +138,12 @@ def run_game_tests():
     # Output goes to a file, not a pipe: on Windows a pipe held open by a leftover Godot
     # process kept the hook waiting for hours. A timeout kills the whole process tree.
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log:
+        env = dict(os.environ)
+        if shard:
+            env["TEST_SHARD"] = shard
         process = subprocess.Popen(
             [godot, "--headless", "--path", str(ROOT), "--script", "res://tests/run_tests.gd"],
-            stdout=log, stderr=subprocess.STDOUT,
+            stdout=log, stderr=subprocess.STDOUT, env=env,
         )
         try:
             code = process.wait(timeout=GAME_TEST_SECONDS)
@@ -245,12 +249,23 @@ def staged():
     return problems
 
 
-def full():
+SHARD = re.compile(r"^([1-9][0-9]*)/([1-9][0-9]*)$")
+
+
+def full(shard=None):
+    """Every check. With shard "i/n" (CI's parallel jobs) only that slice of the Godot test files
+    runs, and the other checks run on shard 1 alone, so each runs exactly once across the jobs."""
+    if shard is not None:
+        match = SHARD.match(shard)
+        if not match or int(match.group(1)) > int(match.group(2)):
+            return [f"Bad shard {shard!r}: use i/n with 1 <= i <= n."]
+        if match.group(1) != "1":
+            return run_game_tests(shard)
     problems = []
     if os.environ.get("CI") is None and not hooks_active():
         problems.append("Git hooks are not active. Run: python tools/setup.py")
     problems += clean_room_problems(tracked_files(), read_tracked)
-    return problems + lint_simulation(ROOT) + run_game_tests() + run_ui_tests() + run_tool_tests()
+    return problems + lint_simulation(ROOT) + run_game_tests(shard) + run_ui_tests() + run_tool_tests()
 
 
 def commit_message(path):
@@ -269,6 +284,8 @@ def main():
         problems = staged()
     elif mode == "--commit-msg":
         problems = commit_message(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[2] == "--shard":
+        problems = full(sys.argv[3])
     else:
         problems = full()
     for problem in problems:
