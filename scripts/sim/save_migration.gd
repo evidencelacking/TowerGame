@@ -45,6 +45,7 @@ extends RefCounted
 ##   65 -> 66  adds "rush_report" at rest: no rush counted, none remembered  (#582)
 ##   66 -> 67  adds "tenant_requests" at rest: nothing rolled or open, nothing paid  (#584)
 ##   67 -> 68  adds "scenario" at rest: no scenario, a free game                  (#583)
+##   68 -> 69  no layout change: a worker housed in a condo is an ordinary home and work pair; Housing.update re-derives who is housed each day (#83)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -163,6 +164,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			out["tenant_requests"] = TenantRequestsScript.rest_ints()  # nothing rolled, open or paid (#584)
 		67:
 			out["scenario"] = ScenarioScript.rest_ints()  # no scenario: a free game (#583)
+		68:
+			pass  # nobody was housed in a condo before; the daily pass starts it (#83)
 		_:
 			return {}
 	out["version"] = version + 1

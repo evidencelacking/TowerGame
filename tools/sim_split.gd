@@ -6,6 +6,7 @@ extends RefCounted
 ## mark is called with "" before the first system (start the clock) and with a label after each.
 
 const CarsScript := preload("res://scripts/sim/cars.gd")
+const HousingScript := preload("res://scripts/sim/housing.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const EvaluationScript := preload("res://scripts/sim/evaluation.gd")
 const StarRulesScript := preload("res://scripts/sim/star_rules.gd")
@@ -68,6 +69,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	if t.clock.day_started:
 		t.districts.rebuild(t.grid, t.rooms)
 		t.districts.announce(t.messages, t.tick)
+		HousingScript.update(t)
 		t.rent.collect(t.rooms, t.people, t.ledger, t.tick, t.clock.quarter_started, t.rent_bonus_percent(), t.districts)
 		t.commerce.collect_rent(t.rooms, t.rent, t.ledger, t.tick, t.clock.quarter_started)
 		HelipadScript.collect(t.rooms, t.ledger, t.tick)
