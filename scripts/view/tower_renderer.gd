@@ -53,6 +53,8 @@ var _elevators := ElevatorView.new()
 var _transit := TransitLook.new()  ## People off the metro and cars at the ramp (#382).
 var _seen_tick: int = -1
 var _shafts_key: Array = []  ## What _shafts_seen was built for: [links.revision, route_revision, shaft ids].
+var _shafts_frame: int = -1  ## The process frame and tick _shafts_seen was last checked on.
+var _shafts_tick: int = -1
 var _shafts_seen: Array[Dictionary] = []
 var _seen_rain: bool = false
 var _since_tick: float = 0.0  ## Seconds since the sim last ticked.
@@ -1016,8 +1018,9 @@ func _motion_in_view() -> bool:
 func _follow_celebration() -> void:
 	var camera := get_viewport().get_camera_2d()
 	if camera != null:
-		for layer: Node2D in [_celebration, _celebration_front]:
+		for layer: Node2D in [_celebration, _celebration_front, _new_year_layer]:
 			layer.call("follow", camera.get_screen_center_position(), get_viewport_rect().size / camera.zoom)
+		_fourth_crowd.call("set_view", camera.get_screen_center_position(), get_viewport_rect().size / camera.zoom)
 	if tower.floors.revision != _scene_revision:
 		_scene_revision = tower.floors.revision
 		_place_fireworks_scene()
@@ -1068,21 +1071,27 @@ func play_fireworks(show: int, look: int = CelebrationLayer.Look.PATRIOTIC) -> v
 	_celebration.call("play", show, look)
 
 
+const _BUILT_FLAG_VALUES: Array[int] = [1, 3, 5, 7]
+
+
 ## Tells the fireworks where the tower is: the top of its highest floor, its edges, the ground, and the column span of each
 ## of the top eight floors, so a roof show opens over the tower and lights its windows.
-func _place_fireworks_scene() -> void:
+static func scene_extents(floors: Object) -> Dictionary:
 	var top_floor: int = 0
 	var left: int = Tower.Grid.WIDTH_UNITS
 	var right: int = -1
 	var spans := PackedInt32Array()
 	for floor_number: int in range(Tower.Grid.FLOOR_MAX, 0, -1):
+		var row: PackedByteArray = floors.row_flags(floor_number)
 		var first: int = -1
 		var last: int = -2
-		for column: int in Tower.Grid.WIDTH_UNITS:
-			if tower.floors.has_floor(floor_number, column):
-				if first < 0:
-					first = column
-				last = column
+		for flags: int in _BUILT_FLAG_VALUES:  ## a built cell has bit 1 set: 1, 3, 5 or 7 (shaft and lobby bits)
+			var at: int = row.find(flags)
+			if at >= 0 and (first < 0 or at < first):
+				first = at
+			var back: int = row.rfind(flags)
+			if back > last:
+				last = back
 		if first < 0:
 			continue
 		if top_floor == 0:
@@ -1092,6 +1101,16 @@ func _place_fireworks_scene() -> void:
 		if spans.size() < 16 and floor_number > top_floor - 8:
 			spans.append(first)
 			spans.append(last)
+	return {"top": top_floor, "left": left, "right": right, "spans": spans}
+
+
+## Hands the scene to every layer that dresses or lights the tower (see scene_extents).
+func _place_fireworks_scene() -> void:
+	var extents: Dictionary = scene_extents(tower.floors)
+	var top_floor: int = extents["top"]
+	var left: int = extents["left"]
+	var right: int = extents["right"]
+	var spans: PackedInt32Array = extents["spans"]
 	var ground_y: float = float(Tower.Grid.FLOOR_MAX * VC.CELL_H)
 	var roof_y: float = ground_y
 	if top_floor > 0:
@@ -1140,6 +1159,7 @@ func set_tower(value: Tower) -> void:
 	_tenants_known = false
 	_sky_key = []
 	_shafts_key = []
+	_shafts_frame = -1
 	_urgent_rects.clear()
 	_mark_all_stale()
 	_seen_revision = -1
@@ -1587,6 +1607,11 @@ func _draw_cars(canvas: CanvasItem) -> void:
 ## ElevatorView.shafts for the tower as it stands, rebuilt only when the layout moves: it walks every floor
 ## of every shaft, and the queue and car layers asked for it on every redraw (#399).
 func _shaft_list() -> Array[Dictionary]:
+	var frame: int = Engine.get_process_frames()
+	if frame == _shafts_frame and tower.tick == _shafts_tick:
+		return _shafts_seen  # the id list below allocates and sorts: ask once a frame
+	_shafts_frame = frame
+	_shafts_tick = tower.tick
 	var key: Array = [tower.rooms.links.revision, tower.rooms.route_revision, tower.rooms.shaft_ids()]
 	if key != _shafts_key:
 		_shafts_key = key
