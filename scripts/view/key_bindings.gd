@@ -40,6 +40,7 @@ const ACTIONS: Array = [
 	["finance", "Finance window", KEY_T],
 	["stars", "Star window", KEY_G],
 	["mute", "Sound on / off", KEY_N],
+	["photo_mode", "Photo mode", KEY_F8],
 	["cheats", "Cheats panel (needs the Cheats setting)", KEY_F9],
 ]
 

@@ -4,6 +4,7 @@ extends RefCounted
 ## and row ("frow") so stairs and escalator legs can be drawn as a smooth diagonal; resting people
 ## stand in their room; people outside are skipped.
 
+const PhotoTime := preload("res://scripts/view/photo_time.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const RoutesScript := preload("res://scripts/sim/routes.gd")
 const TripsScript := preload("res://scripts/sim/trips.gd")
@@ -209,7 +210,7 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 	var people: PeopleScript = tower.people
 	_forget_if_stale(tower)
 	_sync_people(people)
-	var minute: int = tower.clock.minute_of_day()
+	var minute: int = PhotoTime.minute(tower)
 	var night := ActivityLook.is_night(minute)
 	if night != _night:  # every activity key holds the night bit: work everyone out again
 		_night = night

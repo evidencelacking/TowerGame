@@ -97,6 +97,10 @@ func _ready() -> void:
 	finance_window.name = "FinanceWindow"
 	add_child(finance_window)
 	finance_window.bind(_tower)
+	var photo_mode := PhotoMode.new()  # F8: pauses, hides the interface and saves a picture of the tower (#585)
+	photo_mode.name = "PhotoMode"
+	add_child(photo_mode)
+	photo_mode.bind(_tower, $Hud/SimDriver, $TowerCamera as Camera2D, renderer)
 	# Demo towers save to their own files, marked demo, never the normal slots.
 	SaveFiles.demo = demo
 	SaveFiles.autosave_template = SaveFiles.DEMO_AUTOSAVE_PATH if demo else SaveFiles.AUTOSAVE_PATH
