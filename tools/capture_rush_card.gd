@@ -1,6 +1,5 @@
 extends SceneTree
-## Documentation capture for the rush-hour report card (#582): a tower with a calm morning rush on day 1 and a red one on
-## day 2, the card drawn by the real RushCard on a plain backdrop. Needs a window (headless has no renderer).
+## Documentation capture for the rush-hour report card (#582): a tower with a first, red morning rush (no comparison line), the card drawn by the real RushCard on a plain backdrop. Needs a window (headless has no renderer).
 ## Run: <godot exe> --path . --script res://tools/capture_rush_card.gd -- out=docs/shots/rush_card.png
 
 const RushCard := preload("res://scripts/view/rush_card.gd")
@@ -20,11 +19,8 @@ func _initialize() -> void:
 	root.add_child(back)
 	var t := TestRush._tower(60)
 	TestRush._at(t, 0, 10)
-	TestRush._ride(t, 0, 10, 20)
+	TestRush._ride(t, 0, 16, 150)
 	TestRush._end(t, 0)
-	TestRush._at(t, 1, 10)
-	TestRush._ride(t, 10, 16, 150)
-	TestRush._end(t, 1)
 	var card := RushCard.new()
 	root.add_child(card)
 	card.bind(t, null)
