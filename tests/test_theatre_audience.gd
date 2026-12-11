@@ -66,7 +66,7 @@ static func run(check: Callable) -> void:
 				tripped += 1
 	check.call(seated == seats, "audience: all of them reach the theatre by the show (%d of %d)" % [seated, seats])
 	check.call(tripped == seats, "audience: they made real trips")
-	check.call(t.theatre.outside_today == Theatre.outside_part(seats) and Helper._takings(t, tid) == (Theatre.outside_part(seats) + t.theatre.tower_today) * Theatre.TICKET, "audience: tickets are sold as before")
+	check.call(t.theatre.outside_today == Theatre.outside_part(seats) and Helper._takings(t, tid) == Ledger.daily((Theatre.outside_part(seats) + t.theatre.tower_today) * Theatre.TICKET), "audience: tickets are sold as before")
 
 	# The exit: when the show ends they set out for the street, then are removed once outside.
 	_until(t, Theatre.SHOW_STARTS[0] + Theatre.SHOW_MINUTES + 2)

@@ -30,7 +30,7 @@ docs listed in `REFERENCES_FOLDER_DOCS` (in `tools/check.py`) may name that loca
 | `owner-move` | Deny | Owner-only state machine moves |
 | `pr-closing-keyword` | Deny | PR text that auto-closes issues |
 | `manual-full-check` | Deny | Running the full check by hand, which push and CI already run |
-| `unbounded-script` | Deny | Godot script runs with no time limit |
+| `unbounded-script` | Deny | A Godot run (a godot executable or `$G`/`$godot` variable, then `--script`) with no `timeout N` on that line |
 | `pr-merge` | Deny | Raw `gh pr merge`; `issue.py merge PR` merges only a green PR that has main |
 | `script-logic` | Deny once | Writing a new script before its logic is checked |
 | `push-main` | Ask | Pushing to main |
@@ -54,7 +54,9 @@ boundary against deliberate evasion.
 - Immediately, when the owner corrects the same thing twice
 
 **Each review** adds, promotes, fixes, retires or trims rules, using the firing log
-(`python tools/hook_report.py`) and past corrections. Results go in
+(`python tools/hook_report.py`) and past corrections. Each firing logs the first 120 characters
+of the command or file path (`.claude/hook-log.jsonl`, git-ignored), so a false positive can be told
+from a real slip. Results go in
 [hook-reviews.md](hook-reviews.md).
 
 **Health limits:** `CLAUDE.md` under 60 lines, the full check under 30 seconds, and hook
