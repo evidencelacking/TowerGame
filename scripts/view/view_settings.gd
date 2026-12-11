@@ -5,10 +5,14 @@ const SETTINGS_PATH := "user://settings.cfg"
 const SECTION := "view"
 const KEY_AUTO_FILL := "auto_fill_floor"
 const KEY_DETAILED := "graphics_detailed"
+const KEY_RUSH_CARD := "rush_report_popup"
 
 ## Auto-fill floor (#273): building on a level fills the floor gap between the new item and the
 ## nearest floor beside it. On by default.
 static var auto_fill: bool = true
+
+## Rush report popup (#582): the red rush-hour card pops up. The log entry is always written. On by default.
+static var rush_card: bool = true
 
 ## Graphics (#301): false = Classic, true = Detailed. Read through GraphicsStyle.current().
 static var detailed_graphics: bool = false
@@ -20,6 +24,7 @@ static func load_settings() -> void:
 	if config.load(SETTINGS_PATH) == OK:
 		auto_fill = bool(config.get_value(SECTION, KEY_AUTO_FILL, true))
 		detailed_graphics = bool(config.get_value(SECTION, KEY_DETAILED, false))
+		rush_card = bool(config.get_value(SECTION, KEY_RUSH_CARD, true))
 
 
 static func set_auto_fill(value: bool) -> void:
@@ -36,4 +41,12 @@ static func set_detailed_graphics(value: bool) -> void:
 	var config := ConfigFile.new()
 	config.load(SETTINGS_PATH)
 	config.set_value(SECTION, KEY_DETAILED, value)
+	config.save(SETTINGS_PATH)
+
+
+static func set_rush_card(value: bool) -> void:
+	rush_card = value
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value(SECTION, KEY_RUSH_CARD, value)
 	config.save(SETTINGS_PATH)

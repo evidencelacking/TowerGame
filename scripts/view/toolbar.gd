@@ -159,6 +159,14 @@ func _ready() -> void:
 	_auto_fill.button_pressed = ViewSettings.auto_fill
 	_auto_fill.toggled.connect(ViewSettings.set_auto_fill)
 	row.add_child(_auto_fill)
+	var rush_popup := CheckButton.new()
+	rush_popup.name = "RushReportPopup"
+	rush_popup.text = "Rush report popup"
+	rush_popup.tooltip_text = "Pop up the rush-hour report card when a rush leaves its worst lift shaft's riders angry. The report is always logged. View option."
+	rush_popup.focus_mode = Control.FOCUS_NONE
+	rush_popup.button_pressed = ViewSettings.rush_card
+	rush_popup.toggled.connect(ViewSettings.set_rush_card)
+	row.add_child(rush_popup)
 	_see_through = CheckButton.new()
 	_see_through.name = "SeeThrough"
 	_see_through.text = "Elevators see-through (%s)" % KeyBindings.key_name("see_through")

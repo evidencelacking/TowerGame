@@ -161,6 +161,7 @@ var _riders: Array = []  # per car: its riders, each [person id, destination flo
 var _stops: Array = []  # per car: floors it still has to stop at for its riders
 var _heading: Array[int] = []  # per car: the direction it is serving (UP, DOWN or 0)
 var _queue: Array = []  # people waiting for a car: [person id, shaft id, floor, destination], arrival order
+var rush_report: RefCounted = null  # the rush report card (#582), set by Tower; null in a bare Rooms
 var _queue_ids: Dictionary = {}  # person id -> true for everyone in _queue (a person is queued once), so join_queue does not scan it
 var alighted: Array = []  # [person id, floor] of recent alighters until #95 takes them with take_alighted()
 ## Set by Tower so an express shaft can tell which floors are lobbies (its only stops above ground).
@@ -1107,6 +1108,7 @@ func resize_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 	for n in range(_queue.size() - 1, -1, -1):
 		if _queue[n][1] == id and not is_stop(id, _queue[n][2]):
 			_queue_ids.erase(_queue[n][0])
+			_left_queue(_queue[n][0])
 			_queue.remove_at(n)
 	for n in range(_calls.size() - 1, -1, -1):
 		if _calls[n][CarsScript.CALL_SHAFT] == id:
@@ -1270,6 +1272,7 @@ func set_shaft_stop(id: int, floor_number: int, on: bool) -> int:
 		for n in range(_queue.size() - 1, -1, -1):
 			if _queue[n][1] == id and _queue[n][2] == floor_number:
 				_queue_ids.erase(_queue[n][0])
+				_left_queue(_queue[n][0])
 				_queue.remove_at(n)
 	return OK
 
@@ -1329,7 +1332,15 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 	if result == OK:
 		_queue.append([person_id, shaft_id, floor_number, dest_floor])
 		_queue_ids[person_id] = true
+		if rush_report != null:
+			rush_report.on_join(person_id, shaft_id)
 	return result
+
+
+## A person was dropped from a hall queue without boarding (#582).
+func _left_queue(person_id: int) -> void:
+	if rush_report != null:
+		rush_report.on_leave(person_id)
 
 
 ## Makes a floor a stop for car n's riders (no duplicates). Refuses a bad car or a non-stop.
@@ -1554,6 +1565,7 @@ func _remove_occupants(grid: GridScript, floors: FloorsScript, id: int) -> void:
 		for n in range(_queue.size() - 1, -1, -1):
 			if _queue[n][1] == id:
 				_queue_ids.erase(_queue[n][0])
+				_left_queue(_queue[n][0])
 				_queue.remove_at(n)
 		for i in int(info[0]):
 			for column in range(info[2], info[2] + width):

@@ -5,6 +5,7 @@ extends CanvasLayer
 ## View only: it reads Tower.messages, words each code in our own text and stamps each entry with
 ## the game clock as the HUD shows it. Wording for refusals is shared with the placement ghost.
 
+const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
@@ -134,6 +135,14 @@ static func stamp(at_tick: int) -> String:
 		clock.year(), clock.quarter(), HudScript.DAY_NAMES[clock.day_of_week()], clock.hour(), clock.minute()]
 
 
+## The log line for a rush report (#582): decoded with RushReport.unpack.
+static func rush_report_text(a: int, b: int) -> String:
+	var u := RushReportScript.unpack(a, b)
+	var name: String = {1: "Morning", 3: "Lunch", 5: "Evening"}.get(u[0], "Rush")
+	var worst := "no shaft carried %d riders" % RushReportScript.MIN_RIDERS if u[1] == 0 else "worst shaft %d averaged %d min" % [u[1], u[2]]
+	return "%s rush report: %s, %d gave up" % [name, worst, u[3]]
+
+
 static func _kind_name(kind_index: int) -> String:
 	if kind_index < 0 or kind_index >= CatalogueScript.IDS.size():
 		return "room"
@@ -227,6 +236,7 @@ static func describe(code: int, a: int, b: int) -> String:
 		Msg.FOURTH_NOTICE: return "Fourth of July: choose the fireworks, host from your roof or leave it to the city until 17:00" if a == 1 else "Fourth of July: the city's fireworks are tonight (your tower has no deck to host from)"
 		Msg.FOURTH_BEGAN: return "Your tower hosts the fireworks at 21:00" if a == 1 else "Fourth of July: the city's fireworks are tonight"
 		Msg.FOURTH_POSTPONED: return "Rain: the Fourth of July fireworks are moved to tomorrow night"
+		Msg.RUSH_REPORT: return rush_report_text(a, b)
 		Msg.FOURTH_REFUND: return "Fourth of July: the roof deck is gone, so the $%d hosting fee is paid back and the city sets off its own show" % a
 		Msg.FOURTH_TAKINGS: return "Fourth of July: the fireworks brought %d extra customers and onlookers to your shops, roofs, decks and lobby%s" % [a, " (your roof show)" if b == 1 else ""]
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"

@@ -312,6 +312,8 @@ static func _exchange(rooms: RefCounted, n: int) -> void:
 			riders.append([entry[0], entry[3]])
 			rooms.add_car_stop(n, entry[3])
 			rooms._queue_ids.erase(entry[0])
+			if rooms.rush_report != null:
+				rooms.rush_report.on_board(entry[0])
 			rooms._queue.remove_at(q)
 		else:
 			q += 1
