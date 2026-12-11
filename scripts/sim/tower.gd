@@ -223,11 +223,12 @@ var commerce := CommerceScript.new()
 
 var _queue: Array[Command] = []
 var _parking_working: int = 0  ## Working parking spaces, found at most once a tick (derived, not saved).
+var _promote_scan: Dictionary = {}  ## promote_stars's room scan while it runs (derived, never saved).
 var _reach_valid: bool = false  ## False until refresh_reach has run for the current rooms (derived, not saved).
 var _reach_floors: int = -1  ## The floors.revision, route_revision and layout_revision refresh_reach last saw.
 var _reach_route: int = -1
 var _reach_layout: int = -1
-var _parking_at: int = -1  ## The tick _parking_working was found at.
+var _parking_key: Array = []  ## The tick and layout revisions _parking_working was found at.
 
 
 func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT) -> void:
@@ -462,9 +463,10 @@ func refresh_reach() -> void:
 
 ## Working parking spaces now, searched once per tick however many suites ask.
 func _parking_spaces() -> int:
-	if _parking_at != tick:
+	var key := [tick, rooms.layout_revision, floors.revision, grid.revision]
+	if _parking_key != key:
 		_parking_working = Parking.working_spaces(rooms, grid)
-		_parking_at = tick
+		_parking_key = key
 	return _parking_working
 
 
@@ -833,20 +835,25 @@ func cathedral_ready() -> bool:
 	return false
 
 
-func star_facts() -> Dictionary:
-	var security := 0
-	var metro := 0
+## One pass over the rooms that count (not cut off, #368): {"kinds": kind -> count, "suites": n}. Derived per call.
+func _room_scan() -> Dictionary:
+	var kinds: Dictionary = {}
 	var suites := 0
 	for id in rooms.room_ids():
 		if rooms.is_cut_off(id):
 			continue  # a room no route reaches counts for no star (#368)
 		if hotel.is_suite(id):
 			suites += 1
-		match rooms.kind_of(id):
-			"security": security += 1
-			"metro": metro += 1
+		var kind := rooms.kind_of(id)
+		kinds[kind] = int(kinds.get(kind, 0)) + 1
+	return {"kinds": kinds, "suites": suites}
+
+
+func star_facts() -> Dictionary:
+	var scan: Dictionary = _promote_scan if not _promote_scan.is_empty() else _room_scan()
+	var kinds: Dictionary = scan["kinds"]
 	var facts := {
-		"population": permanent_population(), "security": security, "suites": suites, "metro": metro,
+		"population": permanent_population(), "security": int(kinds.get("security", 0)), "suites": int(scan["suites"]), "metro": int(kinds.get("metro", 0)),
 		"demands_met": demands.all_met(),  # no open demand (transport demands will join them)
 		"vip_good": vip.is_good(),
 		"stars": stars, "cathedral": cathedral_ready(),
@@ -856,23 +863,25 @@ func star_facts() -> Dictionary:
 
 ## The facts the demands read beyond the room counts (#541 adds the New Year's two).
 func _demand_extras() -> Dictionary:
-	return {"day": HotelScript.night_of(clock), "population": permanent_population(), "parking_working": Parking.working_spaces(rooms, grid), "recycling_short": 1 if recycling.short() else 0, "lunch_coverage": CommerceScript.lunch_coverage(rooms, commerce), "nye_rooms": 1 if new_year.rooms_short() else 0, "nye_food": 1 if new_year.food_wanted() else 0}
+	return {"day": HotelScript.night_of(clock), "population": permanent_population(), "parking_working": _parking_spaces(), "recycling_short": 1 if recycling.short() else 0, "lunch_coverage": CommerceScript.lunch_coverage(rooms, commerce), "nye_rooms": 1 if new_year.rooms_short() else 0, "nye_food": 1 if new_year.food_wanted() else 0}
 
 
 ## Raises stars to what the tower now earns and logs one message per star gained. Never lowers.
 ## Runs every StarRules.CHECK_EVERY ticks; public so tests can call it at any tick. The cheap
 ## population test goes first so the room scan only runs when the next star is within reach.
 func promote_stars() -> void:
-	demands.update(rooms, stars, messages, tick, Rooms.PLACEABLE, _demand_extras())
+	_promote_scan = _room_scan()  # the rooms do not change in here: one count for the demands and every star_facts below
+	demands.update(rooms, stars, messages, tick, Rooms.PLACEABLE, _demand_extras(), _promote_scan["kinds"])
 	var people_now := permanent_population()
 	while stars < 5 and people_now >= StarRulesScript.population_for(stars + 1):
 		if not StarRulesScript.meets(stars + 1, star_facts()):
 			break
 		stars += 1
 		messages.add(tick, MessagesScript.STAR_PROMOTED, stars)
-		demands.update(rooms, stars, messages, tick, Rooms.PLACEABLE, _demand_extras())
+		demands.update(rooms, stars, messages, tick, Rooms.PLACEABLE, _demand_extras(), _promote_scan["kinds"])
 	if stars == 5 and not wedding.top_rank():
 		wedding.check(StarRulesScript.meets_top_rank(star_facts()), clock, messages, tick)
+	_promote_scan = {}
 
 
 ## Grades every tenanted office and condo: A brings a friend, C leaves (see Evaluation). Runs once
