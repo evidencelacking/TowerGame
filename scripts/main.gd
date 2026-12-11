@@ -99,6 +99,10 @@ func _ready() -> void:
 	alert_markers.name = "AlertMarkers"
 	add_child(alert_markers)
 	alert_markers.bind(_tower, $TowerCamera as TowerCamera)
+	var rush_card := RushCard.new()  # the red rush-hour report card (#582)
+	rush_card.name = "RushCard"
+	add_child(rush_card)
+	rush_card.bind(_tower, $TowerCamera as TowerCamera)
 	var overview_map := OverviewMap.new()  # the whole tower small in a corner, toggled by its key or the toolbar (#489)
 	overview_map.name = "OverviewMap"
 	add_child(overview_map)

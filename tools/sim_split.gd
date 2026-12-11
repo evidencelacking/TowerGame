@@ -25,6 +25,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	t._apply_due_commands()
 	mark.call("commands")
 	t.clock.advance()
+	t.rush_report.tick(t.clock, t.tick)
 	mark.call("clock")
 	t.weather.tick(t.clock)
 	t.shut_outdoors()

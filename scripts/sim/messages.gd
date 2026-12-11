@@ -83,6 +83,7 @@ const FOURTH_BEGAN := 85  ## a: 1 when the tower hosts the show at 21:00.
 const FOURTH_POSTPONED := 86  ## Rain: the hosted show moves to tomorrow night.
 const DEMAND_COMING := 88  ## a: Demands id. A demand will open soon (early warning, #558).
 const FOURTH_TAKINGS := 87  ## a: extra customers the evening brought, b: 1 when hosted.
+const RUSH_REPORT := 90  ## a, b: RushReport.pack_a / pack_b (period and worst shaft, its average wait and the riders who gave up). A rush with riders ended (#582).
 const FOURTH_REFUND := 89  ## a: dollars paid back. The roof deck was gone at 17:00 (or on the moved night): the host fee is refunded (#574).
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 

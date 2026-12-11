@@ -82,6 +82,9 @@ static func segment(legs: Array, first: int) -> Array:
 	return out
 
 
+var rush_report: RefCounted = null  ## The rush report card (#582), set by Tower: told when a queued rider's stress rises.
+
+
 ## Called once per tick. Acts once per sim minute.
 func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript) -> void:
 	_layout_known = false
@@ -93,10 +96,13 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 	var period: int = clock.period()
 	var passenger_shafts: int = rooms.passenger_shaft_count() if RushScript.is_rush(period) else 0
 	var crowd: Dictionary = rooms.queue_lengths() if passenger_shafts >= RushScript.MIN_PASSENGER_SHAFTS else {}  # person id -> hall queue length (#191)
+	var counting: bool = rush_report != null and rush_report.is_active()  # the rush report card (#582) counts who gives up
 	for id: int in rooms.queued_ids():  # waiting in an elevator hall queue (#94)
 		var queued: int = people.index_of(id)
 		if queued != -1:
 			people.add_stress(queued, STRESS_PER_QUEUE_MINUTE + RushScript.waiting_extra(period, passenger_shafts, int(crowd.get(id, 0))))
+			if counting:
+				rush_report.on_stress(id, people.stress_of(queued))
 	if not floors.has_lobby():
 		return
 	var entry: Array[int] = [GROUND_FLOOR, floors.lobby_span()[0]]  # left-edge entry, outside the tower
