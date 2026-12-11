@@ -1076,13 +1076,13 @@ const _BUILT_FLAG_VALUES: Array[int] = [1, 3, 5, 7]
 
 ## Tells the fireworks where the tower is: the top of its highest floor, its edges, the ground, and the column span of each
 ## of the top eight floors, so a roof show opens over the tower and lights its windows.
-func _place_fireworks_scene() -> void:
+static func scene_extents(floors: Object) -> Dictionary:
 	var top_floor: int = 0
 	var left: int = Tower.Grid.WIDTH_UNITS
 	var right: int = -1
 	var spans := PackedInt32Array()
 	for floor_number: int in range(Tower.Grid.FLOOR_MAX, 0, -1):
-		var row: PackedByteArray = tower.floors.row_flags(floor_number)
+		var row: PackedByteArray = floors.row_flags(floor_number)
 		var first: int = -1
 		var last: int = -2
 		for flags: int in _BUILT_FLAG_VALUES:  ## a built cell has bit 1 set: 1, 3, 5 or 7 (shaft and lobby bits)
@@ -1101,6 +1101,16 @@ func _place_fireworks_scene() -> void:
 		if spans.size() < 16 and floor_number > top_floor - 8:
 			spans.append(first)
 			spans.append(last)
+	return {"top": top_floor, "left": left, "right": right, "spans": spans}
+
+
+## Hands the scene to every layer that dresses or lights the tower (see scene_extents).
+func _place_fireworks_scene() -> void:
+	var extents: Dictionary = scene_extents(tower.floors)
+	var top_floor: int = extents["top"]
+	var left: int = extents["left"]
+	var right: int = extents["right"]
+	var spans: PackedInt32Array = extents["spans"]
 	var ground_y: float = float(Tower.Grid.FLOOR_MAX * VC.CELL_H)
 	var roof_y: float = ground_y
 	if top_floor > 0:
