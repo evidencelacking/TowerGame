@@ -3,6 +3,8 @@ extends RefCounted
 ## The scenario list on the new-game screen (#583): a panel with one entry per ScenarioTable row (name, goal, time limit,
 ## blurb) and a Start button, plus Back. View only.
 
+const DIM_ALPHA := 0.96
+
 
 ## Builds the panel. on_pick receives the scenario id; on_back runs for Back.
 static func build(on_pick: Callable, on_back: Callable) -> Control:
@@ -10,7 +12,8 @@ static func build(on_pick: Callable, on_back: Callable) -> Control:
 	root.name = "ScenarioMenu"
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.7)
+	dim.name = "Dim"
+	dim.color = Color(0, 0, 0, DIM_ALPHA)  # near opaque: the start menu's buttons behind must not show through the cards
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.add_child(dim)
 	var center := CenterContainer.new()

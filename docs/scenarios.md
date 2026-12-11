@@ -24,6 +24,21 @@ Score (our own): 1000 per star, 250 per quarter left, 1 per $1,000 of funds, 1 p
 Rescue's tower is `data/scenarios/rescue.txt`, made by `tools/make_rescue_fixture.gd` from our own scripted builder
 (rerun it to regenerate). `tools/scenario_run.gd` plays the scripted builder on each scenario (`tools/scenario_bot.gd`).
 
+## Checked in a real window (#583)
+
+`tools/capture_scenario_flow.gd` (needs a window; see its header) presses the real buttons: start menu, Scenarios, Start
+Hotel boom, then lets the running sim cross the deadline (only the clock is moved to 40 ticks before it) for the loss
+card, and starts Rescue and lets the daily judging see 3 stars (only `stars` is set) for the win card. It fails if any
+step does not show. Seen in a 1920x1080 window: the list shows Hotel boom, Rescue and Skyline; Start puts the goal on the
+HUD banner; the loss and win cards show. A bug found there: the list's dim let the start menu's buttons show through the
+cards (fixed, `ScenarioMenu.DIM_ALPHA`). Start for Rescue and Skyline from the list was not clicked; only the Hotel boom
+Start was, and Rescue was started through the same pending-scenario path the button sets.
+
+- [The list](shots/scenario_menu.png)
+- [Hotel boom just started](shots/scenario_started.png)
+- [Loss card](shots/scenario_loss.png)
+- [Win card](shots/scenario_win.png)
+
 ## Winnability, scripted builder, seed 42 (after the owner's retune: Hotel boom 16 quarters and at most 5 offices, Rescue 6 quarters)
 
 | Scenario | office-first | condos | hotels | mixed |

@@ -280,6 +280,7 @@ static func _views(check: Callable) -> void:
 		if button != null:
 			button.pressed.emit()
 	check.call(picked == ALL_IDS, "scenarios: the menu's buttons pick their scenarios")
+	check.call((menu.get_node("Dim") as ColorRect).color.a >= 0.95, "scenarios: the list covers the start menu behind it")
 	banner.free()
 	lost_banner.free()
 	menu.free()
