@@ -35,6 +35,13 @@ static func _plan(check: Callable) -> void:
 	var tower := TestEvaluation._pair("office")
 	var found := Plan.region_of(tower)
 	check.call(found.size.x > 0 and found.size.y > 0 and Rect2i(Plan.VC.world_rect()).encloses(found), "photo: the region is inside the world")
+	var wide := TestEvaluation._pair("office")  # floors 100 to 160 on floor 3, the office at 108
+	wide.floors.fill_span(3, 90, 200)  # 20+ columns past the rooms on each side
+	var wide_region := Plan.region_of(wide)
+	check.call(wide_region.position.x <= 90 * Plan.VC.CELL_W - Plan.MARGIN_SIDE and wide_region.end.x >= 201 * Plan.VC.CELL_W + Plan.MARGIN_SIDE, "photo: the region covers built floors past the rooms, with the side margin on both edges")
+	var tall := TestEvaluation._pair("office")
+	tall.floors.fill_span(9, 100, 160)  # a bare floor above the rooms
+	check.call(Plan.region_of(tall).position.y <= Plan.VC.floor_to_row(9) * Plan.VC.CELL_H - Plan.MARGIN_TOP, "photo: the region reaches the tallest built floor")
 	check.call(found.end.y >= Plan.VC.GridScript.FLOOR_MAX * Plan.VC.CELL_H, "photo: the region reaches the ground")
 
 

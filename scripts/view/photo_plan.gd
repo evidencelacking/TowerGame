@@ -4,6 +4,7 @@ extends RefCounted
 
 const VC := preload("res://scripts/view/view_consts.gd")
 const SynergyLook := preload("res://scripts/view/synergy_look.gd")
+const RendererScript := preload("res://scripts/view/tower_renderer.gd")
 
 const CAP := 8192  ## Longest side of a saved picture, pixels.
 const ZOOMS: Array[int] = [1, 2, 4, 6]  ## No 3: Detailed draws it at a blurry 1.5 (TowerCamera.allowed).
@@ -23,6 +24,11 @@ static func region_of(tower: Object) -> Rect2i:
 			continue
 		var rect := SynergyLook.rect_of(tower.grid.run_of(id))
 		box = rect if not found else box.merge(rect)
+		found = true
+	var built: Dictionary = RendererScript.scene_extents(tower.floors)  # every built floor, shaft and the lobby, rooms or not
+	if int(built["top"]) > 0:
+		var floors_box := Rect2i(int(built["left"]) * VC.CELL_W, VC.floor_to_row(int(built["top"])) * VC.CELL_H, (int(built["right"]) - int(built["left"]) + 1) * VC.CELL_W, VC.CELL_H)
+		box = floors_box if not found else box.merge(floors_box)
 		found = true
 	if not found:  # an empty tower: the lobby's neighbourhood
 		var mid := world.size.x / 2
