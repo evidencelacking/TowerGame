@@ -13,12 +13,28 @@ const MIN_SPACING := 5
 
 var tower: Object = null  ## The Tower, for its clock, grid, floors and Fourth of July state. Set by the renderer before follow().
 var _crowds: Array = []  ## [x0, x1, feet_y, count] per space.
+var _key: Array = []  ## [tick, floors.revision, layout_revision] _crowds was gathered for.
+var _view := Rect2(-1.0e7, -1.0e7, 2.0e7, 2.0e7)  ## The camera's world rect, padded: only crowds inside it are drawn.
+const VIEW_PAD := 64.0
+
+
+## The renderer hands over the camera's centre and view size each frame.
+func set_view(camera_pos: Vector2, view_size: Vector2) -> void:
+	var view := Rect2(camera_pos - view_size * 0.5, view_size).grow(VIEW_PAD)
+	if view != _view:
+		_view = view
+		if visible:
+			queue_redraw()
 
 
 ## Gathers the crowds the sim says stand now; redraws only when they changed, and hides the layer when there are none.
 func follow() -> void:
 	if tower == null:
 		return
+	var key: Array = [tower.tick, tower.floors.revision, tower.rooms.layout_revision]
+	if key == _key:
+		return  # the sim has not moved since the crowds were last gathered
+	_key = key
 	var gathered: Array = []
 	var spaces: Array = []
 	if tower.fourth.crowd_counted():  # only a crowd the sim counted at 20:00 (none after loading a save)
@@ -54,6 +70,8 @@ static func spot(x0: float, x1: float, i: int, n: int) -> float:
 
 func _draw() -> void:
 	for crowd: Array in _crowds:
+		if crowd[1] < _view.position.x or crowd[0] > _view.end.x or crowd[2] < _view.position.y or float(crowd[2]) - 16.0 > _view.end.y:
+			continue
 		var n: int = crowd[3]
 		for i in n:  # n is a count
 			_draw_onlooker(int(spot(crowd[0], crowd[1], i, n)), int(crowd[2]), i)
