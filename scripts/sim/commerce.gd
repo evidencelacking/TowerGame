@@ -318,7 +318,7 @@ const CITY_VISITORS: Dictionary = {
 	"casino": [[0, 0, 0, 0, 8, 6], [0, 0, 0, 0, 14, 10]],  # the city gambles after dark (#319)
 }
 ## Days a shop stays vacant after its renter leaves before a new renter takes it (if reachable).
-const DAILY_TAKINGS_PERCENT := 67  ## Percent of a day's shop and food result that is booked: the 20-day year has 5/3 as many days per quarter; the review chose 0.67, a little over 3/5, for shop and food (#586, unverified, tune by test).
+const DAILY_TAKINGS_PERCENT := 67  ## Percent of a day's shop and food result that is booked: the 20-day year has 5/3 as many days per quarter; the #586 gameplay review gave 0.67 (a little over 3/5) as the starting value for shop and food, against 60% for other daily income, with no reason recorded for the difference; tuned by the mixed-tower yearly net test (unverified).
 const RELET_DAYS := 3
 
 const SETTLE_MINUTE := 1380  ## 23:00: the day's takings are credited.
