@@ -32,7 +32,6 @@ const ASSISTED_LEAVE_PERCENT_C := 4
 ## One day's arrivals and departures, for every apartment in id order. t is the Tower.
 func daily(t: Object) -> void:
 	var ids: Array[int] = t.rooms.room_ids()
-	ids.sort()
 	var entry_x := 0
 	var linked: bool = t.floors.has_lobby()
 	if linked:

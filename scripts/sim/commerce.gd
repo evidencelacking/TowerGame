@@ -1125,7 +1125,6 @@ func collect_rent(rooms: RoomsScript, rent: RentScript, ledger: LedgerScript, at
 ## a vacant shop is re-let or re-opened after RELET_DAYS if the lobby reaches it. A shop before its first settled day is a B.
 func evaluate(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript, rent: RentScript, messages: MessagesScript, at_tick: int) -> void:
 	var ids := rooms.room_ids()
-	ids.sort()
 	var entry_x := floors.lobby_span()[0] if floors.has_lobby() else 0
 	for id in ids:
 		var kind := rooms.kind_of(id)

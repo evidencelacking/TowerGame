@@ -109,7 +109,6 @@ func _vacancies(rooms: RoomsScript, grid: GridScript, tables: EvalTablesScript, 
 ## Runs one evaluation of the whole tower.
 func evaluate(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, grid: GridScript, floors: FloorsScript, tenancy: TenancyScript, ledger: LedgerScript, messages: MessagesScript, rng: Object, at_tick: int) -> void:
 	var ids := rooms.room_ids()
-	ids.sort()
 	var tables := EvalTablesScript.build(rooms, grid, people, grades, MoodScript.LEAVE_DAYS)
 	grades.batch = tables
 	var graded: Dictionary = {}  # occupied room id -> grade
@@ -160,7 +159,6 @@ func evaluate(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, gr
 ## does (condos refund the sale price). Mood alone never evicts a B-grade tenant.
 func evaluate_moods(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, grid: GridScript, ledger: LedgerScript, messages: MessagesScript, at_tick: int) -> void:
 	var ids := rooms.room_ids()
-	ids.sort()
 	var tables := EvalTablesScript.build(rooms, grid, people, grades, MoodScript.LEAVE_DAYS)
 	grades.batch = tables
 	for id in ids:

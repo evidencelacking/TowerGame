@@ -124,13 +124,17 @@ static func _stagger_mask() -> int:
 
 ## Recomputes the open set and logs one message for each demand raised or cleared, and each early warning.
 ## extra may carry "day" (the game day, for the stagger) and "population" (for the early warning); the rest are room facts.
-func update(rooms: Rooms, stars: int, messages: Messages, at_tick: int, buildable: Array[String] = Rooms.PLACEABLE, extra: Dictionary = {}) -> void:
+func update(rooms: Rooms, stars: int, messages: Messages, at_tick: int, buildable: Array[String] = Rooms.PLACEABLE, extra: Dictionary = {}, kind_counts: Dictionary = {}) -> void:
 	var counts: Dictionary = extra.duplicate()
-	for room in rooms.room_ids():
-		if rooms.is_cut_off(room):
-			continue  # a room no route reaches does not meet a demand (#368)
-		var kind := rooms.kind_of(room)
-		counts[kind] = int(counts.get(kind, 0)) + 1
+	if kind_counts.is_empty():  # the caller may hand over the per-kind count of the rooms that are not cut off (#368)
+		for room in rooms.room_ids():
+			if rooms.is_cut_off(room):
+				continue  # a room no route reaches does not meet a demand (#368)
+			var kind := rooms.kind_of(room)
+			counts[kind] = int(counts.get(kind, 0)) + 1
+	else:
+		for kind: String in kind_counts:
+			counts[kind] = int(counts.get(kind, 0)) + int(kind_counts[kind])
 	var now := compute(stars, counts, buildable)
 	var day: int = int(extra.get("day", 0))
 	if stars >= 3:

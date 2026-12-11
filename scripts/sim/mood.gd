@@ -83,9 +83,10 @@ static func room_of(people: PeopleScript, i: int) -> int:
 
 ## People currently located on each floor: floor -> count. Lobby and sky-lobby floors are left out
 ## (they are busy by design, so they never count as crowded).
-static func floor_counts(people: PeopleScript, grid: GridScript, floors: FloorsScript) -> Dictionary:
+## rows may be the caller's own people.eval_rows() when it already holds one that nothing has changed since.
+static func floor_counts(people: PeopleScript, grid: GridScript, floors: FloorsScript, shared_rows: PackedInt64Array = PackedInt64Array()) -> Dictionary:
 	var by_room := {}  # location room -> how many people are in it
-	var rows := people.eval_rows()
+	var rows := shared_rows if not shared_rows.is_empty() else people.eval_rows()
 	var b := 6
 	var n := rows.size()
 	while b < n:
@@ -173,14 +174,14 @@ func target(rooms: RoomsScript, grid: GridScript, grades: GradesScript, people: 
 
 ## Moves everyone's mood one day toward its target, counts low days, then clears the event shock.
 func update(rooms: RoomsScript, grid: GridScript, floors: FloorsScript, grades: GradesScript, people: PeopleScript) -> void:
-	var counts := floor_counts(people, grid, floors)
-	var tables := EvalTablesScript.build(rooms, grid, people, grades, LEAVE_DAYS)
+	var rows := people.eval_rows()  # one copy for the counts, the tables and the loop below: nothing changes a person until the loop
+	var counts := floor_counts(people, grid, floors, rows)
+	var tables := EvalTablesScript.build(rooms, grid, people, grades, LEAVE_DAYS, rows)
 	for id in _shocked:
 		tables.shocked[id] = true
 	grades.batch = tables
 	var recovery := SynergyScript.recovery_bonus(tables.others)  # clinics: moods rise faster
 	# The same sum target() gives, from one packed pass over the people (#452): the room's terms add up once per room.
-	var rows := people.eval_rows()
 	var stride := PeopleScript.EVAL_ROW
 	var room_sums: Dictionary = {}
 	var event := shock > 0

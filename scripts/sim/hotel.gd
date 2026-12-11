@@ -169,6 +169,26 @@ func is_infested(room: int) -> bool:
 	return pests != null and pests.is_infested(room)
 
 
+const _UNSET := -1099511627776
+var _hotel_list: Array[int] = []  ## Ascending ids of the hotel rooms, for _hotel_ids_rev (derived, not saved).
+var _hotel_ids_rev: int = -1
+var _hotel_ids_for: Object = null
+var _parking_run: int = _UNSET  ## parking_free() as of the last suite state change in this run (derived, not saved).
+
+
+## Ascending ids of every placed hotel room, rebuilt only when the layout changed.
+func _hotel_ids() -> Array[int]:
+	if _hotel_ids_rev != _rooms.layout_revision or _hotel_ids_for != _rooms:
+		var found: Array[int] = []
+		for id in _rooms.room_ids():
+			if is_hotel(id):
+				found.append(id)
+		_hotel_list = found
+		_hotel_ids_rev = _rooms.layout_revision
+		_hotel_ids_for = _rooms
+	return _hotel_list
+
+
 func remove_room(room: int) -> void:
 	_records.erase(room)
 
@@ -196,8 +216,9 @@ func tick(clock: ClockScript, floors: FloorsScript, people: PeopleScript, rng: O
 	_arrived = null
 	_leaving = {}
 	var lobby := floors.has_lobby()  # a column scan: once a run, not once a room
-	for id in _rooms.room_ids():
-		if not is_hotel(id) or _rooms.is_charred(id):
+	_parking_run = _UNSET
+	for id in _hotel_ids():
+		if _rooms.is_charred(id):
 			continue
 		if not _records.has(id):
 			var fresh: Array[int] = [VACANT, -1, -1, CHECK_OUT_FROM, -1, 0, -1, 0]
@@ -226,8 +247,8 @@ func _bookable(id: int, r: Array[int], lobby: bool) -> bool:
 func bookable_count(floors: FloorsScript = null) -> int:
 	var lobby := floors.has_lobby() if floors != null else true
 	var n := 0
-	for id in _rooms.room_ids():  # a finite list
-		if not is_hotel(id) or _rooms.is_charred(id):
+	for id in _hotel_ids():  # a finite list
+		if _rooms.is_charred(id):
 			continue
 		var r: Array[int] = _records[id] if _records.has(id) else [VACANT, -1, -1, CHECK_OUT_FROM, -1, 0, -1, 0]
 		if r[_STATE] == VACANT and _bookable(id, r, lobby):
@@ -257,6 +278,7 @@ func _vacant(id: int, r: Array[int], minute: int, night: int, lobby: bool, peopl
 	for n in capacity(id):
 		people.add_guest(id, rng)
 	r[_STATE] = ARRIVING
+	_parking_run = _UNSET  # a suite stay holds a space now
 	_rooms.note_changed(id)
 	if new_year != null:
 		new_year.on_check_in()  # counts only on the party's night
@@ -265,9 +287,16 @@ func _vacant(id: int, r: Array[int], minute: int, night: int, lobby: bool, peopl
 	r[_ARRIVE] = -1
 
 
+## parking_free() once per run, read again only after a suite changes state.
+func _parking_free_run() -> int:
+	if _parking_run == _UNSET:
+		_parking_run = parking_free()
+	return _parking_run
+
+
 ## True if a room may rent tonight as far as parking goes (only suites need a space).
 func _parking_ok(room: int) -> bool:
-	return not bool(CatalogueScript.field(_rooms.kind_of(room), "needs_parking")) or parking_free() > 0
+	return not bool(CatalogueScript.field(_rooms.kind_of(room), "needs_parking")) or _parking_free_run() > 0
 
 
 func _arriving(id: int, r: Array[int], minute: int, people: PeopleScript, messages: MessagesScript, at_tick: int) -> void:
@@ -284,6 +313,7 @@ func _arriving(id: int, r: Array[int], minute: int, people: PeopleScript, messag
 	if waited >= GIVE_UP_MINUTES or (waited >= PATIENCE_MINUTES and not moving):
 		_leaving[id] = true  # the guests leave, with whatever stress they took
 		r[_STATE] = VACANT
+		_parking_run = _UNSET
 		r[_UNREACHED] = 1
 		_rooms.note_changed(id)
 		messages.add(at_tick, MessagesScript.GUEST_UNREACHED, id)
@@ -307,6 +337,7 @@ func _staying(id: int, r: Array[int], minute: int, night: int, people: PeopleScr
 			nightly = paid
 		ledger.hotel(at_tick, nightly, id)
 	r[_STATE] = VACANT
+	_parking_run = _UNSET
 	r[_DIRTY_SINCE] = at_tick
 	_rooms.note_changed(id)
 	messages.add(at_tick, MessagesScript.ROOM_DIRTY, id)
