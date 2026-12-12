@@ -3,8 +3,8 @@ extends RefCounted
 ## Bookable event rooms (#359, our own design, every number an unverified tunable): the ballroom and the
 ## conference center. Pure and stateless. Bookings are automatic: every window a room's needs are met, it is
 ## booked (Commerce._serve_booking does the serving; the guests and the fee are in Commerce.PROFILES).
-## Needs: the ballroom needs a kitchen (a restaurant or fine dining room) and the conference center a hotel room
-## in the tower; without one it takes no bookings. A room no route reaches does not count.
+## Needs: the ballroom needs a kitchen (a restaurant or fine dining room) within 10 floors, a catalogue "needs" entry
+## checked per room by Rooms.service_degraded; the conference center and party hall need a hotel room in the tower; without one it takes no bookings. A room no route reaches does not count.
 
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
@@ -13,7 +13,6 @@ const BALLROOM := "ballroom"
 const CONFERENCE := "conference_center"
 const PARTY_HALL := "party_hall"
 const KINDS: Array[String] = [BALLROOM, CONFERENCE, PARTY_HALL]
-const KITCHEN_KINDS: Array[String] = ["restaurant", "fine_dining"]
 
 
 static func is_bookable(kind: String) -> bool:
@@ -22,8 +21,6 @@ static func is_bookable(kind: String) -> bool:
 
 ## The kinds, any one of which meets the room's need.
 static func needed_kinds(kind: String) -> Array[String]:
-	if kind == BALLROOM:
-		return KITCHEN_KINDS
 	if kind == CONFERENCE or kind == PARTY_HALL:
 		return HotelScript.KINDS
 	return []
@@ -31,8 +28,6 @@ static func needed_kinds(kind: String) -> Array[String]:
 
 ## A short phrase for the need, shown in the room panel.
 static func need_text(kind: String) -> String:
-	if kind == BALLROOM:
-		return "a kitchen (a restaurant or fine dining room)"
 	if kind == CONFERENCE or kind == PARTY_HALL:
 		return "a hotel room"
 	return ""

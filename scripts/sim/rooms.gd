@@ -552,7 +552,8 @@ func unmet_needs(grid: GridScript, id: int) -> Array[String]:
 	var run: Array[int] = grid.run_of(id)
 	for need: Array in CatalogueScript.row(kind).get("needs", []):
 		var found := false
-		if is_link_kind(need[0]):  # a shaft is a link, not a room: it is near when the room is within `floors` of its span (#607)
+		var any_of: Array = need[0] if need[0] is Array else [need[0]]  # one kind, or a list any one of which will do (#359)
+		if not (need[0] is Array) and is_link_kind(need[0]):  # a shaft is a link, not a room: it is near when the room is within `floors` of its span (#607)
 			for shaft: int in _shafts:
 				if kind_of(shaft) != need[0]:
 					continue
@@ -566,14 +567,14 @@ func unmet_needs(grid: GridScript, id: int) -> Array[String]:
 		for other in room_ids():
 			if found:
 				break
-			if is_link_kind(need[0]) or kind_of(other) != need[0] or is_charred(other) or is_cut_off(other) or not grid.has_occupant(other):
+			if is_link_kind(any_of[0]) or not any_of.has(kind_of(other)) or is_charred(other) or is_cut_off(other) or not grid.has_occupant(other):
 				continue
 			var there: Array[int] = grid.run_of(other)
 			if int(need[1]) == CatalogueScript.NEEDS_TOWER or _floors_between(run[0], there[0]) <= (0 if int(need[1]) == CatalogueScript.NEEDS_SAME_FLOOR else int(need[2])):
 				found = true
 				break
 		if not found:
-			missing.append(need[0])
+			missing.append(need[0] if not (need[0] is Array) else " or ".join(PackedStringArray(any_of)))
 	return missing
 
 
