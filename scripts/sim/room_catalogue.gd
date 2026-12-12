@@ -64,6 +64,7 @@ const PLACE_FLOOR_100 := 12  ## Cathedral: floor 100 only.
 const NEEDS_SAME_FLOOR := 0
 const NEEDS_NEAR := 1
 const NEEDS_TOWER := 2
+const BALLROOM_KITCHEN_REACH := 10  ## Floors: a ballroom needs a restaurant or fine dining room within this many (#359, gameplay review 2026-12-12).
 ## The hospital chain (#377): an optional prestige and income chain, never a star requirement (hospital.gd).
 const HOSPITAL_KINDS: Array[String] = ["emergency_room", "operating_room", "imaging", "patient_ward"]
 const HOSPITAL_REACH := 6  ## Floors within which a hospital room finds the room it needs.
@@ -226,9 +227,9 @@ const _ROWS: Dictionary = {
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
 	# Assisted living (#378, own design, every number a tunable): a rented home for seniors only. Four residents,
-	# steady low rent (default the third level, $3,000), low turnover (apartments.gd). Without a clinic or medical room
+	# steady low rent (default the third level, $2,500, lowered from $3,000 in the 2026-12-12 gameplay review), low turnover (apartments.gd). Without a clinic or medical room
 	# within 5 floors their mood drops (synergy.gd CARE_KINDS, mood.gd); noise counts double (noise.gd). Appended last.
-	"assisted": {"people": 4, "rent": [2000, 2500, 3000, 4000], "width": 14, "height": 1, "cost": 70000, "per_unit": false, "star": 3,
+	"assisted": {"people": 4, "rent": [1500, 2000, 2500, 3500], "width": 14, "height": 1, "cost": 70000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
 	# The hospital (#377, own design, every number a tunable): an optional chain that earns from patients (hospital.gd) and
@@ -249,7 +250,7 @@ const _ROWS: Dictionary = {
 	# Ballroom and conference center (#359, own design): bookable event rooms (bookings.gd). Star 4 $600,000 and star 3 $400,000.
 	"ballroom": {"staff": 6, "width": 32, "height": 1, "cost": 600000, "per_unit": false, "star": 4,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
+		"limit_group": "", "limit_scope": "tower", "needs": [[["restaurant", "fine_dining"], NEEDS_NEAR, BALLROOM_KITCHEN_REACH]]},
 	"conference_center": {"staff": 4, "width": 24, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
 		"limit_group": "", "limit_scope": "tower"},
