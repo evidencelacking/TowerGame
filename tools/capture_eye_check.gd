@@ -28,7 +28,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("out="):
 			_out = arg.get_slice("=", 1)
-	root.size = Vector2i(1280, 720)
+	_offscreen()
 	var t := BenchMixed.build(42)
 	for n in WARM_TICKS:
 		t.step()
@@ -42,6 +42,14 @@ func _initialize() -> void:
 	root.add_child(_main)
 	current_scene = _main
 	_run.call_deferred()
+
+
+## Keeps the capture window off the owner's screen: the saved display mode is applied at start, so this is
+## repeated after the scene has loaded. Launch with --windowed --position -20000,-20000 as well.
+func _offscreen() -> void:
+	root.mode = Window.MODE_WINDOWED
+	root.size = Vector2i(1920, 1080)
+	root.position = Vector2i(-20000, -20000)
 
 
 func _frames(n: int) -> void:
@@ -81,6 +89,7 @@ func _look(floor_number: int, column: int, zoom: int) -> void:
 
 func _run() -> void:
 	await _frames(20)
+	_offscreen()
 	var driver := _main.get_node("Hud/SimDriver") as SimDriver
 	_tower = driver.tower
 	_cam = _main.get_node("TowerCamera") as TowerCamera

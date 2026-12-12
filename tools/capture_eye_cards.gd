@@ -23,7 +23,7 @@ func _initialize() -> void:
 			_card = arg.get_slice("=", 1)
 		elif arg.begins_with("out="):
 			_out = arg.get_slice("=", 1)
-	root.size = Vector2i(1280, 720)
+	_offscreen()
 	var t := BenchMixed.build(42)
 	var day := 2 * QUARTER_TICKS if _card == "fourth" else 3 * QUARTER_TICKS + DAY_TICKS
 	if _card == "fourth":  # a roof deck on the top floor, past the built columns, so the host choice is offered
@@ -66,9 +66,18 @@ func _initialize() -> void:
 	current_scene = _main
 
 
+## Keeps the capture window off the owner's screen: the saved display mode is applied at start, so this is
+## repeated after the scene has loaded. Launch with --windowed --position -20000,-20000 as well.
+func _offscreen() -> void:
+	root.mode = Window.MODE_WINDOWED
+	root.size = Vector2i(1920, 1080)
+	root.position = Vector2i(-20000, -20000)
+
+
 func _process(_delta: float) -> bool:
 	_frames += 1
 	if _frames == 20:
+		_offscreen()
 		(_main.get_node("Hud/SimDriver") as SimDriver).set_paused(true)
 		(_main.get_node("PromotionBanner") as CanvasLayer).hide()
 		var tip := _main.get_node("HoverTip")

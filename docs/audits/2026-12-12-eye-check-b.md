@@ -9,10 +9,12 @@ real `main.tscn` in a window, at about 09:54 on the first weekday, paused. The o
 
 ## Found while shooting (read first)
 
-1. **The toolbar ran off the screen at 1920 px.** Its single row put Disruptions, Overlay (H), Map, Bulk rent, Graphics,
-   Sound and Settings past the right edge (the heat button sat at x=2088). That hid the buttons for #487, #488 and #489.
-   Fixed here: the row is an `HFlowContainer`, so it wraps to a second line (every shot below shows both lines), with a
-   test in `tests/test_toolbar.gd`. This is the one game-code change.
+1. **The toolbar runs off the screen at 1920 px.** Its single row puts Disruptions, Overlay (H), Map, Bulk rent,
+   Graphics, Sound and Settings past the right edge (the heat button sits at x=2088), so the buttons for #487, #488 and
+   #489 cannot be clicked at the default 1920x1080 (their keys I, H and P still work). I tried making the row an
+   `HFlowContainer` so it wraps to a second line: it works (the 487 to 489, 516 and 525 shots were taken with it, so
+   they show both lines), but `tools/ui_test.py` then failed two cases (`behind.shaft.place`: "the toolbar would not
+   select local_shaft", and `behind.shaft.bulldoze_front`), so the change is **not** in this PR. It needs its own issue.
 2. **#518 Monster Trainer Academy (Detailed):** the wall emblem is a red-over-white ball with a black band and a centre
    button. It reads as a well-known capture ball, which #516 rules out ("no recognisable balls"). Needs an owner decision
    (recolour or reshape); not changed here.
