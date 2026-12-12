@@ -594,6 +594,8 @@ func _count_people_once_a_frame() -> void:
 ## What a room piece's look hangs on: the room's state, fill and whether it is lit or dark. A change repaints it.
 func _signature(piece: Piece) -> Array:
 	var out: Array = []
+	if piece.suite_kind == DetailRooms.SKY_LOBBY:
+		return out  # a sky lobby's runs are [floor, rect], not room runs; what it shows is part of its key
 	for run: Array in piece.runs:
 		var id := tower.rooms.room_of(run[0])
 		var kind := tower.rooms.kind_of(id)
@@ -669,6 +671,8 @@ func _rebuild_piece_index() -> void:
 	for key: Variant in _room_pieces:
 		var piece: Piece = _room_pieces[key]
 		live[piece] = true
+		if piece.suite_kind == DetailRooms.SKY_LOBBY:
+			continue  # its runs are [floor, rect], not room runs: no room draws it and its look has no state to compare
 		_sweep_list.append(piece)
 		var polled := false
 		for run: Array in piece.runs:
