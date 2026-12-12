@@ -1556,7 +1556,16 @@ func waiting_keys() -> Array[int]:
 
 ## True when the person is queued for a car or riding one.
 func in_elevator(person_id: int) -> bool:
-	return car_floor_of(person_id) != 0 or queued_ids().has(person_id)
+	return _queue_ids.has(person_id) or car_floor_of(person_id) != 0
+
+
+## Everyone queued for a car or riding one, as person id -> true: in_elevator for many people at the cost of one pass.
+func elevator_people() -> Dictionary:
+	var out: Dictionary = _queue_ids.duplicate()
+	for riders: Array in _riders:
+		for rider: Array in riders:
+			out[rider[0]] = true
+	return out
 
 
 ## The floor of the car this person rides, or 0 when they are not riding.

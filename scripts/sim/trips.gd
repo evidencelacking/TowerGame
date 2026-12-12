@@ -57,6 +57,67 @@ func resume(clock: Object) -> void:
 	_warm_fresh = true
 
 
+const LEG_INTS := 6  ## A saved leg: kind, floor, from_x, to_x, to_floor, shaft (-1 off an elevator).
+
+
+## The routes of the trips under way, for the save (#636): id, leg count, then LEG_INTS per leg, ascending by id. A route
+## depends on which cars were waiting when the trip started, which a load cannot know, so it is kept rather than found again.
+func routes_ints(people: PeopleScript) -> Array[int]:
+	var ids: Array = _routes.keys()
+	ids.sort()
+	var out: Array[int] = []
+	for id: int in ids:
+		var i := people.index_of(id)
+		if i == -1 or (people.trip_state(i) != PeopleScript.TRIP_MOVING and people.trip_state(i) != PeopleScript.TRIP_RIDING):
+			continue  # a finished or given-up trip's entry is never read again
+		var legs: Array = _routes[id]
+		out.append(id)
+		out.append(legs.size())
+		for leg: Dictionary in legs:
+			out.append_array([leg["kind"], leg["floor"], leg["from_x"], leg["to_x"], leg["to_floor"], int(leg.get("shaft", -1))])
+	return out
+
+
+## The legs of the person's trip under way, or empty when none is known; for the view, which must not change them.
+func route_of(person_id: int) -> Array:
+	return _routes.get(person_id, [])
+
+
+## True when ints is a routes_ints() result: every value an int, every leg count whole and in range.
+static func valid_routes(ints: Variant) -> bool:
+	if not ints is Array:
+		return false
+	var a: Array = ints
+	for value: Variant in a:
+		if typeof(value) != TYPE_INT:
+			return false
+	var n := 0
+	while n < a.size():  # n grows by at least 2 each pass
+		if n + 2 > a.size() or (a[n + 1] as int) < 0:
+			return false
+		n += 2 + (a[n + 1] as int) * LEG_INTS
+	return n == a.size()
+
+
+## After resume(): the saved routes of the trips under way (a valid_routes() array; empty in a save from before #636,
+## whose trips find their routes again as they used to).
+func load_routes(ints: Array) -> void:
+	_routes.clear()
+	var n := 0
+	while n < ints.size():  # n grows by at least 2 each pass; valid_routes checked the counts
+		var id: int = ints[n]
+		var count: int = ints[n + 1]
+		n += 2
+		var legs: Array = []
+		for _k in count:
+			var leg := {"kind": ints[n], "floor": ints[n + 1], "from_x": ints[n + 2], "to_x": ints[n + 3], "to_floor": ints[n + 4]}
+			if ints[n] == RoutesScript.ELEVATOR:
+				leg["shaft"] = ints[n + 5]
+			legs.append(leg)
+			n += LEG_INTS
+		_routes[id] = legs
+
+
 ## Whole minutes a route takes: walked columns (rounded up) plus stairs segments, at least 1.
 static func route_minutes(legs: Array) -> int:
 	var columns := 0
@@ -115,7 +176,7 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 			PeopleScript.TRIP_MOVING:
 				people.add_stress(i, STRESS_PER_TRAVEL_MINUTE)
 				if people.spend_trip_minute(i) == 0:
-					people.finish_trip(i)
+					_segment_done(i, floors, rooms, grid, people, entry)  # ride the next elevator, or arrive (#636)
 			PeopleScript.TRIP_RIDING:
 				pass  # queued for a car (stress above, at STRESS_PER_QUEUE_MINUTE) or riding one
 			_:
@@ -357,6 +418,7 @@ func collect_arrivals(floors: FloorsScript, rooms: RoomsScript, grid: GridScript
 			_enter_leg(i, leg + 1, legs, rooms, people)
 
 	# A rider whose shaft was bulldozed is neither queued nor in a car: the trip is given up.
+	var aboard := rooms.elevator_people()  # one pass, not one per rider: thousands ride at a rush (#636)
 	for i in people.rider_indices():
-		if people.trip_state(i) == PeopleScript.TRIP_RIDING and not rooms.in_elevator(people.id_at(i)):
+		if people.trip_state(i) == PeopleScript.TRIP_RIDING and not aboard.has(people.id_at(i)):
 			_give_up(i, people)

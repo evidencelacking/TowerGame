@@ -38,11 +38,11 @@ static func _kinds(route: Dictionary) -> Array[int]:
 	return kinds
 
 
-## An office on floor 11 reachable only by a local shaft (floors 1 to 11) with a car at home.
-static func _office_tower(seed_value: int) -> TowerSim:
+## An office on floor 11 reachable only by a local shaft (floors 1 to 11, at column shaft_x) with a car at home.
+static func _office_tower(seed_value: int, shaft_x: int = 100) -> TowerSim:
 	var t := _plain(11)
 	t.stars = 3
-	var shaft := _shaft(t, 1, 11, 100)
+	var shaft := _shaft(t, 1, 11, shaft_x)
 	t.rooms.add_car(t.ledger, 0, 3, shaft, 1)
 	t.rooms.place_room(t.grid, t.floors, t.ledger, 0, CatalogueScript.IDS.find("office"), 11, 110)
 	t.rng.state = seed_value
@@ -76,6 +76,32 @@ static func run(check: Callable) -> void:
 		if arrived == 6:
 			break
 	check.call(t.people.count() == 6 and arrived == 6, "all six workers arrive at the office by elevator")
+
+	# The shaft stands a few columns in from the lobby's left edge, so a trip from outside walks before it rides (#636):
+	# the walk must end in the hall queue, not at the office.
+	var wf := _office_tower(7, 104)
+	var wf_office: int = wf.rooms.room_ids()[-1]
+	var wf_route := RoutesScript.find(wf.floors, wf.rooms, wf.grid, 1, 100, 11, 110)
+	var wf_kinds := _kinds(wf_route) if wf_route["reason"] == RoutesScript.OK else [] as Array[int]
+	check.call(wf_kinds.size() >= 2 and wf_kinds[0] == RoutesScript.WALK and wf_kinds.has(RoutesScript.ELEVATOR), "a trip from the lobby edge walks to the shaft, then rides")
+	var wf_queued := false
+	var wf_rode := false
+	var wf_early := false  # someone reached the office without a ride
+	var wf_arrived := 0
+	for _n in 4500:
+		wf.step()
+		wf_queued = wf_queued or not wf.rooms.queued_ids().is_empty()
+		wf_arrived = 0
+		for i in wf.people.count():
+			wf_rode = wf_rode or wf.rooms.car_floor_of(wf.people.id_at(i)) != 0
+			if wf.people.location_of(i) == wf_office and wf.people.trip_state(i) == PeopleScript.TRIP_IDLE:
+				wf_arrived += 1
+		wf_early = wf_early or (wf_arrived > 0 and not wf_rode)
+		if wf_arrived == 6:
+			break
+	check.call(wf_queued, "a worker who walked in from the lobby edge joins the hall queue")
+	check.call(wf_rode, "that worker rides a car")
+	check.call(not wf_early and wf.people.count() == 6 and wf_arrived == 6, "all six arrive at the office, none before a ride")
 
 	# A ride beats 8 floors of stairs, and stairs win for one floor.
 	var s := TestRoutes._chain(9)
@@ -158,8 +184,12 @@ static func run(check: Callable) -> void:
 	var victim_id := b.people.id_at(victim)
 	var before := b.people.stress_of(victim)
 	check.call(b.rooms.bulldoze(b.grid, b.floors, b.ledger, b.tick, 1, 100) == RoomsScript.OK, "the shaft can be bulldozed under a rider")
-	Harness.step(b, 400)
 	var v := b.people.index_of(victim_id)
+	for _n in 400:  # until the trip is given up: after that, idle minutes ease the stress away
+		b.step()
+		v = b.people.index_of(victim_id)
+		if v == -1 or b.people.trip_state(v) != PeopleScript.TRIP_RIDING:
+			break
 	check.call(b.people.trip_state(v) != PeopleScript.TRIP_RIDING and not b.rooms.in_elevator(victim_id), "the rider's trip ends")
 	check.call(b.people.stress_of(v) > before, "they take the no-route stress")
 
