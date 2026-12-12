@@ -45,6 +45,11 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-12-04 | The rent exploits are not replicated: at the lowest rent tenants can still leave, and toggling rent does not clear "conditions are terrible" (#35, #36) |
 | 2026-12-04 | No 128-shop customer-draw limit: every shop draws customers up to the 512 per-tower cap |
 | 2026-12-04 | The fast food A/B thresholds (25/20, cap 30) are our own; the manual gives restaurant and shop thresholds only |
+| 2026-12-12 | Ballroom (#359, gameplay review): needs a restaurant or fine dining room within 10 floors (`needs`, NEEDS_NEAR), not anywhere in the tower, and its top pay tier rises from $24,000 to $30,000 so it beats the $12,000 conference weekday |
+| 2026-12-12 | School (#370, gameplay review): an empty day loses $2,000, down from $4,000; the room panel says it earns on weekdays only |
+| 2026-12-12 | Hospital (#377, gameplay review): `ER_FEE` $1,500 to $2,500, and an emergency room admits at most 3 tower patients a day (`TOWER_PER_ER`), so unhappy residents are not a farm; outside patients are unchanged |
+| 2026-12-12 | Assisted living (#378, gameplay review): default rent $3,000 to $2,500 (rent levels $1,500, $2,000, $2,500, $3,500) |
+| 2026-12-12 | Metro (#361, gameplay review): the digest row now matches the built station (400 wide, $3,000,000, star 3) |
 
 ## Time
 
@@ -115,8 +120,10 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | Recycling centre | $500,000 | 3 | Yes | 2 floors, underground, must touch other centres |
 | Parking ramp | $50,000 | 3 | Yes | One vertical column under the ground lobby |
 | Parking space | $3,000 | 3 | Yes | Must chain to a ramp; broken chains stop working |
-| Metro station | $1,000,000 | 4 (ours: star 3, owner 2026-12-04) | No | 3 floors, bottom at B10, nothing below; one per tower |
+| Metro station | $1,000,000 (ours: $3,000,000, #361) | 4 (ours: star 3, owner 2026-12-04) | No | 3 floors, bottom at B10, nothing below; one per tower. **Ours as built (#361):** 1 floor, 400 wide (the full floor), on any basement floor with no rooms, one per tower |
 | Cathedral | $3,000,000 | 5 | No | Floor 100 only; one per tower |
+
+- Our own extensions with no original counterpart (gameplay reviews, #359, #369, #370, #377, #378, #379): the school, rental apartments, assisted living, the hospital chain (emergency room, operating room, imaging, patient ward) and the event rooms (ballroom, conference center). Every number for them is ours and unverified, tuned by test and playtest.
 
 - Limits (I): 24 shafts, 8 cars per shaft, 64 stairs and escalators together, 512 parking
   spaces and shops, 15 medical and security (owner decision 2026-12-09), 16 theatres and party halls, 1 metro,
