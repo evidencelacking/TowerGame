@@ -111,3 +111,15 @@ static func run(check: Callable) -> void:
 	looks_ghost.free()
 	looks_bar.free()
 
+	# The row wraps (found by the 2026-12-12 eye check): at 1920 px a single line ran off the screen, hiding the Overlay,
+	# Map, Bulk rent, Graphics and Settings buttons.
+	var wrap_ghost := Ghost.new()
+	var wrap_bar := Toolbar.new()
+	wrap_bar.bind(wrap_ghost)
+	wrap_bar._ready()
+	var wrap_row: Node = wrap_bar.get_node("Bar").get_child(0)
+	check.call(wrap_row is HFlowContainer, "the toolbar row wraps instead of running off a 1920 px screen")
+	check.call(wrap_row.find_child("HeatOverlay", true, false) != null and wrap_row.find_child("SettingsButton", true, false) != null, "the wrapped row still holds the overlay and settings buttons")
+	wrap_ghost.free()
+	wrap_bar.free()
+

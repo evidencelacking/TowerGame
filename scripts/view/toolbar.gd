@@ -119,8 +119,9 @@ func _ready() -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	var row := HFlowContainer.new()  # wraps to a second line instead of running off a 1920 px screen
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 2)
 	_bar.add_child(row)
 	_submenu = PanelContainer.new()
 	_submenu.name = "SubMenu"
