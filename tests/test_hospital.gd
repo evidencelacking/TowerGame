@@ -108,9 +108,10 @@ static func run(check: Callable) -> void:
 	check.call(lines.any(func(l: String) -> bool: return l.contains("Service degraded") and l.contains("Emergency Room")), "panel: the room panel says what the degraded room needs")
 
 	# Patients and income: pure numbers first.
-	check.call(Hospital.admissions(1, 0, false) == [0, 3] and Hospital.admissions(1, 0, true) == [0, 6] and Hospital.admissions(1, 20, true) == [8, 0] and Hospital.admissions(2, 5, false) == [5, 6], "patients: tower patients first, then outsiders, up to 8 places an emergency room, a helipad adds outsiders")
+	check.call(Hospital.admissions(1, 0, false) == [0, 3] and Hospital.admissions(1, 0, true) == [0, 6] and Hospital.admissions(1, 20, true) == [3, 5] and Hospital.admissions(1, 20, false) == [3, 3] and Hospital.admissions(2, 20, false) == [6, 6] and Hospital.admissions(2, 5, false) == [5, 6], "patients: tower patients first but at most 3 an emergency room, then outsiders, up to 8 places an emergency room, a helipad adds outsiders")
+	check.call(Hospital.ER_FEE == 2500, "income: the emergency room fee is $2,500 (gameplay review 2026-12-12)")
 	check.call(Hospital.day_income(8, 0, 0, 0) == 8 * Hospital.ER_FEE, "income: patients alone pay the emergency room fee")
-	check.call(Hospital.day_income(8, 1, 1, 1) == 8 * 1500 + 2 * 8000 + 4 * 800 + 2 * 3000, "income: surgery, scans and ward stays add to each admitted patient (%d)" % Hospital.day_income(8, 1, 1, 1))
+	check.call(Hospital.day_income(8, 1, 1, 1) == 8 * 2500 + 2 * 8000 + 4 * 800 + 2 * 3000, "income: surgery, scans and ward stays add to each admitted patient (%d)" % Hospital.day_income(8, 1, 1, 1))
 	check.call(Hospital.day_income(8, 5, 5, 5) == Hospital.day_income(8, 1, 1, 1) and Hospital.day_income(8, 0, 1, 1) < Hospital.day_income(8, 1, 1, 1), "income: spare rooms add nothing past the patients, a missing operating room costs the surgery and stay fees")
 	check.call(Hospital.day_income(8, 5, 5, 0) < Hospital.day_income(8, 5, 5, 5), "income: no ward, no stay fees")
 

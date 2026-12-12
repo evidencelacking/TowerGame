@@ -114,7 +114,7 @@ static func run(check: Callable) -> void:
 	# Catalogue: $70,000, 14 wide, 4 residents, appended last, placeable, named, graded, on the toolbar.
 	var row: Dictionary = Catalogue.row("assisted")
 	check.call(int(row["cost"]) == 70000 and int(row["width"]) == 14 and int(row["people"]) == 4, "assisted: $70,000, 14 wide, four residents")
-	check.call(row["rent"] == [2000, 2500, 3000, 4000] and Rent.is_rentable("assisted") and Grades.is_graded("assisted"), "assisted: four rent levels, the third $3,000, graded")
+	check.call(row["rent"] == [1500, 2000, 2500, 3500] and Rent.is_rentable("assisted") and Grades.is_graded("assisted"), "assisted: four rent levels, the third $2,500, graded")
 	check.call(Rooms.PLACEABLE.has("assisted") and Names.TITLES.has("assisted") and Catalogue.is_rental("assisted") and not Catalogue.is_condo("assisted"), "assisted: placeable, titled, a rented home and not a condo")
 	check.call(Catalogue.IDS.find("assisted") == Catalogue.IDS.size() - 16 and Catalogue.IDS.find("penthouse") == Catalogue.IDS.size() - 17, "assisted: appended last, so existing saves keep their numbering")
 	var in_toolbar := false
@@ -148,14 +148,14 @@ static func run(check: Callable) -> void:
 	check.call(Apartments.ASSISTED_LEAVE_PERCENT < Apartments.LEAVE_PERCENT and calm * Catalogue.row("apartment")["people"] < flat * Catalogue.row("assisted")["people"], "turnover: assisted living loses fewer residents for its size (%d of four against %d of two for an apartment)" % [calm, flat])
 	check.call(_departures("assisted", Rent.LEVEL_LOW) > 0, "turnover: at the lowest rent residents still leave (#36)")
 
-	# Rent: $3,000 a quarter at the default level; a vacant room pays nothing.
+	# Rent: $2,500 a quarter at the default level; a vacant room pays nothing.
 	var r := _tower()
 	var rr := _room(r, "assisted")
 	for k in 4:
 		Apartments.add_senior(r, rr)
 	var before := _income(r)
 	TestRent.settle_quarter(r)
-	check.call(_income(r) - before == 3000 and r.rent_amount(rr) == 3000, "rent: the default level pays $3,000 a quarter (%d)" % (_income(r) - before))
+	check.call(_income(r) - before == 2500 and r.rent_amount(rr) == 2500, "rent: the default level pays $2,500 a quarter (%d)" % (_income(r) - before))
 	var v := _tower()
 	var v_before := _income(v)
 	TestRent.settle_quarter(v)
