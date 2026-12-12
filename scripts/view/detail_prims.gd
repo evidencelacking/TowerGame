@@ -175,7 +175,7 @@ func soft_ell(cx: float, cy: float, rx: float, ry: float, c: Color, strength: fl
 ## A pool of warm lamp light on a surface, only at night: a soft glow for the additive layer, kept inside
 ## the room. A flipped drawing mirrors the glow's place too.
 func glow(cx: float, cy: float, rx: float, ry: float, c: Color, strength: float) -> void:
-	if not night:
+	if not night or rx <= 0.0 or ry <= 0.0:  # a room narrower than its scene (a pool drawn 8 wide) gives a negative radius: no light, not a Rect2 error
 		return
 	if flip_on:
 		cx = 2.0 * flip_axis - cx
