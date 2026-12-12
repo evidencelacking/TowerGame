@@ -1093,7 +1093,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1158,6 +1158,7 @@ func load_state(data: Dictionary) -> bool:
 	if not (scenario_ints is Array and ScenarioScript.valid_ints(scenario_ints)):
 		return false
 	var queue_data: Variant = data.get("queue")
+	var routes_data: Variant = data.get("routes", [])  # absent before #636: those trips find their routes again
 	if not (clock_ints is Array and grid_ints is Array and ledger_ints is Array and floors_ints is Array and rooms_ints is Array and messages_ints is Array and people_ints is Array and grades_ints is Array and names_ints is Array and rent_ints is Array and hotel_ints is Array and commerce_ints is Array and housekeeping_ints is Array and recycling_ints is Array and vip_ints is Array and pests_ints is Array and evaluation_ints is Array and demands_ints is Array and events_ints is Array and fire_ints is Array and threat_ints is Array and mood_ints is Array and life_ints is Array and weather_ints is Array and pipe_ints is Array and stall_ints is Array and festival_ints is Array and new_year_ints is Array and parade_ints is Array and fourth_ints is Array and wedding_ints is Array and theatre_ints is Array and parcels_ints is Array and looks_ints is Array and rush_report_ints is Array and tenant_requests_ints is Array and districts_ints is Array and queue_data is Array):
 		return false
 	var loaded_grid := Grid.new()
@@ -1174,6 +1175,8 @@ func load_state(data: Dictionary) -> bool:
 	if not RentScript.valid_ints(rent_ints) or not HotelScript.valid_ints(hotel_ints) or not CommerceScript.valid_ints(commerce_ints) or not HousekeepingScript.valid_ints(housekeeping_ints) or not RecyclingScript.valid_ints(recycling_ints) or not VipScript.valid_ints(vip_ints) or not PestsScript.valid_ints(pests_ints) or not DemandsScript.valid_ints(demands_ints) or not EventsScript.valid_ints(events_ints) or not FireScript.valid_ints(fire_ints) or not ThreatScript.valid_ints(threat_ints) or not MoodScript.valid_ints(mood_ints) or not LifeScript.valid_ints(life_ints) or not WeatherScript.valid_ints(weather_ints):
 		return false
 	if not PipeScript.valid_ints(pipe_ints) or not StallScript.valid_ints(stall_ints) or not FestivalScript.valid_ints(festival_ints) or not NewYearScript.valid_ints(new_year_ints) or not ParadeScript.valid_ints(parade_ints) or not FourthScript.valid_ints(fourth_ints) or not WeddingScript.valid_ints(wedding_ints) or not TheatreScript.valid_ints(theatre_ints) or not ParcelsScript.valid_ints(parcels_ints) or not LooksScript.valid_ints(looks_ints) or not RushReportScript.valid_ints(rush_report_ints) or not TenantRequestsScript.valid_ints(tenant_requests_ints) or not DistrictsScript.valid_ints(districts_ints):
+		return false
+	if not TripsScript.valid_routes(routes_data):
 		return false
 	var loaded_queue: Array[Command] = []
 	for entry in queue_data:
@@ -1240,6 +1243,7 @@ func load_state(data: Dictionary) -> bool:
 	scenario.load_ints(scenario_ints)
 	_queue = loaded_queue
 	trips.resume(clock)
+	trips.load_routes(routes_data)
 	_widen_old_station()  # a v58 or older 32-wide station spans the floor now (#361)
 	refresh_reach()  # derived, so it is found again for the loaded rooms (#368)
 	districts.rebuild(grid, rooms)  # likewise (#295)
