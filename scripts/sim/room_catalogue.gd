@@ -61,7 +61,7 @@ const PLACE_UNDERGROUND := 8
 const PLACE_RAMP := 9  ## One vertical column under the ground lobby.
 const PLACE_CHAIN := 10  ## Must chain to a ramp; broken chains stop working.
 const PLACE_BOTTOM_B10 := 11  ## Metro: bottom at B10, nothing below.
-const PLACE_FLOOR_100 := 12  ## Cathedral: floor 100 only.
+const PLACE_TOP_FLOOR := 12  ## Cathedral: the lot's top floor only (floor 100 on Classic, #621).
 
 ## Scopes of a "needs" entry (#377).
 const NEEDS_SAME_FLOOR := 0

@@ -6,6 +6,7 @@ extends CanvasLayer
 ## the game clock as the HUD shows it. Wording for refusals is shared with the placement ghost.
 
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
 const NamesScript := preload("res://scripts/sim/names.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
@@ -245,7 +246,7 @@ static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 		Msg.WEDDING_SET: return "The cathedral is ready: a wedding is set for quarter %d of year %d, at midday on the weekend" % [a, b]
 		Msg.WEDDING_CALLED_OFF: return "The wedding was called off (%s). It will be tried again next weekend" % ("a fire in the tower" if a == 0 else "the cathedral is cut off or burned")
 		Msg.WEDDING_FAILED: return "Only %d of the %d guests needed made it to the wedding. Clear the lobby and the lifts to the top; it will be tried again next weekend" % [a, b]
-		Msg.WEDDING_DONE: return "The cathedral bells ring: %d guests saw the wedding. Your tower has reached the top rank%s" % [a, " (cheats were used)" if b == 1 else ""]
+		Msg.WEDDING_DONE: return "The cathedral bells ring: %d guests saw the wedding. Your tower has reached the top rank%s%s" % [a, _lot_label(b >> 1), " (cheats were used)" if b & 1 == 1 else ""]
 		Msg.DISTRICT_FORMED: return "A district has formed: %s, %d rooms that lift each other" % [DistrictsScript.name_of(a), b]
 		Msg.DISTRICT_BROKEN: return "%s has broken up: its rooms no longer hold together" % DistrictsScript.name_of(a)
 		Msg.NYE_SKIPPED: return "No New Year's crowd: the city wants %s" % _nye_wants(a, b)
@@ -364,3 +365,8 @@ func _refresh(force: bool = false) -> void:
 
 func _on_bar_changed(value: float) -> void:
 	scroll_by(roundi(value) - first_row)
+
+
+## " (Tall)" for a top rank reached on a lot other than Classic (#621), else "": the WEDDING_DONE entry carries the preset.
+static func _lot_label(lot_id: int) -> String:
+	return " (%s)" % LotScript.NAMES[lot_id] if lot_id > LotScript.CLASSIC and lot_id < LotScript.NAMES.size() else ""

@@ -13,7 +13,7 @@ const PATH := "res://data/rooms.cfg"
 ## Placement names, in PLACE_* value order (RoomCatalogue.PLACE_ANYWHERE is 0).
 const PLACEMENTS: Array[String] = [
 	"anywhere", "above_ground", "lobby_floors", "stacked", "between_floors", "shaft", "car", "escalator",
-	"underground", "ramp", "chain", "bottom_b10", "floor_100",
+	"underground", "ramp", "chain", "bottom_b10", "top_floor",
 ]
 ## Needs scope names, in NEEDS_* value order.
 const NEEDS_SCOPES: Array[String] = ["same_floor", "near", "tower"]

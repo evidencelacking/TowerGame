@@ -38,7 +38,7 @@ static func run(check: Callable) -> void:
 			var got: Variant = row.get(key)
 			check.call(typeof(got) == typeof(want) and got == want, "catalogue data: %s.%s equals the golden value (%s, want %s)" % [id, key, got, want])
 	# The name tables agree with the constants the code uses.
-	check.call(Data.PLACEMENTS.size() == Catalogue.PLACE_FLOOR_100 + 1 and Data.PLACEMENTS[Catalogue.PLACE_ABOVE_GROUND] == "above_ground" and Data.PLACEMENTS[Catalogue.PLACE_STACKED] == "stacked" and Data.PLACEMENTS[Catalogue.PLACE_FLOOR_100] == "floor_100", "catalogue data: placement names match the PLACE_ constants")
+	check.call(Data.PLACEMENTS.size() == Catalogue.PLACE_TOP_FLOOR + 1 and Data.PLACEMENTS[Catalogue.PLACE_ABOVE_GROUND] == "above_ground" and Data.PLACEMENTS[Catalogue.PLACE_STACKED] == "stacked" and Data.PLACEMENTS[Catalogue.PLACE_TOP_FLOOR] == "top_floor", "catalogue data: placement names match the PLACE_ constants")
 	check.call(Data.NEEDS_SCOPES[Catalogue.NEEDS_SAME_FLOOR] == "same_floor" and Data.NEEDS_SCOPES[Catalogue.NEEDS_NEAR] == "near" and Data.NEEDS_SCOPES[Catalogue.NEEDS_TOWER] == "tower", "catalogue data: needs scope names match the NEEDS_ constants")
 	check.call(Data.load_file(Data.PATH)["errors"].is_empty(), "catalogue data: the shipped file validates")
 	# Broken copies.
