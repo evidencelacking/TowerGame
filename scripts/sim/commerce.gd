@@ -22,6 +22,7 @@ const Clock := preload("res://scripts/sim/clock.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const TenancyScript := preload("res://scripts/sim/tenancy.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
@@ -840,9 +841,9 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	var lobby_percent: int = RushScript.lobby_percent(period_of_minute(at_minute))  # 0 outside the rush periods (#191)
 	var lobby_side: int = shops[0]
 	if lobby_percent > 0:
-		var best_gap := absi(GridScript.floor_to_index(grid.run_of(lobby_side)[0]) - GridScript.floor_to_index(1))
+		var best_gap := absi(LotScript.level_of(grid.run_of(lobby_side)[0]) - LotScript.level_of(1))
 		for id in shops:  # ascending ids, so ties keep the lowest
-			var gap := absi(GridScript.floor_to_index(grid.run_of(id)[0]) - GridScript.floor_to_index(1))
+			var gap := absi(LotScript.level_of(grid.run_of(id)[0]) - LotScript.level_of(1))
 			if gap < best_gap:
 				best_gap = gap
 				lobby_side = id
