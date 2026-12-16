@@ -27,6 +27,7 @@ const WARD := "patient_ward"
 
 const PATIENT_MOOD_BELOW := 40  ## A person this unhappy turns up at the emergency room.
 const ER_PLACES := 8  ## Patients one emergency room admits a day.
+const TOWER_PER_ER := 3  ## Tower patients one emergency room admits a day (gameplay review 2026-12-12): unhappy people are not a farm.
 const OUTSIDE_PER_ER := 3  ## Outside patients a day through the lobby, per emergency room.
 const HELIPAD_EXTRA := 3  ## More a day while a reachable helicopter pad stands.
 const SURGERY_PERCENT := 25
@@ -34,7 +35,7 @@ const SCAN_PERCENT := 50
 const OPERATING_PLACES := 2  ## Operations a day per operating room.
 const IMAGING_PLACES := 6  ## Scans a day per imaging room.
 const WARD_BEDS := 4  ## Stays a day per ward.
-const ER_FEE := 1500
+const ER_FEE := 2500  ## Raised from $1,500 (gameplay review 2026-12-12): a full chain barely broke even.
 const SURGERY_FEE := 8000
 const SCAN_FEE := 800
 const STAY_FEE := 3000
@@ -61,7 +62,7 @@ static func tower_patients(people: PeopleScript) -> int:
 ## Patients admitted today as [from the tower, from outside], for `ers` working emergency rooms.
 static func admissions(ers: int, tower: int, helipad: bool) -> Array[int]:
 	var places := ers * ER_PLACES
-	var inside := mini(tower, places)
+	var inside := mini(tower, mini(ers * TOWER_PER_ER, places))
 	var outside := mini(ers * OUTSIDE_PER_ER + (HELIPAD_EXTRA if helipad else 0), places - inside)
 	return [inside, outside]
 

@@ -7,7 +7,7 @@ extends RefCounted
 ## escalators or elevators (gameplay review, #169). Emergency stairs are not bought and carry no
 ## ordinary people, so no route search is needed: coverage is a plain distance in floors (owner
 ## ruling: floors now, walking time in M9). An office covers every floor within COVER_FLOORS of its
-## own, measured in floors (GridScript.floor_to_index, so there is no floor 0 gap). Response time is the
+## own, measured in floors (LotScript.level_of, so there is no floor 0 gap). Response time is the
 ## distance to the nearest office, so it grows with distance rather than ending at a hard line.
 ## Every number is a tunable (reach 15 is the owner's ruling; guards per office and floors per
 ## minute are guesses).
@@ -21,6 +21,7 @@ extends RefCounted
 ## are not built yet, so `threats_possible` is the hook they will test.
 
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
 
 const OFFICE_KIND := "security"
@@ -45,7 +46,7 @@ static func staff_count(rooms: Rooms) -> int:
 
 ## Floors between two floors, counting the lobby floor 1 and B1 as neighbours (no floor 0).
 static func distance(a: int, b: int) -> int:
-	return absi(GridScript.floor_to_index(a) - GridScript.floor_to_index(b))
+	return absi(LotScript.level_of(a) - LotScript.level_of(b))
 
 
 ## The nearest office to a floor as {"room": id, "distance": floors}, or {} with no office.
@@ -94,7 +95,7 @@ static func responder(rooms: Rooms, grid: GridScript, floor_number: int) -> int:
 ## Where a floor falls in a sweep from an office: 0 is the office's own floor, then one up, one down,
 ## two up, two down and so on (counted in floors, so no floor 0 gap). -1 beyond COVER_FLOORS.
 static func search_rank(office_floor: int, floor_number: int) -> int:
-	var gap := GridScript.floor_to_index(floor_number) - GridScript.floor_to_index(office_floor)
+	var gap := LotScript.level_of(floor_number) - LotScript.level_of(office_floor)
 	if absi(gap) > COVER_FLOORS:
 		return -1
 	if gap == 0:

@@ -22,6 +22,7 @@ const Clock := preload("res://scripts/sim/clock.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const TenancyScript := preload("res://scripts/sim/tenancy.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
@@ -359,10 +360,10 @@ const PROFILES: Dictionary = {
 		"tiers": [[0, -3000], [6, 1500], [10, 3500], [12, 5000]],
 		"food": ["Toddlers", "Story time", "Playgroup", "Art room", "Nap room"],
 	},
-	# School (#370): 24 places for a 6 hour school day, children only, weekdays only; the 4 staff make an empty day lose $4,000.
+	# School (#370): 24 places for a 6 hour school day, children only, weekdays only; the 4 staff make an empty day lose $2,000 (softened from $4,000, gameplay review 2026-12-12).
 	"school": {
 		"seats": 24, "linger_minutes": 360, "grade_cap": 48, "grade_a": 36, "grade_b": 20, "who": WHO_CHILDREN, "weekdays": true,
-		"tiers": [[0, -4000], [12, 2000], [24, 4000], [40, 6000]],
+		"tiers": [[0, -2000], [12, 2000], [24, 4000], [40, 6000]],
 		"food": ["Reception class", "Primary class", "Science lab", "Art room", "Library"],
 	},
 	# Nightclub (#292): 60 places, 90 minute stays, adults only; the 5 staff make an empty night lose $8,000.
@@ -439,7 +440,7 @@ const PROFILES: Dictionary = {
 	"ballroom": {
 		"seats": 60, "linger_minutes": 300, "grade_cap": 60, "grade_a": 45, "grade_b": 25, "weekends": true,
 		"booking": true, "tower_guests": 30, "outside": 30,
-		"tiers": [[0, 0], [30, 10000], [45, 16000], [60, 24000]],
+		"tiers": [[0, 0], [30, 10000], [45, 16000], [60, 30000]],
 		"food": ["Wedding", "Gala dinner", "Charity ball", "Prom", "Anniversary"],
 	},
 	# Conference center (#359): a weekday booking of 40 delegates, all from outside.
@@ -825,7 +826,7 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	if day != Clock.WE and bool(PROFILES[kind].get("weekends", false)):
 		return
 	if bool(PROFILES[kind].get("booking", false)):
-		_serve_booking(kind, shops, rooms, people, rng)
+		_serve_booking(kind, shops, rooms, grid, people, rng)
 		return
 	if kind == PoolLifeScript.KIND and PoolLifeScript.is_cleaning(at_minute, PoolLifeScript.has_housekeeping(rooms)):
 		return  # the pool is drained and being scrubbed: nobody swims
@@ -840,9 +841,9 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	var lobby_percent: int = RushScript.lobby_percent(period_of_minute(at_minute))  # 0 outside the rush periods (#191)
 	var lobby_side: int = shops[0]
 	if lobby_percent > 0:
-		var best_gap := absi(GridScript.floor_to_index(grid.run_of(lobby_side)[0]) - GridScript.floor_to_index(1))
+		var best_gap := absi(LotScript.level_of(grid.run_of(lobby_side)[0]) - LotScript.level_of(1))
 		for id in shops:  # ascending ids, so ties keep the lowest
-			var gap := absi(GridScript.floor_to_index(grid.run_of(id)[0]) - GridScript.floor_to_index(1))
+			var gap := absi(LotScript.level_of(grid.run_of(id)[0]) - LotScript.level_of(1))
 			if gap < best_gap:
 				best_gap = gap
 				lobby_side = id
@@ -1015,12 +1016,14 @@ func _theatre_boost(kind: String, window: int, served: Dictionary, floors: Floor
 ## An automatic booking (#359): each open room of the kind, while its needs are met, takes its guests for the window.
 ## Hotel guests inside the tower come by a seeded draw up to the room's share; the outside crowd is fixed and is not
 ## counted as population.
-func _serve_booking(kind: String, shops: Array[int], rooms: RoomsScript, people: PeopleScript, rng: Object) -> void:
+func _serve_booking(kind: String, shops: Array[int], rooms: RoomsScript, grid: GridScript, people: PeopleScript, rng: Object) -> void:
 	if not BookingsScript.needs_met(kind, rooms):
 		return
 	var profile: Dictionary = PROFILES[kind]
 	var taken: Dictionary = {}
 	for shop in shops:
+		if rooms.service_degraded(grid, shop):  # the ballroom without a kitchen within 10 floors takes no booking
+			continue
 		var guests := 0
 		for i in people.count():
 			if guests >= int(profile["tower_guests"]):

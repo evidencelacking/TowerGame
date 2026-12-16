@@ -76,7 +76,7 @@ static func run(check: Callable) -> void:
 	# --- #607 data centre: the numbers ---
 	var row := Catalogue.row("data_centre")
 	check.call(int(row["cost"]) == 400000 and int(row["width"]) == 24 and int(row["star"]) == 3 and int(row["staff"]) == 2 and not row.has("people"), "data centre: $400,000, 24 wide, star 3, 2 staff, no residents")
-	check.call(int(row["placement"]) == Catalogue.PLACE_ANYWHERE and Rooms.PLACEABLE.has("data_centre") and Catalogue.IDS.back() == "parking_ev" and Catalogue.IDS[Catalogue.IDS.size() - 2] == "data_centre", "data centre: placeable above or below ground, new kinds last in the ids")
+	check.call(int(row["placement"]) == Catalogue.PLACE_ANYWHERE and Rooms.PLACEABLE.has("data_centre") and Catalogue.IDS.find("data_centre") + 1 == Catalogue.IDS.find("parking_ev") and Catalogue.IDS.back() == "solar_roof", "data centre: placeable above or below ground, new kinds last in the ids")
 	check.call(DataCentreScript.CONTRACT == 70000 and RunningCosts.upkeep_of("data_centre") == 20000 and RunningCosts.upkeep_of("data_centre", 3) == 28000, "data centre: $70,000 contract, $20,000 upkeep, $28,000 in the summer quarter")
 	check.call(RunningCosts.upkeep_of("data_centre", 1) == 20000 and RunningCosts.upkeep_of("data_centre", 2) == 20000 and RunningCosts.upkeep_of("data_centre", 4) == 20000, "data centre: no cooling extra outside summer")
 	check.call(RunningCosts.upkeep_of("office", 3) == 0 and RunningCosts.upkeep_of("local_shaft", 3) == 10000, "data centre: other rooms pay no summer extra")
@@ -228,4 +228,4 @@ static func run(check: Callable) -> void:
 	_bays(upkeep, -1, 114, 3)
 	check.call(RunningCosts.quarterly_total(upkeep.rooms, upkeep.floors) == 2000 + 1000 + 3 * 1000, "EV bay: each bay adds $1,000 a quarter to the running costs")
 
-	check.call(int(e.save()["version"]) == TowerSim.SAVE_VERSION, "no new saved state: the version is unchanged")
+	check.call(int(e.save()["version"]) == TowerSim.SAVE_VERSION, "the saved version is the current one")

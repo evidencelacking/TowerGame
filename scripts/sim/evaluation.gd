@@ -42,6 +42,8 @@ const FRIEND_REACH := 12
 ## caches, 1 mood update, 2 grade and friends, 3 mood notices, 4 life, 5 apartments and commerce.
 const STEPS := 6
 
+var leave_days: int = MoodScript.LEAVE_DAYS  ## Difficulty (#639): tenant patience applied to mood and to offices. Set by Tower, not saved.
+var red_limit: int = OFFICE_RED_DAYS
 var _red_days: Dictionary = {}  ## Office room id -> consecutive C evaluations (only when above 0).
 
 
@@ -109,7 +111,7 @@ func _vacancies(rooms: RoomsScript, grid: GridScript, tables: EvalTablesScript, 
 ## Runs one evaluation of the whole tower.
 func evaluate(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, grid: GridScript, floors: FloorsScript, tenancy: TenancyScript, ledger: LedgerScript, messages: MessagesScript, rng: Object, at_tick: int) -> void:
 	var ids := rooms.room_ids()
-	var tables := EvalTablesScript.build(rooms, grid, people, grades, MoodScript.LEAVE_DAYS)
+	var tables := EvalTablesScript.build(rooms, grid, people, grades, leave_days)
 	grades.batch = tables
 	var graded: Dictionary = {}  # occupied room id -> grade
 	for id in ids:
@@ -139,7 +141,7 @@ func evaluate(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, gr
 		if kind == "office":
 			if grade == GradesScript.GRADE_C:
 				_red_days[id] = red_days(id) + 1
-				if _red_days[id] >= OFFICE_RED_DAYS:
+				if _red_days[id] >= red_limit:
 					_red_days.erase(id)
 					people.remove_room(id)
 					_left(rooms, grid, messages, at_tick, id)
@@ -159,11 +161,11 @@ func evaluate(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, gr
 ## does (condos refund the sale price). Mood alone never evicts a B-grade tenant.
 func evaluate_moods(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, grid: GridScript, ledger: LedgerScript, messages: MessagesScript, at_tick: int) -> void:
 	var ids := rooms.room_ids()
-	var tables := EvalTablesScript.build(rooms, grid, people, grades, MoodScript.LEAVE_DAYS)
+	var tables := EvalTablesScript.build(rooms, grid, people, grades, leave_days)
 	grades.batch = tables
 	for id in ids:
 		var kind := rooms.kind_of(id)
-		if not _occupied(rooms, tables, id) or not MoodScript.gave_notice(people, id, tables) or grades.grade(rooms, people, id) != GradesScript.GRADE_C:
+		if not _occupied(rooms, tables, id) or not MoodScript.gave_notice(people, id, tables, leave_days) or grades.grade(rooms, people, id) != GradesScript.GRADE_C:
 			continue
 		tables.forget_room(people, grades, id)  # leave the tables reading as a fresh build would, without building again (#452)
 		if CatalogueScript.is_condo(kind):

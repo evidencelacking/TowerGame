@@ -18,6 +18,7 @@ extends Node2D
 const Burst := preload("res://scripts/view/firework_burst.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 
 enum Show { WEDDING, HOSTED, CITY, VOLLEY }
 enum Look { PATRIOTIC, GOLD }  ## The colours and burst mix of a holiday show: red, white and blue (July), or gold and silver (New Year, #541).
@@ -59,6 +60,11 @@ const SMOKE_LIFE := 5.5
 const TAIL := 3.0  ## Seconds after the last burst ends that the smoke is still drawn.
 const CORE := 0.45  ## Seconds the bright core flash of an opening burst lasts.
 const FLASH := 1.1  ## Seconds a burst lights the sky and windows.
+## "Reduce flashing and motion" (#614): a burst is a soft glow that swells for SOFT_RISE seconds and then fades, and only bursts
+## at least SOFT_GAP seconds after the last kept one open. A kept burst changes brightness twice (the swell, the fade), so at
+## most 2 / SOFT_GAP = 2.9 times a second, under MotionSettings.MAX_CHANGES_PER_SECOND.
+const SOFT_RISE := 0.3
+const SOFT_GAP := 0.7
 const TOWER_MARGIN := 16.0
 const MIN_SPAN := 240.0  ## A narrow tower still gets a show at least this wide.
 const CROWD_IN := 0.5
@@ -101,6 +107,28 @@ static func duration(show: int = Show.WEDDING) -> float:
 ## How many bursts a show has.
 static func burst_count(show: int) -> int:
 	return BURSTS if show == Show.WEDDING else int(SHOWS[show]["bursts"])
+
+
+## The bursts a show keeps while "Reduce flashing and motion" is on: the first, then each one launched at least SOFT_GAP
+## seconds after the last kept one (the wedding volley and the finale barrage thin out; the rest are untouched).
+static func soft_bursts(show: int) -> Array[int]:
+	var kept: Array[int] = []
+	var last: float = -1.0e9
+	for n in burst_count(show):
+		var t: float = burst_time(show, n)
+		if t - last >= SOFT_GAP - 0.0001:
+			kept.append(n)
+			last = t
+	return kept
+
+
+## How bright a soft burst is, 0 to 1, `age` seconds after it opened and `life` seconds long: it swells, then fades.
+static func soft_level(age: float, life: float) -> float:
+	if age < 0.0 or age >= life:
+		return 0.0
+	if age < SOFT_RISE:
+		return age / SOFT_RISE
+	return 1.0 - (age - SOFT_RISE) / maxf(life - SOFT_RISE, 0.01)
 
 
 ## Seconds into the show that burst `n` is launched.
@@ -279,13 +307,22 @@ func _draw() -> void:
 
 
 func _draw_wedding(t: float) -> void:
+	var soft: bool = MotionSettings.is_reduced()
+	var kept: Array[int] = []
+	if soft:
+		kept = soft_bursts(Show.WEDDING)
 	for n in BURSTS:
+		if soft and not kept.has(n):
+			continue
 		var age: float = t - n * GAP
 		if age < 0.0 or age > LIFE:
 			continue
 		var spot: Vector2 = SPOTS[n % SPOTS.size()]
 		var centre := Vector2(_left + _size.x * spot.x, _top + _size.y * spot.y)
 		var color: Color = COLORS[n % COLORS.size()]
+		if soft:
+			_draw_soft(centre, RADIUS, color, soft_level(age, LIFE))
+			continue
 		color.a = 1.0 - age / LIFE
 		for i in SPARKS:
 			var at: Vector2 = centre + spark_offset(i, age)
@@ -327,6 +364,9 @@ func _centre(spec: Dictionary) -> Vector2:
 
 ## Works out how brightly, and in what colour, the bursts light the sky at time `t`.
 func _light(t: float) -> void:
+	if MotionSettings.is_reduced():  # no screen-wide flash, no flaring windows (#614)
+		_glow = 0.0
+		return
 	var total: float = 0.0
 	var best: float = 0.0
 	var sum := Vector3.ZERO
@@ -363,6 +403,10 @@ func _draw_back(t: float) -> void:
 		if city:
 			for k in 6:
 				draw_rect(Rect2(_left, ground - (k + 1) * 9, _size.x, 9), Color(_tint, 0.16 * _glow * (1.0 - float(k) / 6.0)))
+	var soft: bool = MotionSettings.is_reduced()
+	var kept: Array[int] = []
+	if soft:
+		kept = soft_bursts(_kind)
 	var count: int = burst_count(_kind)
 	var live: int = _live_bursts(t)
 	var stride: int = 1 if live <= 5 else (2 if live <= 11 else 3)
@@ -378,11 +422,15 @@ func _draw_back(t: float) -> void:
 		if launched < 0.0:
 			continue
 		if launched < rise:
-			_draw_comet(spec, launched / rise, t, detailed)
+			if not soft or kept.has(n):
+				_draw_comet(spec, launched / rise, t, detailed)
 		else:
 			var age: float = launched - rise
-			if age <= Burst.life(int(spec["kind"])):
-				_draw_burst(spec, age, detailed, stride)
+			if age <= Burst.life(int(spec["kind"])) and (not soft or kept.has(n)):
+				if soft:
+					_draw_soft(_centre(spec), float(spec["radius"]), _palette()[int(spec["color"])], soft_level(age, Burst.life(int(spec["kind"]))))
+				else:
+					_draw_burst(spec, age, detailed, stride)
 
 
 func _draw_smoke(spec: Dictionary, age: float, detailed: bool, lobes: int) -> void:
@@ -403,6 +451,15 @@ func _draw_smoke(spec: Dictionary, age: float, detailed: bool, lobes: int) -> vo
 			draw_rect(Rect2i(int(at.x - rr), int(at.y - rr), int(rr * 2.0), int(rr * 1.6)), color)
 
 
+## A soft glow in place of a burst (#614): three round layers of the burst's colour, no sparks, no core flash.
+func _draw_soft(centre: Vector2, radius: float, color: Color, level: float) -> void:
+	if level <= 0.0:
+		return
+	draw_circle(centre, radius * 0.9, Color(color, 0.06 * level))
+	draw_circle(centre, radius * 0.6, Color(color, 0.08 * level))
+	draw_circle(centre, radius * 0.3, Color(color, 0.12 * level))
+
+
 ## The rising comet: a bright head slowing as it climbs, a tail of fading points and a few flickering sparkles.
 func _draw_comet(spec: Dictionary, s: float, t: float, detailed: bool) -> void:
 	var peak: Vector2 = _centre(spec)
@@ -418,7 +475,7 @@ func _draw_comet(spec: Dictionary, s: float, t: float, detailed: bool) -> void:
 			continue
 		var a: float = (1.0 - float(k) / float(points + 1)) * 0.8
 		draw_rect(Rect2i(int(at.x), int(at.y), 2, 2), Color(COMET, a))
-		if detailed and k % 2 == 0 and (int(t * 20.0) + k) % 3 != 0:
+		if detailed and not MotionSettings.is_reduced() and k % 2 == 0 and (int(t * 20.0) + k) % 3 != 0:
 			draw_rect(Rect2i(int(at.x) + (k * 5) % 7 - 3, int(at.y) + (k * 3) % 5 - 2, 1, 1), Color(1.0, 1.0, 1.0, a))
 
 

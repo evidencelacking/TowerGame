@@ -97,7 +97,7 @@ static func run(check: Callable) -> void:
 	var gb := _room(g, "ballroom")
 	var full := g.commerce.customers_today(gb)
 	check.call(full > 30 and full <= 60, "ballroom: hotel guests join the outside crowd, never past 60 (%d)" % full)
-	check.call(Commerce.income_for("ballroom", 30) == 10000 and Commerce.income_for("ballroom", 60) == 24000 and Commerce.income_for("ballroom", 0) == 0, "ballroom: paid per booking by guests, $10,000 at 30 and $24,000 at 60")
+	check.call(Commerce.income_for("ballroom", 30) == 10000 and Commerce.income_for("ballroom", 60) == 30000 and Commerce.income_for("ballroom", 0) == 0, "ballroom: paid per booking by guests, $10,000 at 30 and $30,000 at 60")
 	check.call(Commerce.income_for("conference_center", 40) == 12000 and Commerce.income_for("conference_center", 0) == 0, "conference center: $12,000 for 40 delegates, nothing when not booked")
 	var before := g.ledger.balance
 	g.commerce._settle(g.floors, g.rooms, g.grid, g.tenancy, g.ledger, g.messages, 0, g.rng)
@@ -112,9 +112,20 @@ static func run(check: Callable) -> void:
 	_book(bare, "ballroom", Clock.WE)
 	_book(bare, "conference_center", Clock.WD1)
 	check.call(bare.commerce.customers_today(_room(bare, "ballroom")) == 0 and bare.commerce.customers_today(_room(bare, "conference_center")) == 0, "needs: with no kitchen and no hotel, neither room is booked")
-	check.call(not Bookings.needs_met("ballroom", bare.rooms) and not Bookings.needs_met("conference_center", bare.rooms), "needs: reported unmet")
+	check.call(bare.rooms.service_degraded(bare.grid, _room(bare, "ballroom")) and not Bookings.needs_met("conference_center", bare.rooms), "needs: reported unmet")
 	var fine := _tower(["ballroom", "fine_dining"])
-	check.call(Bookings.needs_met("ballroom", fine.rooms), "needs: a fine dining room is a kitchen too")
+	check.call(not fine.rooms.service_degraded(fine.grid, _room(fine, "ballroom")), "needs: a fine dining room is a kitchen too")
+	var kneeds: Array = Catalogue.row("ballroom")["needs"]
+	check.call(kneeds.size() == 1 and kneeds[0][1] == Catalogue.NEEDS_NEAR and kneeds[0][2] == 10 and kneeds[0][0].has("restaurant") and kneeds[0][0].has("fine_dining"), "needs: the ballroom needs a restaurant or fine dining room NEAR, within 10 floors")
+	# Kitchen distance: 10 floors away serves, 11 floors does not.
+	for gap: int in [10, 11]:
+		var far := TowerSim.new(42, 100000000)
+		far.floors.build_lobby(far.ledger, 0, 1, 100, 199, 2)
+		for f in range(3, 15):
+			far.floors.fill_span(f, 100, 199)
+		assert(far.rooms.place_room(far.grid, far.floors, far.ledger, 0, Catalogue.IDS.find("ballroom"), 3, 108) == 0)
+		assert(far.rooms.place_room(far.grid, far.floors, far.ledger, 0, Catalogue.IDS.find("restaurant"), 3 + gap, 108) == 0)
+		check.call(far.rooms.service_degraded(far.grid, _room(far, "ballroom")) == (gap > 10), "needs: a kitchen %d floors away %s the ballroom" % [gap, "does not serve" if gap > 10 else "serves"])
 	var kitchen := _tower(["ballroom", "restaurant"])
 	_book(kitchen, "ballroom", Clock.WE)
 	check.call(kitchen.commerce.customers_today(_room(kitchen, "ballroom")) == 30, "needs: a restaurant lets the ballroom take bookings")

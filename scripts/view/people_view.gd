@@ -850,11 +850,15 @@ func _moving_spot(tower: Object, i: int) -> Dictionary:
 	var entry: Array[int] = [TripsScript.GROUND_FLOOR, span[0]]
 	var from := _spot(tower, people.trip_from(i), entry)
 	var to := _spot(tower, people.goal_room(i), entry)
-	var key := [from, to]
-	if not route_cache.has(key):
-		var route: Dictionary = RoutesScript.find(tower.floors, tower.rooms, tower.grid, from[0], from[1], to[0], to[1])
-		route_cache[key] = route["legs"] if route["reason"] == RoutesScript.OK else []
-	var legs: Array = route_cache[key]
+	# The trip's own route (#636): which shaft it took hung on the cars waiting when it started, which a route found
+	# now need not match. Only a tower without a trips executor falls back to finding one.
+	var legs: Array = tower.trips.route_of(people.id_at(i)) if "trips" in tower else []
+	if legs.is_empty():
+		var key := [from, to]
+		if not route_cache.has(key):
+			var route: Dictionary = RoutesScript.find(tower.floors, tower.rooms, tower.grid, from[0], from[1], to[0], to[1])
+			route_cache[key] = route["legs"] if route["reason"] == RoutesScript.OK else []
+		legs = route_cache[key]
 	if legs.is_empty():
 		return _still(from)
 	var leg := people.trip_leg(i)

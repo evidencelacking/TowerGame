@@ -48,6 +48,7 @@ const PALETTES: Dictionary = {
 	"roof_deck": ["bcd4e8", "8a8a86", "b49468", "a48658", "ece8dc"],
 	"garden": ["c4dcc8", "4a7a48", "9a7c54", "8a6c48", "e8f0dc"],
 	"pool_deck": ["b8dce4", "3a9ab8", "d8d2c0", "c8c2ae", "f4f6f4"],
+	"solar_roof": ["bcd4e8", "1c2e5a", "6a7078", "5a6068", "9ab4e0"],
 	"playground": ["c8dcec", "d8a838", "b8a070", "a89060", "f6ecc8"],
 	"helipad": ["8a9ab0", "6a7686", "5a6270", "4e5662", "e8c040"],
 	"cafe": ["ecd8b8", "a8744a", "b88a58", "9a7048", "f8ecd4"],

@@ -39,6 +39,7 @@ extends RefCounted
 ## Saved state: phase, reserved suite, visit day, next visit day, last verdict, visits so far, the stream state,
 ## the day of the last air draw and its result, the open notice's event id, the chosen rate, the last verdict's reasons.
 
+const DifficultyScript := preload("res://scripts/sim/difficulty.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
 const GradesScript := preload("res://scripts/sim/grades.gd")
@@ -89,6 +90,7 @@ var _hotel: HotelScript
 var _phase: int = WAITING
 var _suite: int = -1
 var _visit_day: int = -1
+var gap_pct: int = 100  ## Pace (#639): percent of the days between visits. Set by Tower, not saved.
 var _next_day: int = 0  ## No visit before this day index (Hotel.night_of).
 var _verdict: int = NONE
 var _visits: int = 0
@@ -242,7 +244,7 @@ func _answered(day: int, events: EventsScript, messages: MessagesScript, at_tick
 		messages.add(at_tick, MessagesScript.VIP_DECLINED, _suite)
 		_phase = WAITING
 		_suite = -1
-		_next_day = day + RETRY_DAYS
+		_next_day = day + DifficultyScript.days(RETRY_DAYS, gap_pct)
 		return
 	_rate = CHOICE_DISCOUNT if choice == CHOICE_DISCOUNT else CHOICE_STANDARD
 	_phase = VISITING
@@ -253,7 +255,7 @@ func _call_off(day: int) -> void:
 	_suite = -1
 	_event = 0
 	_rate = 0
-	_next_day = day + 1
+	_next_day = day + DifficultyScript.days(1, gap_pct)
 
 
 func _visiting(day: int, minute: int, people: PeopleScript, grades: GradesScript, messages: MessagesScript, ledger: LedgerScript, at_tick: int) -> void:
@@ -268,7 +270,7 @@ func _visiting(day: int, minute: int, people: PeopleScript, grades: GradesScript
 	_verdict = GOOD if good else BAD
 	_why = 0 if good else reasons
 	_visits += 1
-	_next_day = day + RETRY_DAYS
+	_next_day = day + DifficultyScript.days(RETRY_DAYS, gap_pct)
 	if _rate == CHOICE_STANDARD:  # the stay pays its nightly price at departure, like any guest
 		ledger.hotel(at_tick, _hotel.price(_suite), _suite)
 	messages.add(at_tick, MessagesScript.VIP_GOOD if good else MessagesScript.VIP_BAD, _suite, reasons)

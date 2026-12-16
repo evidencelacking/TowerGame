@@ -29,6 +29,7 @@ const INFEST_DAYS := 3  ## Days dirty before pests (owner-accepted tunable guess
 const WARN_DAYS := 2  ## Days dirty before the warning in the message log.
 
 var _rooms: RoomsScript
+var enabled: bool = true  ## Custom toggle (#639): off, no room is ever infested. Set by Tower, not saved.
 var _last_day: int = -1  ## Day index of the last daily step.
 var _infested: Array[int] = []  ## Room ids, ascending.
 var _warned: Array[int] = []  ## Rooms already warned about, ascending.
@@ -61,6 +62,8 @@ func remove_room(room: int) -> void:
 ## Called every tick after the hotel; does its work once a day.
 ## Hotel is passed in, not held: Hotel holds Pests, and two RefCounted objects must not hold each other.
 func tick(hotel: HotelScript, grid: GridScript, rng: Object, messages: MessagesScript, at_tick: int) -> void:
+	if not enabled:
+		return
 	var day := at_tick / TICKS_PER_DAY
 	if day == _last_day:
 		return
@@ -104,7 +107,7 @@ func _spread(hotel: HotelScript, room: int, grid: GridScript, rng: Object, messa
 		return
 	var options: Array[int] = []
 	for column: int in [run[1] - 1, run[1] + run[2]]:
-		if column < 0 or column >= GridScript.WIDTH_UNITS:
+		if column < 0 or column >= grid.width:
 			continue
 		var next := grid.cell_at(run[0], column)
 		if next != GridScript.EMPTY and hotel.is_hotel(next) and not is_infested(next):

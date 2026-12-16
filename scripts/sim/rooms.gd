@@ -12,6 +12,7 @@ extends RefCounted
 ## unit of floor under it that is not built yet, in one charge, and builds those units.
 
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
@@ -64,7 +65,7 @@ const NO_FLOOR_FOR_ESCALATOR := 55  ## Escalator: one of the two floors is not b
 const ONE_STATION := 74  ## Metro: the tower already has its one station.
 const TOO_LOW := 80  ## Penthouse: only above floor 20 (#369).
 const NOT_TOP := 75  ## Observation deck: only on the tower's top floor, with no room above it (#318).
-const NOT_FLOOR_100 := 81  ## Cathedral: floor 100 only (#324, plan 11.4).
+const NOT_TOP_FLOOR := 81  ## Cathedral: the lot's top floor only (floor 100 on Classic; #324, plan 11.4, #621).
 const ONE_CATHEDRAL := 82  ## Cathedral: the tower already has its one cathedral (#324).
 const JOIN_NEEDS_TWO := 90  ## Join: pick at least two condos (#321).
 const JOIN_NOT_CONDOS := 91  ## Join: a room is not a standard condo or family condo, or is picked twice.
@@ -93,7 +94,7 @@ const NEEDS_STARS := 83  ## The kind needs a higher star rating than the tower h
 const NOT_BASEMENT := 67  ## Parking ramps and spaces go below ground.
 const EXPRESS_NO_STOP := 68  ## Express stop: only lobbies and basements can be stops.
 const TOO_FEW_STOPS := 72  ## Shaft stop: a shaft keeps at least MIN_STOPS stops (#187).
-const NO_MACHINE_ROOM := 70  ## Shaft: no floor above the top stop (floor 100) or below the bottom stop (B10) for a machine room.
+const NO_MACHINE_ROOM := 70  ## Shaft: no floor above the top stop (the lot's top floor) or below the bottom stop (B10) for a machine room.
 const MACHINE_ROOM := 71  ## A shaft's machine room is on the cell, so no room or link goes there.
 const ESCALATOR_FLOOR := 69  ## Escalator: it stands only on commercial, lobby or empty floors (#185), never over an office, condo or the like.
 
@@ -118,7 +119,7 @@ const EXPRESS_CAR_CAPACITY := 36  ## People an express car holds (owner ruling 2
 const CARS_BY_STAR: Array[int] = [2, 4, 8, 8, 8]
 const SHAFT_FLOOR_LIMIT := 30  ## Local and service shafts span at most this many floors (I, K).
 
-const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev"]
+const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev", "solar_roof"]
 ## Rooms two floors tall, underground (recycling) or above ground (a kind whose placement is not underground,
 ## #328; see _check_place_tall). Their grid run is on the lower (deeper) floor under the room's id, and the
 ## upper floor is a second grid occupant under id + 1 that is not a room of its own (see room_of).
@@ -129,6 +130,8 @@ const FIRST_ID := 1000  ## Room occupant ids start here, clear of ids given to P
 ## coexist with them, so they hold their occupant cells here and not in the room grid. Ids come
 ## from the same counter as rooms, so an id is unique across both grids.
 var links := GridScript.new()
+## The tower's lot (#621): its width and top floor. Set before anything is placed (set_lot); never changed in place.
+var lot := LotScript.new()
 ## Bumps on every change to what Routes reads: the room list, stairs, escalators, shafts and their stops (#415). Derived: not saved or hashed.
 var layout_revision: int = 0
 ## Routes' cached static graph, one per staff flag (#415). Derived: not saved or hashed. Owned by Routes.
@@ -165,12 +168,21 @@ var _cars: Array = []  # a car is SHAFT..NEXT in cars.gd (9 ints), oldest first
 var _riders: Array = []  # per car: its riders, each [person id, destination floor], boarding order
 var _stops: Array = []  # per car: floors it still has to stop at for its riders
 var _heading: Array[int] = []  # per car: the direction it is serving (UP, DOWN or 0)
-var _queue: Array = []  # people waiting for a car: [person id, shaft id, floor, destination], arrival order
+## People waiting for a car: person id -> [person id, shaft id, floor, destination], in arrival order (a
+## Dictionary keeps insertion order, and a person is queued once). Iterate .values() for the entries.
+var _queue: Dictionary = {}
 var rush_report: RefCounted = null  # the rush report card (#582), set by Tower; null in a bare Rooms
-var _queue_ids: Dictionary = {}  # person id -> true for everyone in _queue (a person is queued once), so join_queue does not scan it
+## The hall index (#638), derived from _queue and never saved: hall key (_hall_key: shaft, floor, direction)
+## -> that hall's entries (the same arrays as in _queue) in arrival order, so a car stop touches only its own
+## riders. _queue_serial numbers each queued person by arrival (person id -> int), to order two halls' heads.
+var _halls: Dictionary = {}
+var _queue_serial: Dictionary = {}
+var _next_serial: int = 0
 var alighted: Array = []  # [person id, floor] of recent alighters until #95 takes them with take_alighted()
 ## Set by Tower so an express shaft can tell which floors are lobbies (its only stops above ground).
 var floors: FloorsScript = null
+## Percent of every build price (difficulty, #639). Not saved: Tower sets it.
+var build_pct: int = 100
 ## The running scenario (#583), set by Tower: its limits refuse placements. Null in a bare Rooms (tests), which means no limits.
 var scenario: ScenarioScript = null
 var _schedules: Dictionary = {}  # shaft id -> SCHEDULE_INTS ints (slot * SCHEDULE_FIELDS + MODE, RESPONSE, WAIT); absent = all defaults
@@ -179,6 +191,9 @@ var stalled: Dictionary = {}  ## Car index to true while the car is stalled (#47
 var shut_kinds: Array[String] = []  ## The outdoor kinds the weather shuts now (rain, a cold quarter), set by the tower each tick (derived, not saved, #320).
 var schedule_slot: int = 0  ## The slot now in force, set by the tower each tick from the clock (derived, not saved).
 var _calls: Array = []  # hall calls [shaft id, floor, dir, car index or -1] in arrival order (see cars.gd)
+## Pending hall calls by hall key (_hall_key: shaft, floor, direction) -> how many (#638), so place_call finds a
+## duplicate without a scan. Derived from _calls and never saved: add calls with place_call, drop them with _remove_call.
+var _call_count: Dictionary = {}
 
 
 func room_count() -> int:
@@ -224,6 +239,11 @@ func kind_of(id: int) -> String:
 ## Checks a placement without changing anything. Returns {"reason", "cost", "floor_units"}:
 ## cost is the room price plus the missing floor units; floor_units is how many it would build.
 ## The placement ghost (#13) uses this. kind is a catalogue id such as "office".
+## A build price at the difficulty percent (#639). Exact at 100.
+func _built(amount: int) -> int:
+	return amount * build_pct / 100
+
+
 func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5, skip_id: int = -1) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
 	if not PLACEABLE.has(kind):
@@ -241,7 +261,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	if CatalogueScript.star(kind) > stars:
 		result["reason"] = NEEDS_STARS
 		return result
-	if not GridScript.is_valid_floor(floor_number):
+	if not lot.is_floor(floor_number):
 		result["reason"] = BAD_FLOOR
 		return result
 	var parking := Parking.is_parking(kind)
@@ -260,9 +280,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	elif floor_number < 0 and not parking and CatalogueScript.field(kind, "placement") != CatalogueScript.PLACE_ANYWHERE:
 		result["reason"] = BELOW_GROUND
 		return result
-	if kind == "cathedral":  # floor 100 only, one per tower (#324)
-		if floor_number != 100:
-			result["reason"] = NOT_FLOOR_100
+	if kind == "cathedral":  # the lot's top floor only (100 on Classic), one per tower (#324, #621)
+		if floor_number != lot.top:
+			result["reason"] = NOT_TOP_FLOOR
 			return result
 		if _has_kind(kind):
 			result["reason"] = ONE_CATHEDRAL
@@ -289,11 +309,11 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	if floor_number == 1 and not GROUND_KINDS.has(kind):
 		result["reason"] = LOBBY_FLOOR
 		return result
-	var width: int = CatalogueScript.field(kind, "width")
-	if OutdoorsScript.is_outdoor(kind) and x_left >= 0 and x_left + width <= GridScript.WIDTH_UNITS and not OutdoorsScript.sky_over(floors, floor_number, x_left, width):
+	var width: int = width_of(kind)
+	if OutdoorsScript.is_outdoor(kind) and x_left >= 0 and x_left + width <= lot.width and not OutdoorsScript.sky_over(floors, floor_number, x_left, width):
 		result["reason"] = NOT_OPEN_SKY
 		return result
-	if x_left < 0 or x_left + width > GridScript.WIDTH_UNITS:
+	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
 	if kind == Parking.RAMP_KIND:
@@ -317,7 +337,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		if floors.has_floor(floor_number, column) or kind == "metro":  # the station carries its own floor (#361)
 			continue
 		new_units += 1
-		if floor_number == 1 or floors.has_floor(floor_above(floor_number) if floor_number < 0 else floor_number - 1, column):  # floor 1 rests on the ground; basements rest on the floor above
+		if floor_number == 1 or floors.has_floor(lot.above(floor_number) if floor_number < 0 else floor_number - 1, column):  # floor 1 rests on the ground; basements rest on the floor above
 			supported += 1
 	if floor_number == 1 and not _touches_lobby(grid, floors, x_left, width, skip_id):
 		result["reason"] = NOT_ON_LOBBY
@@ -327,7 +347,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	elif supported < new_units:
 		result["reason"] = OVERHANG
 	result["floor_units"] = new_units
-	result["cost"] = CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = _built(CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	return result
 
 
@@ -340,7 +360,7 @@ func _ground_run(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Ar
 		return run
 	var left: int = span[0]
 	var right: int = span[1]
-	while right + 1 < GridScript.WIDTH_UNITS and _is_ground_shop(grid, right + 1, skip_id, extra):
+	while right + 1 < lot.width and _is_ground_shop(grid, right + 1, skip_id, extra):
 		right += 1
 	while left > 0 and _is_ground_shop(grid, left - 1, skip_id, extra):
 		left -= 1
@@ -372,7 +392,7 @@ func _would_strand(grid: GridScript, floors: FloorsScript, id: int) -> bool:
 ## True when, with room skip_id gone and a ground shop over `extra` ([x_left, x_left + width), or none), a floor-1 shop lies outside the lobby's run.
 func _strands(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Array[int] = []) -> bool:
 	var run := _ground_run(grid, floors, skip_id, extra)
-	for column in GridScript.WIDTH_UNITS:
+	for column in lot.width:
 		if _is_ground_shop(grid, column, skip_id, extra) and (run.is_empty() or column < run[0] or column > run[1]):
 			return true
 	return false
@@ -405,11 +425,11 @@ func place_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at
 		return checked["reason"]
 	if ledger.charge(at_tick, checked["cost"], kind_index) != LedgerScript.OK:
 		return SHORT_OF_FUNDS
-	var width: int = CatalogueScript.field(kind, "width")
+	var width: int = width_of(kind)
 	layout_revision += 1
 	floors.fill_span(floor_number, x_left, x_left + width - 1)
 	if TALL_KINDS.has(kind):
-		var upper := floor_above(floor_number)
+		var upper := lot.above(floor_number)
 		floors.fill_span(upper, x_left, x_left + width - 1)
 		while _id_taken(grid, _next_id) or _id_taken(grid, _next_id + 1):
 			_next_id += 1
@@ -433,7 +453,7 @@ func place_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at
 ## lower on the upper, as basements do (Floors). A centre after the first must touch another centre.
 func _check_place_tall(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
-	var upper := floor_above(floor_number)
+	var upper := lot.above(floor_number)
 	var underground: bool = CatalogueScript.field(kind, "placement") == CatalogueScript.PLACE_UNDERGROUND
 	if underground and floor_number > -2:
 		result["reason"] = NOT_UNDERGROUND
@@ -443,8 +463,8 @@ func _check_place_tall(grid: GridScript, floors: FloorsScript, kind: String, flo
 		if above_reason != OK:
 			result["reason"] = above_reason
 			return result
-	var width: int = CatalogueScript.field(kind, "width")
-	if x_left < 0 or x_left + width > GridScript.WIDTH_UNITS:
+	var width: int = width_of(kind)
+	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
 	if _blocked_by_escalator(kind, floor_number, x_left, width) or _blocked_by_escalator(kind, upper, x_left, width):
@@ -467,12 +487,12 @@ func _check_place_tall(grid: GridScript, floors: FloorsScript, kind: String, flo
 			new_units += 1
 			if level == upper:
 				upper_new += 1
-				if underground and floors.has_floor(floor_above(upper), column):
+				if underground and floors.has_floor(lot.above(upper), column):
 					upper_supported += 1
 			elif not underground and floors.has_floor(floor_number - 1, column):
 				lower_supported += 1  # above ground the lower floor rests on the floor below it
 	result["floor_units"] = new_units
-	result["cost"] = CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = _built(CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	if underground:
 		if upper_new > 0 and upper_supported == 0:
 			result["reason"] = NOTHING_BELOW
@@ -503,7 +523,7 @@ func _tall_above_ground_reason(_kind: String, floor_number: int) -> int:
 		return LOBBY_FLOOR
 	if floor_number < 1:
 		return BELOW_GROUND
-	if floor_above(floor_number) == 0:  # the top floor has no floor above it
+	if lot.above(floor_number) == 0:  # the top floor has no floor above it
 		return BAD_FLOOR
 	return OK
 
@@ -514,8 +534,8 @@ func highest_room_floor(grid: GridScript) -> int:
 	for id in _kind_of:
 		if grid.has_occupant(id):
 			var run_top: int = grid.run_of(id)[0]
-			if TALL_KINDS.has(kind_of(id)) and floor_above(run_top) > run_top:
-				run_top = floor_above(run_top)
+			if TALL_KINDS.has(kind_of(id)) and lot.above(run_top) > run_top:
+				run_top = lot.above(run_top)
 			top = maxi(top, run_top)
 	return top
 
@@ -552,7 +572,8 @@ func unmet_needs(grid: GridScript, id: int) -> Array[String]:
 	var run: Array[int] = grid.run_of(id)
 	for need: Array in CatalogueScript.row(kind).get("needs", []):
 		var found := false
-		if is_link_kind(need[0]):  # a shaft is a link, not a room: it is near when the room is within `floors` of its span (#607)
+		var any_of: Array = need[0] if need[0] is Array else [need[0]]  # one kind, or a list any one of which will do (#359)
+		if not (need[0] is Array) and is_link_kind(need[0]):  # a shaft is a link, not a room: it is near when the room is within `floors` of its span (#607)
 			for shaft: int in _shafts:
 				if kind_of(shaft) != need[0]:
 					continue
@@ -566,14 +587,14 @@ func unmet_needs(grid: GridScript, id: int) -> Array[String]:
 		for other in room_ids():
 			if found:
 				break
-			if is_link_kind(need[0]) or kind_of(other) != need[0] or is_charred(other) or is_cut_off(other) or not grid.has_occupant(other):
+			if is_link_kind(any_of[0]) or not any_of.has(kind_of(other)) or is_charred(other) or is_cut_off(other) or not grid.has_occupant(other):
 				continue
 			var there: Array[int] = grid.run_of(other)
 			if int(need[1]) == CatalogueScript.NEEDS_TOWER or _floors_between(run[0], there[0]) <= (0 if int(need[1]) == CatalogueScript.NEEDS_SAME_FLOOR else int(need[2])):
 				found = true
 				break
 		if not found:
-			missing.append(need[0])
+			missing.append(need[0] if not (need[0] is Array) else " or ".join(PackedStringArray(any_of)))
 	return missing
 
 
@@ -632,13 +653,13 @@ func _has_kind(kind: String) -> bool:
 
 ## True when a cell next to or above or below the room's footprint belongs to a room of the same kind.
 func _touches_centre(grid: GridScript, kind: String, floor_number: int, x_left: int, width: int) -> bool:
-	var upper := floor_above(floor_number)
+	var upper := lot.above(floor_number)
 	for level in [floor_number, upper]:
 		for column in [x_left - 1, x_left + width]:
 			if _same_kind_cell(grid, kind, level, column):
 				return true
 	for column in range(x_left, x_left + width):
-		if _same_kind_cell(grid, kind, floor_above(upper), column) or _same_kind_cell(grid, kind, _floor_below(floor_number), column):
+		if _same_kind_cell(grid, kind, lot.above(upper), column) or _same_kind_cell(grid, kind, _floor_below(floor_number), column):
 			return true
 	return false
 
@@ -696,22 +717,16 @@ func run_of(grid: GridScript, id: int) -> Array[int]:
 	return links_over.run_of(id) if links_over.has_occupant(id) else grid.run_of(id)
 
 
-## The floor above floor_number, or 0 when there is none (floor 100; there is no floor 0).
-static func floor_above(floor_number: int) -> int:
-	if floor_number == -1:
-		return 1
-	if floor_number == GridScript.FLOOR_MAX:
-		return 0
-	return floor_number + 1
+## Sets the lot (#621) and clears the link layers: for a tower being built or loaded, never mid-game.
+func set_lot(for_lot: LotScript) -> void:
+	lot = for_lot
+	links = GridScript.new(lot)
+	links_over = GridScript.new(lot)
 
 
-## The floor below floor_number, or 0 when there is none (B10). B1 is under floor 1; basements run down.
-static func floor_below(floor_number: int) -> int:
-	if floor_number == 1:
-		return -1
-	if floor_number == GridScript.FLOOR_MIN:
-		return 0
-	return floor_number - 1
+## A kind's width on this lot: the catalogue's, except the metro station, which spans the whole floor (#361, #621).
+func width_of(kind: String) -> int:
+	return lot.width if kind == "metro" else int(CatalogueScript.field(kind, "width"))
 
 
 ## How many stairs and escalators the tower holds (they share one limit).
@@ -786,12 +801,12 @@ func _stacks_on(kind: String, level: int, floor_number: int, x_left: int, column
 
 func _check_place_link(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int) -> Dictionary:
 	var result := {"reason": OK, "cost": 0}
-	var upper := floor_above(floor_number)
-	if not GridScript.is_valid_floor(floor_number) or upper == 0:
+	var upper := lot.above(floor_number)
+	if not lot.is_floor(floor_number) or upper == 0:
 		result["reason"] = BAD_FLOOR
 		return result
-	var width: int = CatalogueScript.field(kind, "width")
-	if x_left < 0 or x_left + width > GridScript.WIDTH_UNITS:
+	var width: int = width_of(kind)
+	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
 	for column in range(x_left, x_left + width):
@@ -816,7 +831,7 @@ func _check_place_link(grid: GridScript, floors: FloorsScript, kind: String, flo
 	if _stairs_and_escalators() >= int(CatalogueScript.field(kind, "limit")):
 		result["reason"] = STAIRS_LIMIT
 		return result
-	result["cost"] = CatalogueScript.cost(kind)
+	result["cost"] = _built(CatalogueScript.cost(kind))
 	return result
 
 
@@ -838,12 +853,12 @@ func _place_link(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, a
 	var kind_index: int = CatalogueScript.IDS.find(kind)
 	if ledger.charge(at_tick, checked["cost"], kind_index) != LedgerScript.OK:
 		return SHORT_OF_FUNDS
-	var width: int = CatalogueScript.field(kind, "width")
+	var width: int = width_of(kind)
 	layout_revision += 1
 	while _id_taken(grid, _next_id) or _id_taken(grid, _next_id + 1):
 		_next_id += 1
 	_put_link(_next_id, floor_number, x_left, width)
-	_put_link(_next_id + 1, floor_above(floor_number), x_left, width)
+	_put_link(_next_id + 1, lot.above(floor_number), x_left, width)
 	_set_kind(_next_id, kind_index)
 	_next_id += 2
 	return OK
@@ -874,7 +889,7 @@ static func _level(floor_number: int) -> int:
 
 ## Floors a shaft from bottom to top covers (inclusive; basements count), or 0 if top is not above.
 static func shaft_span(bottom: int, top: int) -> int:
-	if not GridScript.is_valid_floor(bottom) or not GridScript.is_valid_floor(top):
+	if bottom < LotScript.BOTTOM or bottom == 0 or top < LotScript.BOTTOM or top == 0:  # callers check the lot's top
 		return 0
 	return maxi(0, _level(top) - _level(bottom) + 1)
 
@@ -895,12 +910,12 @@ func _shaft_base(id: int) -> int:
 ## Floors holding a shaft's machine rooms (#228): the one above the top stop and the one below the
 ## bottom stop, on the shaft's columns. A shaft whose bottom stop is floor 1 has its lower machine
 ## room in the ground, so it takes no cell (and no B1). The result leaves out a floor that does not exist.
-static func machine_floors(bottom: int, top: int) -> Array[int]:
+static func machine_floors(for_lot: LotScript, bottom: int, top: int) -> Array[int]:
 	var out: Array[int] = []
-	var below := floor_below(bottom) if bottom != 1 else 0
+	var below := for_lot.below(bottom) if bottom != 1 else 0
 	if below != 0:
 		out.append(below)
-	var above := floor_above(top)
+	var above := for_lot.above(top)
 	if above != 0:
 		out.append(above)
 	return out
@@ -914,16 +929,16 @@ func machine_room_at(floor_number: int, column: int) -> bool:
 		if column < int(info[2]) or column >= int(info[2]) + width:
 			continue
 		var top := _floor_at_offset(int(info[1]), int(info[0]) - 1)
-		if machine_floors(int(info[1]), top).has(floor_number):
+		if machine_floors(lot, int(info[1]), top).has(floor_number):
 			return true
 	return false
 
 
 ## The floor offset floors above bottom (basements count, floor 1 follows B1).
-static func _floor_at_offset(bottom: int, offset: int) -> int:
+func _floor_at_offset(bottom: int, offset: int) -> int:
 	var level := bottom
 	for i in offset:
-		level = floor_above(level)
+		level = lot.above(level)
 	return level
 
 
@@ -940,7 +955,7 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 	if not CatalogueScript.IDS.has(kind) or CatalogueScript.field(kind, "placement") != CatalogueScript.PLACE_SHAFT:
 		result["reason"] = UNKNOWN_KIND
 		return result
-	if not GridScript.is_valid_floor(bottom) or not GridScript.is_valid_floor(top):
+	if not lot.is_floor(bottom) or not lot.is_floor(top):
 		result["reason"] = BAD_FLOOR
 		return result
 	if scenario != null and maxi(scenario.refusal(kind, top), scenario.refusal(kind, bottom)) != OK:
@@ -957,19 +972,19 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 	if _shafts.size() >= int(CatalogueScript.field(kind, "limit")):
 		result["reason"] = MAX_SHAFTS
 		return result
-	if (bottom != 1 and floor_below(bottom) == 0) or floor_above(top) == 0:
+	if (bottom != 1 and lot.below(bottom) == 0) or lot.above(top) == 0:
 		result["reason"] = NO_MACHINE_ROOM
 		return result
-	var width: int = CatalogueScript.field(kind, "width")
-	if x_left < 0 or x_left + width > GridScript.WIDTH_UNITS:
+	var width: int = width_of(kind)
+	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
 	var stops: Array[int] = []
 	var level := bottom
 	for i in span:
 		stops.append(level)
-		level = floor_above(level)
-	var machines := machine_floors(bottom, top)
+		level = lot.above(level)
+	var machines := machine_floors(lot, bottom, top)
 	for column in range(x_left, x_left + width):
 		for stop: int in stops:
 			if floors.has_shaft(stop, column):
@@ -998,7 +1013,7 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 				result["reason"] = NO_FLOOR_FOR_SHAFT
 				return result
 	result["floor_units"] = new_units
-	result["cost"] = (CatalogueScript.cost(kind) if priced else 0) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = _built((CatalogueScript.cost(kind) if priced else 0) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	return result
 
 
@@ -1008,7 +1023,7 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 func _rests_on_floor(floors: FloorsScript, cells: Array[int], cell: int, column: int) -> bool:
 	if cell == 1:
 		return true
-	var support := floor_below(cell) if cell > 1 else floor_above(cell)
+	var support := lot.below(cell) if cell > 1 else lot.above(cell)
 	return floors.has_floor(support, column) or cells.has(support)
 
 
@@ -1025,7 +1040,7 @@ func place_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, a
 	if ledger.charge(at_tick, checked["cost"], kind_index) != LedgerScript.OK:
 		return SHORT_OF_FUNDS
 	var span: int = checked["span"]
-	var width: int = CatalogueScript.field(kind, "width")
+	var width: int = width_of(kind)
 	layout_revision += 1
 	_fill_shaft_floors(floors, bottom, top, x_left, width)
 	var clear := false
@@ -1041,7 +1056,7 @@ func place_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, a
 		links.place(_next_id + i, level, x_left, width)
 		for column in range(x_left, x_left + width):
 			floors.mark_shaft(level, column)
-		level = floor_above(level)
+		level = lot.above(level)
 	_set_kind(_next_id, kind_index)
 	_shafts[_next_id] = [span, bottom, x_left, [] as Array[int], _next_id]
 	_next_id += span
@@ -1050,11 +1065,11 @@ func place_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, a
 
 ## Builds the floor units missing under a shaft's stops and machine rooms (already priced).
 func _fill_shaft_floors(floors: FloorsScript, bottom: int, top: int, x_left: int, width: int) -> void:
-	var cells: Array[int] = machine_floors(bottom, top)
+	var cells: Array[int] = machine_floors(lot, bottom, top)
 	var level := bottom
 	for i in shaft_span(bottom, top):
 		cells.append(level)
-		level = floor_above(level)
+		level = lot.above(level)
 	for cell: int in cells:
 		floors.fill_span(cell, x_left, x_left + width - 1)
 
@@ -1066,7 +1081,7 @@ func _put_shaft_cells(grid: GridScript, floors: FloorsScript, base: int, bottom:
 		links.place(base + i, level, x_left, width)
 		for column in range(x_left, x_left + width):
 			floors.mark_shaft(level, column)
-		level = floor_above(level)
+		level = lot.above(level)
 
 
 func _clear_shaft_cells(grid: GridScript, floors: FloorsScript, base: int, bottom: int, span: int, x_left: int, width: int) -> void:
@@ -1075,12 +1090,12 @@ func _clear_shaft_cells(grid: GridScript, floors: FloorsScript, base: int, botto
 		links.remove(base + i)
 		for column in range(x_left, x_left + width):
 			floors.mark_shaft(level, column, false)
-		level = floor_above(level)
+		level = lot.above(level)
 
 
 ## True when floor lies within the shaft's span.
 func _in_shaft_span(info: Array, floor_number: int) -> bool:
-	if not GridScript.is_valid_floor(floor_number):
+	if not lot.is_floor(floor_number):
 		return false
 	var offset := _level(floor_number) - _level(info[1])
 	return offset >= 0 and offset < int(info[0])
@@ -1096,7 +1111,7 @@ func resize_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 		return NOTHING_THERE
 	var info: Array = _shafts[id]
 	var kind: String = kind_of(id)
-	var width: int = CatalogueScript.field(kind, "width")
+	var width: int = width_of(kind)
 	var old_span: int = info[0]
 	var old_bottom: int = info[1]
 	var x_left: int = info[2]
@@ -1146,16 +1161,12 @@ func resize_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 			_riders[n] = []
 			_stops[n] = []
 			CarsScript.idle(car)
-	for n in range(_queue.size() - 1, -1, -1):
-		if _queue[n][1] == id and not is_stop(id, _queue[n][2]):
-			_queue_ids.erase(_queue[n][0])
-			_left_queue(_queue[n][0])
-			_queue.remove_at(n)
+	_drop_queued(id, func(entry: Array) -> bool: return not is_stop(id, entry[2]))
 	for n in range(_calls.size() - 1, -1, -1):
 		if _calls[n][CarsScript.CALL_SHAFT] == id:
 			_calls[n][CarsScript.CALL_CAR] = -1
 			if not is_stop(id, _calls[n][CarsScript.CALL_FLOOR]):
-				_calls.remove_at(n)
+				_remove_call(n)
 	return OK
 
 
@@ -1208,7 +1219,7 @@ func add_car(ledger: LedgerScript, at_tick: int, stars: int, shaft_id: int, home
 	if not is_stop(shaft_id, home):
 		return BAD_HOME_FLOOR
 	var car_index: int = CatalogueScript.IDS.find(shaft_kind.replace("_shaft", "_car"))
-	if ledger.charge(at_tick, int(CatalogueScript.field(CatalogueScript.IDS[car_index], "cost")), car_index) != LedgerScript.OK:
+	if ledger.charge(at_tick, _built(int(CatalogueScript.field(CatalogueScript.IDS[car_index], "cost"))), car_index) != LedgerScript.OK:
 		return SHORT_OF_FUNDS
 	_cars.append([shaft_id, home, home, 0, 0, 0, 0, 0, 0])
 	_riders.append([])
@@ -1309,12 +1320,8 @@ func set_shaft_stop(id: int, floor_number: int, on: bool) -> int:
 		off.sort()
 		for n in range(_calls.size() - 1, -1, -1):
 			if _calls[n][CarsScript.CALL_SHAFT] == id and _calls[n][CarsScript.CALL_FLOOR] == floor_number:
-				_calls.remove_at(n)
-		for n in range(_queue.size() - 1, -1, -1):
-			if _queue[n][1] == id and _queue[n][2] == floor_number:
-				_queue_ids.erase(_queue[n][0])
-				_left_queue(_queue[n][0])
-				_queue.remove_at(n)
+				_remove_call(n)
+		_drop_queued(id, func(entry: Array) -> bool: return entry[2] == floor_number)
 	return OK
 
 
@@ -1348,14 +1355,47 @@ func _drop_car(n: int) -> void:
 func place_call(shaft_id: int, floor_number: int, dir: int) -> int:
 	if not is_stop(shaft_id, floor_number):
 		return NOT_A_STOP
-	var stops := stops_of(shaft_id)
-	if (dir != CarsScript.UP and dir != CarsScript.DOWN) or (dir == CarsScript.UP and floor_number == stops[-1]) or (dir == CarsScript.DOWN and floor_number == stops[0]):
+	if (dir != CarsScript.UP and dir != CarsScript.DOWN) or not _stop_beyond(shaft_id, floor_number, dir):
 		return BAD_CALL
-	for call: Array in _calls:
-		if call[CarsScript.CALL_SHAFT] == shaft_id and call[CarsScript.CALL_FLOOR] == floor_number and call[CarsScript.CALL_DIR] == dir:
-			return OK
+	var key := _hall_key(shaft_id, floor_number, dir)
+	if _call_count.has(key):
+		return OK
 	_calls.append([shaft_id, floor_number, dir, -1])
+	_call_count[key] = 1
 	return OK
+
+
+## Removes hall call n (an index into _calls), keeping _call_count in step.
+func _remove_call(n: int) -> void:
+	var call: Array = _calls[n]
+	var key := _hall_key(call[CarsScript.CALL_SHAFT], call[CarsScript.CALL_FLOOR], call[CarsScript.CALL_DIR])
+	var left: int = int(_call_count.get(key, 0)) - 1
+	if left > 0:
+		_call_count[key] = left
+	else:
+		_call_count.erase(key)
+	_calls.remove_at(n)
+
+
+## Rebuilds _call_count from _calls (after a load).
+func _reindex_calls() -> void:
+	_call_count = {}
+	for call: Array in _calls:
+		var key := _hall_key(call[CarsScript.CALL_SHAFT], call[CarsScript.CALL_FLOOR], call[CarsScript.CALL_DIR])
+		_call_count[key] = int(_call_count.get(key, 0)) + 1
+
+
+## True when a shaft stops somewhere past floor_number going dir (UP or DOWN): place_call's test for the top and
+## bottom stops, without building stops_of for every call (#638).
+func _stop_beyond(id: int, floor_number: int, dir: int) -> bool:
+	var level := floor_number
+	for _i in int(_shafts[id][0]):
+		level = lot.above(level) if dir == CarsScript.UP else lot.below(level)
+		if level == 0 or not _in_shaft_span(_shafts[id], level):
+			return false
+		if is_stop(id, level):
+			return true
+	return false
 
 
 ## Puts a person in the hall queue of a shaft at a floor, bound for dest_floor (a person counts
@@ -1367,12 +1407,13 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 		return NOT_A_STOP
 	if floor_number == dest_floor:
 		return BAD_CALL
-	if _queue_ids.has(person_id):
+	if _queue.has(person_id):
 		return BAD_CALL
 	var result := place_call(shaft_id, floor_number, CarsScript.dir_to(floor_number, dest_floor))
 	if result == OK:
-		_queue.append([person_id, shaft_id, floor_number, dest_floor])
-		_queue_ids[person_id] = true
+		var entry: Array = [person_id, shaft_id, floor_number, dest_floor]
+		_queue[person_id] = entry
+		_index_entry(entry)
 		if rush_report != null:
 			rush_report.on_join(person_id, shaft_id)
 	return result
@@ -1382,6 +1423,77 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 func _left_queue(person_id: int) -> void:
 	if rush_report != null:
 		rush_report.on_leave(person_id)
+
+
+## Drops the queued people of a shaft for whom drop(entry) is true, latest arrival first, then rebuilds the
+## hall index. Only layout edits drop people this way, so a full pass is fine.
+func _drop_queued(shaft_id: int, drop: Callable) -> void:
+	var entries: Array = _queue.values()
+	var dropped := false
+	for n in range(entries.size() - 1, -1, -1):
+		var entry: Array = entries[n]
+		if entry[1] == shaft_id and drop.call(entry):
+			_queue.erase(entry[0])
+			_left_queue(entry[0])
+			dropped = true
+	if dropped:
+		_reindex_queue()
+
+
+## Key of the hall queue of a shaft at a floor in one direction (UP or DOWN) in _halls.
+static func _hall_key(shaft_id: int, floor_number: int, dir: int) -> int:
+	return (shaft_id * 1000 + floor_number + 500) * 2 + (1 if dir > 0 else 0)
+
+
+## Adds a queue entry, the latest arrival, to the hall index.
+func _index_entry(entry: Array) -> void:
+	var key := _hall_key(entry[1], entry[2], CarsScript.dir_to(entry[2], entry[3]))
+	if not _halls.has(key):
+		_halls[key] = []
+	_halls[key].append(entry)
+	_queue_serial[entry[0]] = _next_serial
+	_next_serial += 1
+
+
+## Rebuilds the hall index from _queue (after a load or a layout edit).
+func _reindex_queue() -> void:
+	_halls = {}
+	_queue_serial = {}
+	_next_serial = 0
+	for entry: Array in _queue.values():
+		_index_entry(entry)
+
+
+## The people queued at a shaft's floor going one way (UP or DOWN), in arrival order: the index's own array,
+## so read it, don't change it (take_from_hall boards from it).
+func hall(shaft_id: int, floor_number: int, dir: int) -> Array:
+	return _halls.get(_hall_key(shaft_id, floor_number, dir), [])
+
+
+## The direction of the first person to arrive of those queued at a shaft's floor, or 0 when none is.
+func first_queued_dir(shaft_id: int, floor_number: int) -> int:
+	var up := hall(shaft_id, floor_number, CarsScript.UP)
+	var down := hall(shaft_id, floor_number, CarsScript.DOWN)
+	if up.is_empty():
+		return 0 if down.is_empty() else CarsScript.DOWN
+	if down.is_empty():
+		return CarsScript.UP
+	return CarsScript.UP if int(_queue_serial[up[0][0]]) < int(_queue_serial[down[0][0]]) else CarsScript.DOWN
+
+
+## Takes the first count people (they boarded) off a shaft's hall queue going one way.
+func take_from_hall(shaft_id: int, floor_number: int, dir: int, count: int) -> void:
+	if count <= 0:
+		return
+	var key := _hall_key(shaft_id, floor_number, dir)
+	var waiting: Array = _halls[key]
+	for i in count:
+		_queue.erase(waiting[i][0])
+		_queue_serial.erase(waiting[i][0])
+	if count >= waiting.size():
+		_halls.erase(key)
+	else:
+		_halls[key] = waiting.slice(count)
 
 
 ## Makes a floor a stop for car n's riders (no duplicates). Refuses a bad car or a non-stop.
@@ -1412,19 +1524,18 @@ func take_alighted() -> Array:
 ## Ids of people waiting in hall queues, in arrival order.
 func queued_ids() -> Array[int]:
 	var ids: Array[int] = []
-	for entry: Array in _queue:
-		ids.append(entry[0])
+	ids.assign(_queue.keys())
 	return ids
 
 
 ## Length of the hall queue each queued person stands in (same shaft and floor), as {person id: length} (#191).
 func queue_lengths() -> Dictionary:
 	var per_hall: Dictionary = {}
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		var key: int = int(entry[1]) * 1000 + int(entry[2]) + 500  # the offset keeps keys unique across basement floors
 		per_hall[key] = int(per_hall.get(key, 0)) + 1
 	var out: Dictionary = {}
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		out[entry[0]] = per_hall[int(entry[1]) * 1000 + int(entry[2]) + 500]
 	return out
 
@@ -1441,7 +1552,7 @@ func passenger_shaft_count() -> int:
 ## People waiting at a shaft's floor, in arrival order.
 func queue_at(shaft_id: int, floor_number: int) -> Array[int]:
 	var ids: Array[int] = []
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		if entry[1] == shaft_id and entry[2] == floor_number:
 			ids.append(entry[0])
 	return ids
@@ -1465,7 +1576,7 @@ func eject_riders(car_index: int) -> Array[int]:
 ## People waiting in a hall queue on a floor, any shaft, in arrival order.
 func queued_on_floor(floor_number: int) -> Array[int]:
 	var ids: Array[int] = []
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		if entry[2] == floor_number:
 			ids.append(entry[0])
 	return ids
@@ -1555,7 +1666,17 @@ func waiting_keys() -> Array[int]:
 
 ## True when the person is queued for a car or riding one.
 func in_elevator(person_id: int) -> bool:
-	return car_floor_of(person_id) != 0 or queued_ids().has(person_id)
+	return _queue.has(person_id) or car_floor_of(person_id) != 0
+
+
+## Everyone queued for a car or riding one, as a Dictionary keyed by person id (test it with has()): in_elevator for
+## many people at the cost of one pass. A queued person's value is their queue entry, a rider's true.
+func elevator_people() -> Dictionary:
+	var out: Dictionary = _queue.duplicate()
+	for riders: Array in _riders:
+		for rider: Array in riders:
+			out[rider[0]] = true
+	return out
 
 
 ## The floor of the car this person rides, or 0 when they are not riding.
@@ -1577,7 +1698,7 @@ func stops_of(id: int) -> Array[int]:
 	for i in int(_shafts[id][0]):
 		if not off.has(level) and _express_ok(id, level):
 			stops.append(level)
-		level = floor_above(level)
+		level = lot.above(level)
 	return stops
 
 
@@ -1602,16 +1723,12 @@ func _remove_occupants(grid: GridScript, floors: FloorsScript, id: int) -> void:
 				_drop_car(n)
 		for n in range(_calls.size() - 1, -1, -1):
 			if _calls[n][CarsScript.CALL_SHAFT] == id:
-				_calls.remove_at(n)
-		for n in range(_queue.size() - 1, -1, -1):
-			if _queue[n][1] == id:
-				_queue_ids.erase(_queue[n][0])
-				_left_queue(_queue[n][0])
-				_queue.remove_at(n)
+				_remove_call(n)
+		_drop_queued(id, func(_entry: Array) -> bool: return true)
 		for i in int(info[0]):
 			for column in range(info[2], info[2] + width):
 				floors.mark_shaft(level, column, false)
-			level = floor_above(level)
+			level = lot.above(level)
 		_shafts.erase(id)
 		_schedules.erase(id)
 
@@ -1681,7 +1798,7 @@ func check_bulldoze(grid: GridScript, floors: FloorsScript, floor_number: int, x
 ## no room is. Returns the same as check_bulldoze.
 func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x: int, links_first: bool) -> Dictionary:
 	var result := {"reason": OK, "refund": 0, "room_id": 0, "occupants": 0}
-	if not GridScript.is_valid_floor(floor_number):
+	if not lot.is_floor(floor_number):
 		result["reason"] = BAD_FLOOR
 		return result
 	var link_id := links.cell_at(floor_number, x)
@@ -1757,14 +1874,14 @@ func floors_of(grid: GridScript, id: int) -> Array[int]:
 		var level: int = _shafts[id][1]
 		for _i in int(_shafts[id][0]):
 			out.append(level)
-			level = floor_above(level)
+			level = lot.above(level)
 		return out
 	var run := run_of(grid, id)
 	if run.is_empty():
 		return out
 	out.append(run[0])
 	if is_stair_kind(kind_of(id)) or TALL_KINDS.has(kind_of(id)):
-		var above := floor_above(run[0])
+		var above := lot.above(run[0])
 		if above != 0:
 			out.append(above)
 	return out
@@ -1790,7 +1907,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 		result["reason"] = SAME_KIND
 		return result
 	result["refund"] = removal["refund"]
-	var after: GridScript = GridScript.new()
+	var after: GridScript = GridScript.new(grid.lot)
 	after.load_ints(grid.state_ints())
 	if not is_link_kind(kind_of(id)):
 		after.remove(id)
@@ -1803,7 +1920,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 	if placed["reason"] == OK and floor_number == 1:
 		var span: Array[int] = []  # the new room counts as a ground shop in the post-replace layout (#561)
 		if GROUND_KINDS.has(kind):
-			span = [x_left, x_left + int(CatalogueScript.field(kind, "width"))] as Array[int]
+			span = [x_left, x_left + width_of(kind)] as Array[int]
 		if _strands(grid, floors, id, span):
 			placed["reason"] = STRANDS_SHOPS
 	if placed["reason"] != OK:
@@ -1832,7 +1949,7 @@ func replace_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 	charred.erase(id)
 	_sold.erase(id)
 	layout_revision += 1
-	var width: int = CatalogueScript.field(kind, "width")
+	var width: int = width_of(kind)
 	floors.fill_span(floor_number, x_left, x_left + width - 1)
 	while _id_taken(grid, _next_id):
 		_next_id += 1
@@ -1973,7 +2090,7 @@ func split(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_tick
 
 ## Puts a room of kind on the grid at (floor, x_left) over floor units that already stand; returns its new id.
 func _place_unit(grid: GridScript, kind: String, floor_number: int, x_left: int) -> int:
-	var width: int = CatalogueScript.field(kind, "width")
+	var width: int = width_of(kind)
 	while _id_taken(grid, _next_id):
 		_next_id += 1
 	grid.place(_next_id, floor_number, x_left, width)
@@ -2005,7 +2122,7 @@ func state_ints() -> Array[int]:
 	for call: Array in _calls:
 		ints.append_array(call as Array[int])
 	ints.append(_queue.size())
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		ints.append_array(entry as Array[int])
 	for n in _cars.size():
 		ints.append_array([_heading[n], _stops[n].size()] as Array[int])
@@ -2057,12 +2174,13 @@ func load_ints(ints: Array) -> bool:
 	for i in range(ints[at]):
 		_calls.append(ints.slice(at + 1 + 4 * i, at + 5 + 4 * i))
 	at += 1 + 4 * _calls.size()
-	_queue = []
-	_queue_ids = {}
+	_reindex_calls()
+	_queue = {}
 	for i in range(ints[at]):
-		_queue.append(ints.slice(at + 1 + 4 * i, at + 5 + 4 * i))
-		_queue_ids[_queue[-1][0]] = true
-	at += 1 + 4 * _queue.size()
+		var entry: Array = ints.slice(at + 1 + 4 * i, at + 5 + 4 * i)
+		_queue[entry[0]] = entry
+	at += 1 + 4 * ints[at]
+	_reindex_queue()
 	_riders = []
 	_stops = []
 	_heading = []
@@ -2090,6 +2208,7 @@ func load_ints(ints: Array) -> bool:
 
 ## True when ints is a valid state_ints() result. With a grid, every room must be placed in it.
 static func valid_ints(ints: Array, grid: GridScript) -> bool:
+	var for_lot: LotScript = grid.lot if grid != null else LotScript.new()
 	for value in ints:
 		if typeof(value) != TYPE_INT:
 			return false
@@ -2106,7 +2225,7 @@ static func valid_ints(ints: Array, grid: GridScript) -> bool:
 			return false
 		var base: int = ints[at + 4]
 		var span: int = ints[at + 1]
-		if ints[at] < 1 or base < 1 or span < 1 or span > GridScript.FLOOR_COUNT or not GridScript.is_valid_floor(ints[at + 2]):
+		if ints[at] < 1 or base < 1 or span < 1 or span > for_lot.count or not for_lot.is_floor(ints[at + 2]):
 			return false
 		shaft_tops.append(base + span - 1)
 		shaft_ids[ints[at]] = true
@@ -2145,10 +2264,10 @@ static func valid_ints(ints: Array, grid: GridScript) -> bool:
 	var link_end: int = at + 1 + ints[at]
 	if ints[link_end] < 0 or link_end + 1 + ints[link_end] != ints.size():
 		return false
-	var link_grid := GridScript.new()
+	var link_grid := GridScript.new(for_lot)
 	if not link_grid.load_ints(ints.slice(at + 1, link_end)):
 		return false
-	var over_grid := GridScript.new()
+	var over_grid := GridScript.new(for_lot)
 	if not over_grid.load_ints(ints.slice(link_end + 1)):
 		return false
 	if grid != null:

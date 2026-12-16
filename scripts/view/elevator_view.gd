@@ -75,7 +75,7 @@ static func shafts(tower: Object) -> Array[Dictionary]:
 ## Shown is the figures drawn, at most MAX_QUEUE_FIGURES; label is the overflow count.
 static func queues(tower: Object, shaft_list: Array[Dictionary] = []) -> Array[Dictionary]:
 	var counts: Dictionary = {}  # [shaft id, floor, dir] -> count (reads the sim's queue only)
-	for entry: Array in tower.rooms._queue:
+	for entry: Array in tower.rooms._queue.values():
 		var key := [entry[1], entry[2], CarsScript.dir_to(entry[2], entry[3])]
 		counts[key] = int(counts.get(key, 0)) + 1
 	var by_id: Dictionary = {}

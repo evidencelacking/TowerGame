@@ -46,6 +46,7 @@ const FIELDS := 3  ## Ints per burning room.
 const HEADER := 5  ## Ints before the burning rooms.
 const REPAIR_PERCENT := 50  ## Repairing a charred room costs this percent of its build cost (owner ruling, #373).
 
+var enabled: bool = true  ## Custom toggle (#639): off, no fire starts of its own. Set by Tower, not saved.
 var chance_pct: int = 100  ## Difficulty (#380): percent of the fire chance. Set by Tower, not saved.
 var cost_pct: int = 100  ## Difficulty (#380): percent of the rescue cost. Set by Tower, not saved.
 var _rooms: Rooms
@@ -108,7 +109,7 @@ static func _grouped(amount: int) -> String:
 
 
 func _gate() -> int:
-	return chance(_rooms) * chance_pct / 100
+	return chance(_rooms) * chance_pct / 100 if enabled else 0
 
 
 ## The chance now: the fire's odds with a security office, none without.
@@ -295,7 +296,7 @@ func _neighbours(id: int, grid: GridScript) -> Array[int]:
 	var floors := _rooms.floors_of(grid, id)
 	found.append(_rooms.room_of(grid.cell_at(run[0], run[1] - 1)))
 	found.append(_rooms.room_of(grid.cell_at(run[0], run[1] + run[2])))
-	var above := Rooms.floor_above(floors[floors.size() - 1])
+	var above := grid.lot.above(floors[floors.size() - 1])
 	found.append(_rooms.room_of(grid.cell_at(above, run[1])) if above != 0 else 0)
 	return found
 

@@ -9,6 +9,7 @@ extends RefCounted
 const Rng := preload("res://scripts/sim/sim_rng.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
 const Grid := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const SynergyScript := preload("res://scripts/sim/synergy.gd")
 const FinanceScript := preload("res://scripts/sim/finance.gd")
@@ -31,6 +32,7 @@ const RentScript := preload("res://scripts/sim/rent.gd")
 const LooksScript := preload("res://scripts/sim/looks.gd")
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
+const StoryArcsScript := preload("res://scripts/sim/story_arcs.gd")
 const RunningCostsScript := preload("res://scripts/sim/running_costs.gd")
 const ComplaintsScript := preload("res://scripts/sim/complaints.gd")
 const CommerceScript := preload("res://scripts/sim/commerce.gd")
@@ -51,6 +53,7 @@ const HospitalScript := preload("res://scripts/sim/hospital.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const LifeScript := preload("res://scripts/sim/life.gd")
+const SolarScript := preload("res://scripts/sim/solar.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const PipeScript := preload("res://scripts/sim/pipe.gd")
 const StallScript := preload("res://scripts/sim/stall.gd")
@@ -120,7 +123,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 70  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 74  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -142,11 +145,14 @@ const FOURTH_AT := 1  ## fourth.tick's retry for room to open its card (#552).
 const NEW_YEAR_AT := 9  ## new_year.tick's scan of the hotel for rooms still dirty on New Year's Day (#541).
 
 var tick: int = 0
+## The lot (#621, Lot): the tower's width and top floor, fixed when the tower is built and saved with it. Grid, floors and
+## rooms share it. The view reads lot.width, lot.top and lot.sky_floors.
+var lot := LotScript.new()
 var rng := Rng.new()
 var clock := Clock.new()
-var grid := Grid.new()
+var grid := Grid.new(lot)
 var ledger := LedgerScript.new()
-var floors := FloorsScript.new()
+var floors := FloorsScript.new(lot)
 var rooms := RoomsScript.new()
 ## Refusals and notable events, for the message log (see Messages).
 var messages := MessagesScript.new()
@@ -168,6 +174,8 @@ var evaluation := EvaluationScript.new()
 var word_of_mouth := WordOfMouthScript.new()
 ## Rent level per room and quarterly rent collection (see Rent). Saved: the non-default levels.
 var rent := RentScript.new(rooms)
+var story_arcs := StoryArcsScript.new()  ## Tenant stories (#631): short named stories over game weeks, built on life events and requests; its own seeded stream. Saved.
+var solar := SolarScript.new()  ## The solar roofs' rain share of the quarter (#609). Saved.
 var tenant_requests := TenantRequestsScript.new()  ## Tenant requests (#584): a long-standing tenant asks for a cafe, quiet, a parking space; its own seeded stream. Saved.
 var rush_report := RushReportScript.new(people, messages)  ## The rush-hour report card (#582): per-shaft counters of the rush under way and the last of each kind. Saved.
 var looks := LooksScript.new()  ## The look the player chose per room (#516). Saved; the view reads it.
@@ -229,6 +237,11 @@ var unlock_all: bool = false
 var cheated: bool = false
 ## The difficulty preset (#380, Difficulty): fixed when the tower is built, saved with it. Normal changes nothing.
 var difficulty: int = DifficultyScript.DEFAULT
+## Custom's values (#639, Difficulty.valid_custom): the 13 knobs when the preset is Custom, empty for any other. Saved.
+var custom: Array[int] = []
+## The sandbox mark (#639): unlimited money. Set when the tower is built, saved, and never cleared. A sandbox tower does
+## not count for scenarios, like a Custom one.
+var sandbox: bool = false
 ## The scenario this tower plays (#583, Scenario): none unless started by the new-game screen. Saved with the tower.
 var scenario := ScenarioScript.new()
 
@@ -245,11 +258,17 @@ var _reach_layout: int = -1
 var _parking_key: Array = []  ## The tick and layout revisions _parking_working was found at.
 
 
-func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT) -> void:
+## lot_id is a Lot preset (#621); an unknown one builds Classic.
+func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT, lot_id: int = LotScript.CLASSIC, custom_values: Array[int] = [], sandbox_on: bool = false) -> void:
+	if lot_id != LotScript.CLASSIC:
+		_set_lot(LotScript.new(lot_id))  # before anything below takes the grid
+	else:
+		rooms.lot = lot  # the grid and floors were built on it; the rooms' empty link layers are Classic already
 	rng.reseed(seed_value)
 	names.name_seed = seed_value
 	events.reseed(seed_value)
 	tenant_requests.reseed(seed_value)
+	story_arcs.reseed(seed_value)
 	fire.reseed(seed_value)
 	vip.reseed(seed_value)
 	threat.reseed(seed_value)
@@ -270,8 +289,11 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	parcels.grades = grades
 	people.noter = rooms.note_changed
 	events.kinds = [fire.kind(), threat.kind(), vip.kind(), pipe.kind(), stall.kind(), festival.kind(), parade.kind(), fourth.kind()] as Array[Dictionary]  # the VIP, pipe, stall and festival cards are manual: never rolled, so they shift no draw
-	ledger = LedgerScript.new(DifficultyScript.scale(starting_funds, preset, DifficultyScript.FUNDS))
-	set_difficulty(preset)
+	sandbox = sandbox_on
+	set_difficulty(preset, custom_values)
+	scenario.counts = counts_for_scenarios()
+	ledger = LedgerScript.new(DifficultyScript.SANDBOX_FUNDS if sandbox else DifficultyScript.scale_value(starting_funds, DifficultyScript.value(difficulty, custom, DifficultyScript.FUNDS)))
+	set_difficulty(preset, custom_values)  # again: the ledger exists now
 	rooms.floors = floors
 	rooms.scenario = scenario
 	word_of_mouth.attach(grades, rooms, grid, people)
@@ -293,13 +315,24 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	people.lunch_room = commerce.lunch_room_of
 
 
+## Hands a lot to the grid, floors and rooms (#621), emptying them: only while the tower is built or loaded.
+func _set_lot(for_lot: LotScript) -> void:
+	lot = for_lot
+	grid = Grid.new(lot)
+	floors.set_lot(lot)
+	rooms.set_lot(lot)
+
+
 ## Applies a difficulty preset (#380): hands each scaled knob its percent and refreshes the event cards, whose prices and
 ## odds read them. An unknown preset is Normal. Never scales stars, ranks, unlock order, structure or the clock.
-func set_difficulty(preset: int) -> void:
+func set_difficulty(preset: int, custom_values: Array[int] = []) -> void:
 	difficulty = preset if DifficultyScript.is_valid(preset) else DifficultyScript.DEFAULT
-	ledger.income_pct = DifficultyScript.percent(difficulty, DifficultyScript.INCOME)
-	var chance := DifficultyScript.percent(difficulty, DifficultyScript.CHANCE)
-	var cost := DifficultyScript.percent(difficulty, DifficultyScript.COST)
+	custom = DifficultyScript.clamp_custom(custom_values) if difficulty == DifficultyScript.CUSTOM else ([] as Array[int])
+	var income := _knob(DifficultyScript.INCOME)
+	if ledger != null:
+		ledger.income_pct = income
+	var chance := _knob(DifficultyScript.CHANCE)
+	var cost := _knob(DifficultyScript.COST)
 	fire.chance_pct = chance
 	fire.cost_pct = cost
 	threat.chance_pct = chance
@@ -307,11 +340,41 @@ func set_difficulty(preset: int) -> void:
 	stall.chance_pct = chance
 	stall.cost_pct = cost
 	pipe.cost_pct = cost
-	mood.step_pct = DifficultyScript.percent(difficulty, DifficultyScript.MOOD)
+	mood.step_pct = _knob(DifficultyScript.MOOD)
+	var build := _knob(DifficultyScript.BUILD)
+	rooms.build_pct = build
+	floors.build_pct = build
+	var patience := _knob(DifficultyScript.PATIENCE)
+	mood.leave_days = DifficultyScript.days(MoodScript.LEAVE_DAYS, patience)
+	evaluation.leave_days = mood.leave_days
+	evaluation.red_limit = DifficultyScript.days(EvaluationScript.OFFICE_RED_DAYS, patience)
+	trips.queue_pct = _knob(DifficultyScript.ELEVATOR)
+	var pace := _knob(DifficultyScript.PACE)
+	demands.gap_pct = pace
+	vip.gap_pct = pace
+	stall.enabled = _knob(DifficultyScript.STALLS) == 1
+	pests.enabled = _knob(DifficultyScript.PESTS) == 1
+	fire.enabled = _knob(DifficultyScript.FIRE) == 1
+	threat.enabled = _knob(DifficultyScript.BOMBS) == 1
 	for def: Dictionary in [fire.kind(), threat.kind(), pipe.kind(), stall.kind()]:
 		for i in events.kinds.size():
 			if events.kinds[i]["id"] == def["id"]:
 				events.kinds[i] = def  # only the cards whose prices or odds moved: a test may register its own kinds
+
+
+## A difficulty knob at this tower's preset and Custom values (#639).
+func _knob(knob: String) -> int:
+	return DifficultyScript.value(difficulty, custom, knob)
+
+
+## "Custom", "Sandbox", "Custom sandbox" or "" for a plain preset: shown by the HUD, the save list and the scenario results.
+func mode_label() -> String:
+	return DifficultyScript.mode_label(difficulty, sandbox)
+
+
+## True for a tower whose scenario results count: not Custom, not sandbox (#639).
+func counts_for_scenarios() -> bool:
+	return DifficultyScript.counts_for_scenarios(difficulty, sandbox)
 
 
 ## Queues a command for a future tick. Returns false (and queues nothing) if that tick has
@@ -439,7 +502,7 @@ func char_room(id: int) -> void:
 ## Repairs the charred room covering a cell, paying Fire.repair_cost. Returns OK or a reason code
 ## (NOTHING_THERE, NOT_CHARRED, SHORT_OF_FUNDS), changing nothing on a refusal.
 func repair_room(floor_number: int, x: int) -> int:
-	if not Grid.is_valid_floor(floor_number):
+	if not grid.is_floor(floor_number):
 		return RoomsScript.BAD_FLOOR
 	var id := rooms.room_of(grid.cell_at(floor_number, x))
 	if id == 0:
@@ -504,6 +567,8 @@ func _parking_spaces() -> int:
 
 func step() -> void:
 	tick += 1
+	if sandbox and ledger.balance < DifficultyScript.SANDBOX_FUNDS / 2:  # unlimited money (#639): a top-up, never refused
+		ledger.refund(tick, DifficultyScript.SANDBOX_FUNDS - ledger.balance, 0)
 	_apply_due_commands()
 	_run_systems()
 
@@ -750,7 +815,9 @@ func _note_refusal(code: int, detail: int) -> bool:
 func _run_systems() -> void:
 	clock.advance()
 	rush_report.tick(clock, tick)
+	tenant_requests.extra_open = story_arcs.ask_open_count()
 	tenant_requests.tick(clock, stars, rooms, grid, hotel, people, demands, events, ledger, messages, tick)
+	story_arcs.tick(self)
 	weather.tick(clock)
 	shut_outdoors()
 	if WeatherScript.flypast_opens(clock):
@@ -793,6 +860,8 @@ func _run_systems() -> void:
 		var running := RunningCostsScript.charge(rooms, floors, ledger, tick, clock.quarter())
 		if rent_income > 0 or running > 0:
 			messages.add(tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
+		solar.settle(rooms, grid, ledger, tick, clock.quarter(), running)  # solar roofs cut the running costs (#609)
+	solar.tick(clock, weather.is_raining(clock))
 	trips.tick(clock, floors, rooms, grid, people)
 	if trips.blocked_transfers > 0:  # a trip that needs a second transfer has no route: warn once a day
 		if not messages.recent(MessagesScript.TRIP_UNREACHABLE, tick - TripsScript.WARN_EVERY_TICKS + 1):
@@ -861,7 +930,7 @@ func unlocked_stars() -> int:
 ## The wedding's per-tick step (#33). cathedral_ready scans the rooms, so it is read only on a day boundary and on the wedding day.
 func run_wedding() -> void:
 	if wedding.is_scheduled() or wedding.is_day():
-		wedding.tick(clock, fire_burning(), (wedding.is_day() or clock.day_started) and cathedral_ready(), rooms.queued_on_floor(WeddingScript.LOBBY_FLOOR).size(), messages, tick, cheated)
+		wedding.tick(clock, fire_burning(), (wedding.is_day() or clock.day_started) and cathedral_ready(), rooms.queued_on_floor(WeddingScript.LOBBY_FLOOR).size(), messages, tick, cheated, lot.id)
 
 
 ## True while any room burns (a wedding day is called off by it, #33).
@@ -1032,7 +1101,9 @@ func _state_ints() -> Array[int]:
 	ints.append_array(theatre.hash_ints())  # empty until a theatre has a film
 	ints.append_array(parcels.hash_ints())  # empty until a parcel room has served someone (#606)
 	ints.append_array(districts.hash_ints())  # empty until a district has been announced (#295)
+	ints.append_array(solar.hash_ints(rooms))  # empty while no solar roof stands (#609)
 	ints.append_array(tenant_requests.hash_ints())  # empty until the first roll (#584)
+	ints.append_array(story_arcs.hash_ints())  # empty until the first story roll (#631)
 	ints.append_array(rush_report.hash_ints())  # empty until a rush has had riders or give-ups (#582)
 	ints.append_array(looks.hash_ints())  # empty until a look is chosen (#516)
 	ints.append(last_refusal)
@@ -1042,7 +1113,13 @@ func _state_ints() -> Array[int]:
 		ints.append(2)  # likewise (#39)
 	if difficulty != DifficultyScript.NORMAL:
 		ints.append(3 + difficulty)  # likewise (#380)
+	if difficulty == DifficultyScript.CUSTOM:
+		ints.append_array(custom)  # likewise (#639)
+	if sandbox:
+		ints.append(9)  # likewise (#639)
 	ints.append_array(scenario.hash_ints())  # likewise (#583)
+	if lot.id != LotScript.CLASSIC:
+		ints.append_array([621, lot.id] as Array[int])  # likewise (#621): Classic hashes as before lots existed
 	ints.append(_queue.size())
 	for command in _queue:
 		ints.append(command.tick)
@@ -1066,11 +1143,11 @@ func _widen_old_station() -> void:
 		if rooms.kind_of(id) != "metro":
 			continue
 		var run := grid.run_of(id)
-		if run.is_empty() or run[2] >= Grid.WIDTH_UNITS:
+		if run.is_empty() or run[2] >= grid.width:
 			continue
 		var level := run[0]
 		var crowded := false
-		for column in Grid.WIDTH_UNITS:
+		for column in grid.width:
 			var occupant := grid.cell_at(level, column)
 			if occupant != Grid.EMPTY and occupant != id:
 				crowded = true
@@ -1083,8 +1160,8 @@ func _widen_old_station() -> void:
 			messages.add(tick, MessagesScript.ROOM_REMOVED, kind_index, level)
 		else:
 			grid.remove(id)
-			grid.place(id, level, 0, Grid.WIDTH_UNITS)
-			floors.fill_span(level, 0, Grid.WIDTH_UNITS - 1)
+			grid.place(id, level, 0, grid.width)
+			floors.fill_span(level, 0, grid.width - 1)
 			rooms.layout_revision += 1
 
 
@@ -1093,7 +1170,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1117,6 +1194,19 @@ func load_state(data: Dictionary) -> bool:
 	var loaded_difficulty: Variant = data.get("difficulty", DifficultyScript.DEFAULT)
 	if not DifficultyScript.is_valid(loaded_difficulty):
 		return false
+	var loaded_custom: Variant = data.get("custom", [])
+	if loaded_difficulty == DifficultyScript.CUSTOM:
+		if not DifficultyScript.valid_custom(loaded_custom):
+			return false
+	elif not (loaded_custom is Array and loaded_custom.is_empty()):
+		return false
+	var loaded_sandbox: Variant = data.get("sandbox", 0)
+	if typeof(loaded_sandbox) != TYPE_INT or (loaded_sandbox != 0 and loaded_sandbox != 1):
+		return false
+	var loaded_lot_id: Variant = data.get("lot", LotScript.CLASSIC)  # the migration adds it; absent means Classic (#621)
+	if not LotScript.is_valid(loaded_lot_id):
+		return false
+	var loaded_lot := lot if loaded_lot_id == lot.id else LotScript.new(loaded_lot_id)
 	var clock_ints: Variant = data.get("clock")
 	var grid_ints: Variant = data.get("grid")
 	var ledger_ints: Variant = data.get("ledger")
@@ -1153,15 +1243,20 @@ func load_state(data: Dictionary) -> bool:
 	var looks_ints: Variant = data.get("looks")
 	var rush_report_ints: Variant = data.get("rush_report")
 	var tenant_requests_ints: Variant = data.get("tenant_requests")
+	var story_arcs_ints: Variant = data.get("story_arcs")
+	var solar_ints: Variant = data.get("solar")
 	var districts_ints: Variant = data.get("districts")
 	var scenario_ints: Variant = data.get("scenario")
+	if not (solar_ints is Array and SolarScript.valid_ints(solar_ints)):
+		return false
 	if not (scenario_ints is Array and ScenarioScript.valid_ints(scenario_ints)):
 		return false
 	var queue_data: Variant = data.get("queue")
-	if not (clock_ints is Array and grid_ints is Array and ledger_ints is Array and floors_ints is Array and rooms_ints is Array and messages_ints is Array and people_ints is Array and grades_ints is Array and names_ints is Array and rent_ints is Array and hotel_ints is Array and commerce_ints is Array and housekeeping_ints is Array and recycling_ints is Array and vip_ints is Array and pests_ints is Array and evaluation_ints is Array and demands_ints is Array and events_ints is Array and fire_ints is Array and threat_ints is Array and mood_ints is Array and life_ints is Array and weather_ints is Array and pipe_ints is Array and stall_ints is Array and festival_ints is Array and new_year_ints is Array and parade_ints is Array and fourth_ints is Array and wedding_ints is Array and theatre_ints is Array and parcels_ints is Array and looks_ints is Array and rush_report_ints is Array and tenant_requests_ints is Array and districts_ints is Array and queue_data is Array):
+	var routes_data: Variant = data.get("routes", [])  # absent before #636: those trips find their routes again
+	if not (clock_ints is Array and grid_ints is Array and ledger_ints is Array and floors_ints is Array and rooms_ints is Array and messages_ints is Array and people_ints is Array and grades_ints is Array and names_ints is Array and rent_ints is Array and hotel_ints is Array and commerce_ints is Array and housekeeping_ints is Array and recycling_ints is Array and vip_ints is Array and pests_ints is Array and evaluation_ints is Array and demands_ints is Array and events_ints is Array and fire_ints is Array and threat_ints is Array and mood_ints is Array and life_ints is Array and weather_ints is Array and pipe_ints is Array and stall_ints is Array and festival_ints is Array and new_year_ints is Array and parade_ints is Array and fourth_ints is Array and wedding_ints is Array and theatre_ints is Array and parcels_ints is Array and looks_ints is Array and rush_report_ints is Array and tenant_requests_ints is Array and story_arcs_ints is Array and districts_ints is Array and queue_data is Array):
 		return false
-	var loaded_grid := Grid.new()
-	if not Clock.valid_ints(clock_ints) or not loaded_grid.load_ints(grid_ints) or not LedgerScript.valid_ints(ledger_ints) or not FloorsScript.valid_ints(floors_ints):
+	var loaded_grid := Grid.new(loaded_lot)
+	if not Clock.valid_ints(clock_ints) or not loaded_grid.load_ints(grid_ints) or not LedgerScript.valid_ints(ledger_ints) or not FloorsScript.valid_ints(floors_ints, loaded_lot):
 		return false
 	if not RoomsScript.valid_ints(rooms_ints, loaded_grid):
 		return false
@@ -1173,7 +1268,9 @@ func load_state(data: Dictionary) -> bool:
 		return false
 	if not RentScript.valid_ints(rent_ints) or not HotelScript.valid_ints(hotel_ints) or not CommerceScript.valid_ints(commerce_ints) or not HousekeepingScript.valid_ints(housekeeping_ints) or not RecyclingScript.valid_ints(recycling_ints) or not VipScript.valid_ints(vip_ints) or not PestsScript.valid_ints(pests_ints) or not DemandsScript.valid_ints(demands_ints) or not EventsScript.valid_ints(events_ints) or not FireScript.valid_ints(fire_ints) or not ThreatScript.valid_ints(threat_ints) or not MoodScript.valid_ints(mood_ints) or not LifeScript.valid_ints(life_ints) or not WeatherScript.valid_ints(weather_ints):
 		return false
-	if not PipeScript.valid_ints(pipe_ints) or not StallScript.valid_ints(stall_ints) or not FestivalScript.valid_ints(festival_ints) or not NewYearScript.valid_ints(new_year_ints) or not ParadeScript.valid_ints(parade_ints) or not FourthScript.valid_ints(fourth_ints) or not WeddingScript.valid_ints(wedding_ints) or not TheatreScript.valid_ints(theatre_ints) or not ParcelsScript.valid_ints(parcels_ints) or not LooksScript.valid_ints(looks_ints) or not RushReportScript.valid_ints(rush_report_ints) or not TenantRequestsScript.valid_ints(tenant_requests_ints) or not DistrictsScript.valid_ints(districts_ints):
+	if not PipeScript.valid_ints(pipe_ints) or not StallScript.valid_ints(stall_ints) or not FestivalScript.valid_ints(festival_ints) or not NewYearScript.valid_ints(new_year_ints) or not ParadeScript.valid_ints(parade_ints) or not FourthScript.valid_ints(fourth_ints) or not WeddingScript.valid_ints(wedding_ints) or not TheatreScript.valid_ints(theatre_ints) or not ParcelsScript.valid_ints(parcels_ints) or not LooksScript.valid_ints(looks_ints) or not RushReportScript.valid_ints(rush_report_ints) or not TenantRequestsScript.valid_ints(tenant_requests_ints) or not StoryArcsScript.valid_ints(story_arcs_ints) or not DistrictsScript.valid_ints(districts_ints):
+		return false
+	if not TripsScript.valid_routes(routes_data):
 		return false
 	var loaded_queue: Array[Command] = []
 	for entry in queue_data:
@@ -1188,6 +1285,8 @@ func load_state(data: Dictionary) -> bool:
 			command_args.append(arg)
 		loaded_queue.append(Command.make(entry[0], entry[1], command_args))
 	clock.load_ints(clock_ints)
+	if loaded_lot != lot:
+		_set_lot(loaded_lot)  # the floors and rooms take the saved lot before they load
 	grid = loaded_grid
 	var loaded_ledger := LedgerScript.new()
 	loaded_ledger.load_ints(ledger_ints)
@@ -1226,6 +1325,8 @@ func load_state(data: Dictionary) -> bool:
 	looks.load_ints(looks_ints, rooms)
 	rush_report.load_ints(rush_report_ints)
 	tenant_requests.load_ints(tenant_requests_ints)
+	story_arcs.load_ints(story_arcs_ints)
+	solar.load_ints(solar_ints)
 	districts.load_ints(districts_ints)
 	theatre.rebuild_audience(people)
 	parcels.rebuild_members(people)
@@ -1236,10 +1337,15 @@ func load_state(data: Dictionary) -> bool:
 	notes = data["notes"]
 	stars = loaded_stars
 	cheated = loaded_cheated == 1
-	set_difficulty(loaded_difficulty as int)
+	var custom_in: Array[int] = []
+	custom_in.assign(loaded_custom)
+	set_difficulty(loaded_difficulty as int, custom_in)
+	sandbox = loaded_sandbox == 1
+	scenario.counts = counts_for_scenarios()
 	scenario.load_ints(scenario_ints)
 	_queue = loaded_queue
 	trips.resume(clock)
+	trips.load_routes(routes_data)
 	_widen_old_station()  # a v58 or older 32-wide station spans the floor now (#361)
 	refresh_reach()  # derived, so it is found again for the loaded rooms (#368)
 	districts.rebuild(grid, rooms)  # likewise (#295)

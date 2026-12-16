@@ -10,9 +10,14 @@ const Harness := preload("res://tests/harness.gd")
 
 ## A local elevator from the ground floor to `top` at column `x`, so every room on the floors it serves is reachable from
 ## the lobby (#368: rooms no route reaches earn and serve nothing). Needs the lobby and the floors at its column.
+## It has one car at the lobby: people walk to the shaft, queue and ride (#636), so a shaft with no car would strand them.
 static func connect_floors(tower: TowerSim, top: int, x: int = 156) -> int:
 	var code: int = tower.rooms.place_shaft(tower.grid, tower.floors, tower.ledger, 0, Catalogue.IDS.find("local_shaft"), 1, top, x)
 	assert(code == 0, "the connecting shaft places, refusal %d" % code)
+	if code == 0:
+		var car: int = tower.rooms.add_car(tower.ledger, 0, 5, tower.rooms._shaft_base(tower.rooms.link_at(1, x)), 1)
+		assert(car == 0, "the connecting shaft's car is added, refusal %d" % car)
+		code = car
 	return code
 
 

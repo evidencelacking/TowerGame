@@ -45,6 +45,12 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-12-04 | The rent exploits are not replicated: at the lowest rent tenants can still leave, and toggling rent does not clear "conditions are terrible" (#35, #36) |
 | 2026-12-04 | No 128-shop customer-draw limit: every shop draws customers up to the 512 per-tower cap |
 | 2026-12-04 | The fast food A/B thresholds (25/20, cap 30) are our own; the manual gives restaurant and shop thresholds only |
+| 2026-12-12 | Ballroom (#359, gameplay review): needs a restaurant or fine dining room within 10 floors (`needs`, NEEDS_NEAR), not anywhere in the tower, and its top pay tier rises from $24,000 to $30,000 so it beats the $12,000 conference weekday |
+| 2026-12-12 | School (#370, gameplay review): an empty day loses $2,000, down from $4,000; the room panel says it earns on weekdays only |
+| 2026-12-12 | Hospital (#377, gameplay review): `ER_FEE` $1,500 to $2,500, and an emergency room admits at most 3 tower patients a day (`TOWER_PER_ER`), so unhappy residents are not a farm; outside patients are unchanged |
+| 2026-12-12 | Assisted living (#378, gameplay review): default rent $3,000 to $2,500 (rent levels $1,500, $2,000, $2,500, $3,500) |
+| 2026-12-12 | Metro (#361, gameplay review): the digest row now matches the built station (400 wide, $3,000,000, star 3) |
+| 2026-12-11 | Ours, unverified (#621, gameplay review): four lots chosen at new game and saved. Classic 400 wide, B10 to 100 (the original, and the default; older saves load as it); Wide 600 x B10 to 100; Tall 400 x B10 to 130; Grand 600 x B10 to 130. Sky lobbies every 15 floors up to the highest at least 10 below the top (Tall 15 to 120); the cathedral and the top rank go on the lot's top floor; the metro spans the lot's width; local shafts keep the 30-floor limit; the top rank keeps 15,000 on every lot and is labelled with a bigger lot ("top rank (Tall)"). Scenarios play on Classic |
 
 ## Time
 
@@ -81,7 +87,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 3 | Population 1,000 and a security office (I says two; K corrected itself to one) |
 | 4 | Population 5,000, recycling and medical demand met, more than one hotel suite (K), a good VIP visit |
 | 5 | Population 10,000 and a metro station |
-| Top rank | 5 stars, population 15,000, a cathedral on floor 100, and a wedding there on a weekend (M p28, W) |
+| Top rank | 5 stars, population 15,000, a cathedral on the lot's top floor (floor 100 on Classic), and a wedding there on a weekend (M p28, W) |
 
 - Population counts people currently in the tower, so hotels swell it at night (W).
   - **Ours differs (owner ruling 2026-11-23, #456):** stars and the HUD count the permanent population, meaning residents, workers and checked-in hotel guests registered to rooms, whether inside or not. Outside visitors are left out; they were measured at under 1% of the peak.
@@ -115,8 +121,10 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | Recycling centre | $500,000 | 3 | Yes | 2 floors, underground, must touch other centres |
 | Parking ramp | $50,000 | 3 | Yes | One vertical column under the ground lobby |
 | Parking space | $3,000 | 3 | Yes | Must chain to a ramp; broken chains stop working |
-| Metro station | $1,000,000 | 4 (ours: star 3, owner 2026-12-04) | No | 3 floors, bottom at B10, nothing below; one per tower |
-| Cathedral | $3,000,000 | 5 | No | Floor 100 only; one per tower |
+| Metro station | $1,000,000 (ours: $3,000,000, #361) | 4 (ours: star 3, owner 2026-12-04) | No | 3 floors, bottom at B10, nothing below; one per tower. **Ours as built (#361):** 1 floor, 400 wide (the full floor), on any basement floor with no rooms, one per tower |
+| Cathedral | $3,000,000 | 5 | No | The lot's top floor only (floor 100 on Classic); one per tower |
+
+- Our own extensions with no original counterpart (gameplay reviews, #359, #369, #370, #377, #378, #379): the school, rental apartments, assisted living, the hospital chain (emergency room, operating room, imaging, patient ward) and the event rooms (ballroom, conference center). Every number for them is ours and unverified, tuned by test and playtest.
 
 - Limits (I): 24 shafts, 8 cars per shaft, 64 stairs and escalators together, 512 parking
   spaces and shops, 15 medical and security (owner decision 2026-12-09), 16 theatres and party halls, 1 metro,

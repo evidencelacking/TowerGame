@@ -47,6 +47,10 @@ extends RefCounted
 ##   67 -> 68  adds "scenario" at rest: no scenario, a free game                  (#583)
 ##   68 -> 69  no layout change: a worker housed in a condo is an ordinary home and work pair; Housing.update re-derives who is housed each day (#83)
 ##   69 -> 70  adds "parcels" at rest: no parcel room has served anyone, no courier yet (#606)
+##   70 -> 71  adds "lot" 0: Classic, the 400-wide lot from B10 to 100 every older tower was built on (#621)
+##   71 -> 72  adds "story_arcs" at rest: no tenant story rolled or open  (#631)
+##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
+##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -58,9 +62,11 @@ const ParadeScript := preload("res://scripts/sim/parade.gd")
 const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const SolarScript := preload("res://scripts/sim/solar.gd")
 const ParcelsScript := preload("res://scripts/sim/parcels.gd")
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
+const StoryArcsScript := preload("res://scripts/sim/story_arcs.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const ScenarioScript := preload("res://scripts/sim/scenario.gd")
@@ -171,6 +177,20 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		69:
 			if not out.has("parcels"):  # idempotent: a save that already has it keeps it
 				out["parcels"] = ParcelsScript.rest_ints()  # no parcel room has served, no courier sent (#606)
+		70:
+			if not out.has("lot"):  # idempotent: a save that already has it keeps it
+				out["lot"] = 0  # Lot.CLASSIC: every tower before #621 stood on the Classic lot
+		71:
+			if not out.has("story_arcs"):  # idempotent: a save that already has it keeps it
+				out["story_arcs"] = StoryArcsScript.rest_ints()  # no story rolled or open (#631)
+		72:
+			if not out.has("custom"):  # idempotent: a save that already has them keeps them
+				out["custom"] = []  # no Custom values: a preset game (#639)
+			if not out.has("sandbox"):
+				out["sandbox"] = 0  # not a sandbox tower (#639)
+		73:
+			if not out.has("solar"):  # idempotent: a save that already has it keeps it
+				out["solar"] = SolarScript.rest_ints()  # no periods counted yet (#609)
 		_:
 			return {}
 	out["version"] = version + 1

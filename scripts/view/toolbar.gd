@@ -28,7 +28,7 @@ const CATEGORIES: Array = [
 	["Services", ["data_centre", "housekeeping", "security", "medical", "recycling", "parcel_room", "clinic", "emergency_room", "operating_room", "imaging", "patient_ward"]],
 	["Community", ["gym", "daycare", "school", "pool"]],
 	["Parking", ["parking_ramp", "parking_space", "parking_ev"]],
-	["Outdoors", ["roof_deck", "garden", "pool_deck", "playground"]],
+	["Outdoors", ["roof_deck", "garden", "pool_deck", "playground", "solar_roof"]],
 	["Landmarks", ["metro", "cathedral", "observation_deck", "helipad"]],
 	["Tools", [Ghost.BULLDOZE, Ghost.REPLACE]],
 ]
@@ -61,6 +61,7 @@ const TOOL_TIPS: Dictionary = {
 	"garden": "Terrace Garden: 16 wide, from 3 stars, $150,000. Needs open sky. Lifts office mood (+2) and condo mood (+3) and sale price (+8%) within 5 floors, and every restaurant's takings tower-wide (+8%). Closed in rain and in winter (Q4).",
 	"pool_deck": "Pool Deck: 20 wide, from 3 stars, $300,000. Needs open sky. Lifts hotel guest mood (+4) within 8 floors and restaurant takings (+4%). Closed in rain and in the cold quarters (Q1 and Q4).",
 	"parcel_room": "Parcel Room: 8 wide, from 2 stars, $40,000, on the lobby floor or a sky lobby. Once the tower has over 100 office and condo people, a courier comes at midday on weekdays for every 20 of them. Without a parcel room each courier rides the elevators up to a tenant and back, loading the cars at lunch. One room takes the parcels of 300 people with no extra rides and lifts their mood (+2); beyond that the rest still ride.",
+	"solar_roof": "Solar Roof: 16 wide, from 2 stars, $32,000 ($2,000 a unit of width). Needs open sky, so it shares roof space with the roof deck, garden and pool deck. Saves $120 a unit each quarter on running costs: half in winter (Q4), less the share of the quarter that was rainy, and never more than half your total running costs. A room built over it ends the saving.",
 	"playground": "Playground: 12 wide, from 2 stars, $90,000. Needs open sky. Lifts condo mood (+4) and sale price (+10%) within 6 floors, a draw for families. Closed in rain and in winter (Q4).",
 	"data_centre": "Data Centre: 24 wide, from 3 stars, $400,000, two staff, no residents. Can go underground. Pays a $70,000 contract each quarter, but only half without a service elevator within 3 floors. Costs $20,000 a quarter to run, $8,000 more in summer for cooling. Hums loudly for hotel rooms and condos on the next floor, and lifts office rent and co-working sales by 1% tower-wide each, up to 3%.",
 	"parking_ev": "EV Charging Bay: a parking space with a charger, from 3 stars, $30,000, costs $1,000 a quarter. Must touch the ramp or a working space. Earns $10 a day for each resident or suite guest car it charges, and every 10 bays lift condo sale prices by 2%, up to 4%.",
@@ -154,6 +155,7 @@ func _ready() -> void:
 			_item_buttons[id] = item
 	TransportLook.load_setting()
 	ViewSettings.load_settings()
+	ColourVision.load_setting()
 	_auto_fill = CheckButton.new()
 	_auto_fill.name = "AutoFill"
 	_auto_fill.text = "Auto-fill floor"
@@ -347,6 +349,46 @@ func toggle_category(index: int) -> void:
 	_on_category_pressed(index)
 
 
+## The open category's index, or -1 with the menu closed.
+func open_category() -> int:
+	return _open_category
+
+
+## Keyboard (#613): opens the menu on the next (step 1) or previous (step -1) category, wrapping. From
+## closed it starts at the active tool's category, or the first (last going back).
+func cycle_category(step: int) -> void:
+	var count := CATEGORIES.size()
+	if _open_category < 0:
+		var current := -1
+		for c in count:
+			if ghost != null and (CATEGORIES[c][1] as Array).has(ghost.tool):
+				current = c
+		_open_category = current if current >= 0 else (0 if step > 0 else count - 1)
+	else:
+		_open_category = (_open_category + step + count) % count
+	_refresh()
+
+
+func close_menu() -> void:
+	_open_category = -1
+	_refresh()
+
+
+## Keyboard (#613): picks the nth item (from 0) of the open category and closes the menu. Picking the tool
+## already in hand keeps it. False, with the menu left open, when there is no such item or it cannot be picked.
+func pick_in_open(index: int) -> bool:
+	if ghost == null or _open_category < 0:
+		return false
+	var items: Array = CATEGORIES[_open_category][1]
+	if index < 0 or index >= items.size():
+		return false
+	var id: String = items[index]
+	if ghost.tool != id and not select(id):
+		return false
+	close_menu()
+	return true
+
+
 func _on_category_pressed(index: int) -> void:
 	_open_category = -1 if _open_category == index else index
 	_refresh()
@@ -368,7 +410,9 @@ func _refresh() -> void:
 		for id: String in CATEGORIES[c][1]:
 			var item: Button = _item_buttons[id]
 			var state := item_state(id, star_rating)
-			item.text = state["text"] + ("  NEW" if _new_items.has(id) else "")
+			var slot: int = (CATEGORIES[c][1] as Array).find(id)
+			var number := ("%s  " % KeyBindings.key_name("build_pick_%d" % (slot + 1)) if c == _open_category and slot < KeyBindings.PICK_COUNT else "")
+			item.text = number + state["text"] + ("  NEW" if _new_items.has(id) else "")
 			item.disabled = not state["enabled"]
 			item.tooltip_text = state["tooltip"]
 			item.toggle_mode = true

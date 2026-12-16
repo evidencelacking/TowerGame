@@ -98,6 +98,8 @@ static func lines_for(info: Dictionary) -> Array[String]:
 		lines.append("Service degraded: needs a %s nearby" % info["degraded_by"])
 	if info.get("needs_unmet", "") != "":
 		lines.append("No bookings: needs %s in the tower" % info["needs_unmet"])
+	if info.get("kind", "") == "school":
+		lines.append("Earns on weekdays only: weekends are pure cost")
 	if info.get("film", -1) == TheatreScript.NO_FILM:
 		lines.append("No film chosen: no shows until you pick one")
 	elif info.get("film", -1) > 0:
