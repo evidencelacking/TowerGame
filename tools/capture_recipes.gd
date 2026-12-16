@@ -3,7 +3,7 @@ extends SceneTree
 ## real TowerRenderer, empty and with every room in use, saved as one PNG.
 ## Needs a window (headless has no renderer). Placement failures are printed, and the capture quits with
 ## an error when any room could not be placed, so a missing kind cannot pass unnoticed.
-## Options: zoom=N (whole number; use an even one for detailed=1), detailed=1 draws with the Detailed graphics
+## Options: offscreen=1 (window parked at -20000,-20000), zoom=N (whole number; use an even one for detailed=1), detailed=1 draws with the Detailed graphics
 ## style (#302), time=N sets the clock N percent of the way through the day's ticks.
 ## Run: <godot exe> --path . --script res://tools/capture_recipes.gd -- set=1 out=docs/mockups/recipes_1.png
 ## set=1: lobby, offices, condos, hotel rooms, housekeeping (one view, empty above in use).
@@ -62,6 +62,7 @@ var _set: int = 1
 var _view: int = 0
 var _stage: int = 0  ## 0 empty, 1 in use.
 var _frames: int = 0
+var _offscreen: bool = false  ## offscreen=1 moves the window far off screen after the first frame.
 var _failed: bool = false
 var _detailed: bool = false
 var _time: int = -1
@@ -103,6 +104,8 @@ func _initialize() -> void:
 			_set = int(arg.get_slice("=", 1))
 		elif arg.begins_with("out="):
 			_out = arg.get_slice("=", 1)
+		elif arg == "offscreen=1":
+			_offscreen = true
 		elif arg == "detailed=1":
 			_detailed = true
 		elif arg.begins_with("time="):
@@ -239,6 +242,10 @@ func _process(_delta: float) -> bool:
 	if _frames == 0 and not _style_set:  # the renderer reads the saved settings in its _ready, so set the style after it
 		_style_set = true
 		ViewSettings.detailed_graphics = _detailed
+		if _offscreen:  # DisplaySettings has applied the saved full-screen mode by now: park a plain window far off screen
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_size(Vector2i(1920, 1080))
+			DisplayServer.window_set_position(Vector2i(-20000, -20000))
 	_frames += 1
 	if _frames < SETTLE_FRAMES:
 		return false
