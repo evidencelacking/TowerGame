@@ -81,6 +81,7 @@ var _category_buttons: Array[Button] = []
 var _category_lists: Array[VBoxContainer] = []  ## One item list per category; only the open one shows.
 var _item_buttons: Dictionary = {}  ## item id -> Button
 var _open_category: int = -1
+var pad_slot: int = -1  ## The open menu's item the gamepad has highlighted (#628); -1 for none.
 var _auto_fill: CheckButton  ## "Auto-fill floor" (#273): a view option, not saved in the tower.
 var _graphics: OptionButton  ## "Graphics: Classic / Detailed" (#301): a view option, not saved in the tower.
 var _synergies: CheckButton  ## "Synergies (Y)" (#294): the overlay filter, a view option never saved.
@@ -110,7 +111,7 @@ func refresh_key_labels() -> void:
 
 
 func _ready() -> void:
-	layer = 4
+	layer = 6  # above the room and elevator windows (5): a taller, wrapped bar lifts its menus into their way (#653)
 	add_to_group("key_labels")
 	_bar = PanelContainer.new()
 	_bar.name = "Bar"
@@ -120,8 +121,11 @@ func _ready() -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	_bar.resized.connect(_on_bar_resized)  # a wrapped second row moves the bar's top edge (#653)
+	var row := HFlowContainer.new()  # wraps to a second row when the buttons outgrow the width (#653)
+	row.name = "Row"
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 2)
 	_bar.add_child(row)
 	_submenu = PanelContainer.new()
 	_submenu.name = "SubMenu"
@@ -371,6 +375,18 @@ func cycle_category(step: int) -> void:
 
 func close_menu() -> void:
 	_open_category = -1
+	pad_slot = -1
+	_refresh()
+
+
+## Items in the open category, 0 with the menu closed.
+func open_item_count() -> int:
+	return 0 if _open_category < 0 else (CATEGORIES[_open_category][1] as Array).size()
+
+
+## Gamepad (#628): marks the item the pad would pick (-1 for none) and redraws the labels.
+func set_pad_slot(slot: int) -> void:
+	pad_slot = slot
 	_refresh()
 
 
@@ -412,7 +428,7 @@ func _refresh() -> void:
 			var state := item_state(id, star_rating)
 			var slot: int = (CATEGORIES[c][1] as Array).find(id)
 			var number := ("%s  " % KeyBindings.key_name("build_pick_%d" % (slot + 1)) if c == _open_category and slot < KeyBindings.PICK_COUNT else "")
-			item.text = number + state["text"] + ("  NEW" if _new_items.has(id) else "")
+			item.text = ("> " if c == _open_category and slot == pad_slot else "") + number + state["text"] + ("  NEW" if _new_items.has(id) else "")
 			item.disabled = not state["enabled"]
 			item.tooltip_text = state["tooltip"]
 			item.toggle_mode = true
@@ -472,6 +488,12 @@ func _refresh_look_strip() -> void:
 	_shown_look = ghost.look_for(kind) if kind != "" else -2
 	for i in _look_buttons.size():
 		_look_buttons[i].set_pressed_no_signal(i - 1 == _shown_look)
+	_place_look_strip.call_deferred()
+
+
+## The bar grew or shrank (a row wrapped): the menus that sit on its top edge follow.
+func _on_bar_resized() -> void:
+	_place_submenu.call_deferred()
 	_place_look_strip.call_deferred()
 
 
