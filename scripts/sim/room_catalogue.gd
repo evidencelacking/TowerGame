@@ -4,7 +4,8 @@ extends RefCounted
 ## Look a row up by room id, then read fields by name:
 ##   RoomCatalogue.cost("office")            -> 40000
 ##   RoomCatalogue.row("office")["width"]    -> 9
-## Values come from docs/gameplay-reference.md (Construction and placement, Limits).
+## The rows live in data/rooms.cfg (#625), loaded and validated by catalogue_data.gd. Values come from
+## docs/gameplay-reference.md (Construction and placement, Limits).
 ##
 ## Fields:
 ##   width, height  size in grid units (a cell is one unit wide, one floor tall).
@@ -38,6 +39,8 @@ extends RefCounted
 ##                  stands but its service is degraded (Rooms.service_degraded). Absent means no needs.
 ##   limit_scope    "tower", or "shaft" for elevator cars (limit is cars per shaft).
 
+const Data := preload("res://scripts/sim/catalogue_data.gd")
+
 const FLOOR_COST_PER_UNIT := 500  ## Dollars per unit for the floor under any room.
 const RESCUE_COST := 500000  ## Fire rescue, dollars (decided 2026-11-10).
 
@@ -69,24 +72,9 @@ const BALLROOM_KITCHEN_REACH := 10  ## Floors: a ballroom needs a restaurant or 
 const HOSPITAL_KINDS: Array[String] = ["emergency_room", "operating_room", "imaging", "patient_ward"]
 const HOSPITAL_REACH := 6  ## Floors within which a hospital room finds the room it needs.
 
-## Room id order, for stable iteration.
-const IDS: Array[String] = [
-	"lobby", "floor", "stairs", "local_shaft", "local_car", "office", "condo", "fast_food",
-	"service_shaft", "service_car", "hotel_single", "housekeeping", "security", "escalator",
-	"express_shaft", "express_car", "hotel_twin", "hotel_suite", "restaurant", "retail",
-	"movie_theatre", "party_hall", "medical", "recycling", "parking_ramp", "parking_space",
-	"metro", "cathedral", "gym", "daycare", "clinic", "nightclub", "coworking", "observation_deck", "casino",
-	"cafe", "pizza", "sushi", "fine_dining", "bar",
-	"grocery", "deli", "pool", "helipad", "school",
-	"ballroom", "conference_center", "apartment",
-	"studio", "penthouse", "assisted",
-	"emergency_room", "operating_room", "imaging", "patient_ward",
-	"bowling", "arcade",
-	"roof_deck", "garden", "pool_deck", "playground",
-	"condo_double", "condo_triple",
-	"parcel_room",
-	"data_centre", "parking_ev", "solar_roof",
-]
+## Room id order, for stable iteration: the section order of data/rooms.cfg. Saves store indices into it, so new kinds
+## are appended last. Loaded once, on first use.
+static var IDS: Array[String] = Data.ids()
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
 ## specially (sale, refund, mood, grocery, synergy, families) asks is_condo, so every size gets the same rules.
@@ -101,256 +89,9 @@ const RENTAL_KINDS: Array[String] = ["apartment", "assisted"]
 ## A penthouse stands only above this floor (#369, own design).
 const PENTHOUSE_MIN_FLOOR := 21
 
-const _ROWS: Dictionary = {
-	"lobby": {"upkeep": 2000, "width": 1, "height": 1, "cost": 5000, "per_unit": true, "star": 1,
-		"removable": false, "placement": PLACE_LOBBY_FLOORS, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"floor": {"width": 1, "height": 1, "cost": 500, "per_unit": true, "star": 1,
-		"removable": false, "placement": PLACE_STACKED, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"stairs": {"width": 4, "height": 2, "cost": 5000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_BETWEEN_FLOORS, "limit": 64,
-		"limit_group": "stairs_escalators", "limit_scope": "tower"},
-	"local_shaft": {"upkeep": 10000, "width": 4, "height": 1, "cost": 200000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_SHAFT, "limit": 24,  # unverified: reference doesn't scope 24 shafts
-		"limit_group": "shafts", "limit_scope": "tower"},
-	"local_car": {"capacity": 17, "width": 4, "height": 1, "cost": 80000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_CAR, "limit": 8,
-		"limit_group": "", "limit_scope": "shaft"},
-	"office": {"rent": [3000, 6000, 10000, 15000], "people": 6, "width": 9, "height": 1, "cost": 40000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"condo": {"people": 3, "width": 16, "height": 1, "cost": 80000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"fast_food": {"width": 16, "height": 1, "cost": 100000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"service_shaft": {"upkeep": 10000, "width": 4, "height": 1, "cost": 100000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_SHAFT, "limit": 24,  # unverified: reference doesn't scope 24 shafts
-		"limit_group": "shafts", "limit_scope": "tower"},
-	"service_car": {"capacity": 17, "width": 4, "height": 1, "cost": 50000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_CAR, "limit": 8,
-		"limit_group": "", "limit_scope": "shaft"},
-	"hotel_single": {"people": 1, "rent": [600, 1200, 2000, 3000], "width": 4, "height": 1, "cost": 20000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"housekeeping": {"upkeep": 5000, "width": 16, "height": 1, "cost": 50000, "per_unit": false, "star": 2,
-		"removable": false, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Medical and security share 15 (owner decision 2026-12-09, #561).
-	"security": {"upkeep": 5000, "width": 16, "height": 1, "cost": 100000, "per_unit": false, "star": 2,
-		"removable": false, "placement": PLACE_ANYWHERE, "limit": 15,
-		"limit_group": "medical_security", "limit_scope": "tower"},
-	"escalator": {"upkeep": 2000, "width": 8, "height": 2, "cost": 20000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ESCALATOR, "limit": 64,
-		"limit_group": "stairs_escalators", "limit_scope": "tower"},
-	"express_shaft": {"upkeep": 10000, "width": 6, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_SHAFT, "limit": 24,  # unverified: reference doesn't scope 24 shafts
-		"limit_group": "shafts", "limit_scope": "tower"},
-	"express_car": {"capacity": 36, "width": 6, "height": 1, "cost": 150000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_CAR, "limit": 8,
-		"limit_group": "", "limit_scope": "shaft"},
-	"hotel_twin": {"people": 2, "rent": [1200, 2400, 4000, 6000], "width": 6, "height": 1, "cost": 50000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"hotel_suite": {"people": 2, "rent": [2400, 4800, 8000, 12000], "suite": true, "needs_parking": true, "width": 10, "height": 1, "cost": 100000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"restaurant": {"width": 24, "height": 1, "cost": 200000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"retail": {"rent": [1500, 3000, 5000, 7500], "width": 12, "height": 1, "cost": 100000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 512,
-		"limit_group": "parking_shops", "limit_scope": "tower"},
-	"movie_theatre": {"width": 32, "height": 2, "cost": 500000, "per_unit": false, "star": 3,
-		"removable": false, "placement": PLACE_ABOVE_GROUND, "limit": 16,
-		"limit_group": "theatres_halls", "limit_scope": "tower"},
-	"party_hall": {"width": 24, "height": 1, "cost": 100000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 16,
-		"limit_group": "theatres_halls", "limit_scope": "tower"},
-	"medical": {"width": 16, "height": 1, "cost": 500000, "per_unit": false, "star": 3,
-		"removable": false, "placement": PLACE_ABOVE_GROUND, "limit": 15,
-		"limit_group": "medical_security", "limit_scope": "tower"},
-	"recycling": {"upkeep": 10000, "width": 16, "height": 2, "cost": 500000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_UNDERGROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"parking_ramp": {"upkeep": 1000, "width": 4, "height": 1, "cost": 50000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_RAMP, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"parking_space": {"width": 4, "height": 1, "cost": 3000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_CHAIN, "limit": 512,
-		"limit_group": "parking_shops", "limit_scope": "tower"},
-	# The metro station (#325, #361). The reference has a 3 floor station at B8-B10 from star 4; ours is a single
-	# basement floor spanning the whole tower (width 400 is the Classic lot's; Rooms.width_of gives the lot's width, #621), on any
-	# basement floor with no rooms on it, from star 3 (the owner wants transit earlier). One per tower and permanent.
-	# A flat $3,000,000 for the whole floor (our own tunable; the reference price scaled by width would be $12.5M),
-	# and it carries its own floor, so there is no floor-slab charge. The upkeep is our own tunable.
-	"metro": {"upkeep": 8000, "width": 400, "height": 1, "cost": 3000000, "per_unit": false, "star": 3,
-		"removable": false, "placement": PLACE_UNDERGROUND, "limit": 1,
-		"limit_group": "", "limit_scope": "tower"},
-	"cathedral": {"width": 32, "height": 1, "cost": 3000000, "per_unit": false, "star": 5,
-		"removable": false, "placement": PLACE_TOP_FLOOR, "limit": 1,
-		"limit_group": "", "limit_scope": "tower"},
-	# Our own kinds (M13, #291; not in the reference, every number a tunable). Sized and priced between
-	# fast food (100k, 16 wide, star 1) and the restaurant (200k, 24 wide, star 3).
-	"gym": {"staff": 4, "width": 16, "height": 1, "cost": 120000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"daycare": {"staff": 3, "width": 12, "height": 1, "cost": 80000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# School (#370): the daycare's older sibling, children of school age, weekdays. 24 places, star 3, $150,000.
-	"school": {"staff": 4, "width": 16, "height": 1, "cost": 150000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Rental apartment (#379, our own kind): a home that is rented, not sold. Two residents move in over days (apartments.gd),
-	# pay rent on the quarterly cycle at four levels (default the third, $4,000), and some move out over time. Every number a tunable.
-	"apartment": {"people": 2, "rent": [2000, 3000, 4000, 6000], "width": 12, "height": 1, "cost": 50000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Condo sizes (#369, own design, every number a tunable): sold homes like the condo. The studio is small and cheap,
-	# the penthouse big and dear and only above floor 20 (Rooms.TOO_LOW). Appended last so saved catalogue ids stay valid.
-	"studio": {"people": 1, "width": 10, "height": 1, "cost": 50000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"penthouse": {"people": 5, "width": 24, "height": 1, "cost": 140000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Family condos (#321, own design, every number a tunable): two or three standard condos joined into one home, made by
-	# joining and never built directly (not PLACEABLE). Bigger households (5 and 6 residents against 3), a sale price a
-	# little above the parts: $190,000 against $160,000, and $300,000 against $240,000. Appended last so saved ids stay valid.
-	"condo_double": {"people": 5, "width": 32, "height": 1, "cost": 190000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"condo_triple": {"people": 6, "width": 48, "height": 1, "cost": 300000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Assisted living (#378, own design, every number a tunable): a rented home for seniors only. Four residents,
-	# steady low rent (default the third level, $2,500, lowered from $3,000 in the 2026-12-12 gameplay review), low turnover (apartments.gd). Without a clinic or medical room
-	# within 5 floors their mood drops (synergy.gd CARE_KINDS, mood.gd); noise counts double (noise.gd). Appended last.
-	"assisted": {"people": 4, "rent": [1500, 2000, 2500, 3500], "width": 14, "height": 1, "cost": 70000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# The hospital (#377, own design, every number a tunable): an optional chain that earns from patients (hospital.gd) and
-	# never gates a star. The emergency room stands alone; the operating room and imaging need an emergency room within
-	# 6 floors and the ward an operating room. A room whose need fails still stands but earns nothing. Appended last.
-	"emergency_room": {"staff": 6, "upkeep": 12000, "width": 20, "height": 1, "cost": 700000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"operating_room": {"staff": 5, "upkeep": 10000, "width": 16, "height": 1, "cost": 900000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower", "needs": [["emergency_room", NEEDS_NEAR, HOSPITAL_REACH]]},
-	"imaging": {"staff": 3, "upkeep": 6000, "width": 14, "height": 1, "cost": 600000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower", "needs": [["emergency_room", NEEDS_NEAR, HOSPITAL_REACH]]},
-	"patient_ward": {"staff": 4, "upkeep": 6000, "width": 20, "height": 1, "cost": 500000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower", "needs": [["operating_room", NEEDS_NEAR, HOSPITAL_REACH]]},
-	# Ballroom and conference center (#359, own design): bookable event rooms (bookings.gd). Star 4 $600,000 and star 3 $400,000.
-	"ballroom": {"staff": 6, "width": 32, "height": 1, "cost": 600000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower", "needs": [[["restaurant", "fine_dining"], NEEDS_NEAR, BALLROOM_KITCHEN_REACH]]},
-	"conference_center": {"staff": 4, "width": 24, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"clinic": {"staff": 3, "width": 12, "height": 1, "cost": 200000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Batch 2 (#292). The nightclub is the party hall's bigger, louder cousin (100k, 24 wide, star 3): dearer, with
-	# a bar crew, and a star higher. Co-working is an office (40k, 9 wide) rented by the desk: dearer and wider.
-	"nightclub": {"staff": 5, "width": 24, "height": 1, "cost": 250000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"coworking": {"staff": 2, "width": 16, "height": 1, "cost": 150000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Observation deck (#318, our own kind): a landmark like the cathedral, one per tower, on the top floor only
-	# (rooms.gd), 32 wide, star 4. Dearer than the nightclub, cheaper than the cathedral; every number a tunable.
-	# Casino (#319, our own kind): one per tower, 40 wide, star 4, open evening to early morning. The issue asked for
-	# two floors; tall rooms now work above ground (#328, rooms.gd TALL_KINDS), so making it two is a later step; it is one wide floor for now.
-	"casino": {"upkeep": 10000, "staff": 6, "width": 40, "height": 1, "cost": 1200000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"observation_deck": {"upkeep": 6000, "staff": 2, "width": 32, "height": 1, "cost": 800000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Helicopter pad (#409, our own kind): one per tower, on the roof (the observation deck's top-floor rule), star 3.
-	# Upkeep is $6,000 a quarter (RunningCosts charges per quarter, and a quarter stayed $6,000 when it grew from 3 to 5 days, #586).
-	# Its hooks (fire rescue, VIP air arrival, daily income, noise) are in fire.gd, vip.gd, helipad.gd and noise.gd.
-	"helipad": {"upkeep": 6000, "width": 16, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Everyday shops (#322, our own design). A grocery serves the tower's households; a deli is the small early-and-late shop.
-	"grocery": {"staff": 3, "width": 20, "height": 1, "cost": 180000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"deli": {"staff": 1, "width": 8, "height": 1, "cost": 60000, "per_unit": false, "star": 1,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# The restaurant family (#323, our own design): five kinds beside fast food and the restaurant, each with its own hours, audience and price.
-	"cafe": {"staff": 2, "width": 12, "height": 1, "cost": 90000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"pizza": {"staff": 3, "width": 16, "height": 1, "cost": 120000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"sushi": {"staff": 3, "width": 16, "height": 1, "cost": 180000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"fine_dining": {"staff": 5, "width": 20, "height": 1, "cost": 300000, "per_unit": false, "star": 4,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Modern rooms (#607, #608, our own design; every number a tunable). The data centre: a late-game contract earner,
-	# underground or above, that needs a service elevator near it (degraded it pays half) and hums loudly (noise.gd).
-	# The EV charging bay is a parking space (it chains, and counts for demand) that charges per car (parking_ev.gd).
-	"data_centre": {"upkeep": 20000, "upkeep_summer": 8000, "staff": 2, "width": 24, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower", "needs": [["service_shaft", NEEDS_NEAR, 3]]},
-	# The solar roof (#609, our own design, solar.gd): $2,000 a unit of width (16 wide), star 2, on an open roof, so it
-	# competes with the roof deck, garden and pool deck for the same space. It has no upkeep: it saves running costs.
-	"solar_roof": {"width": 16, "height": 1, "cost": 32000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"parking_ev": {"upkeep": 1000, "width": 4, "height": 1, "cost": 30000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_CHAIN, "limit": 512,
-		"limit_group": "parking_shops", "limit_scope": "tower"},
-	"bar": {"staff": 3, "width": 14, "height": 1, "cost": 140000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# The swimming pool (#328, our own design): two floors tall above ground (rooms.gd TALL_KINDS), a diving board below
-	# and a viewing gallery above. Between the daycare (80k) and the observation deck (800k): the height is the cost.
-	# Four staff, one of them the lifeguard (names.gd). Every number a tunable.
-	# Bowling alley and arcade (#324, our own design): the smaller entertainment kinds beside the theatre and party hall.
-	# The alley is 24 wide (between a shop's 16 and the theatre's 32), $160,000, star 3; the arcade is shop-sized, 12 wide,
-	# $70,000, star 2. Both above ground; every number a tunable (docs/tuning.md).
-	"bowling": {"staff": 3, "width": 24, "height": 1, "cost": 160000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"arcade": {"staff": 1, "width": 12, "height": 1, "cost": 70000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	# Outdoor spaces (#320, our own design, outdoors.gd): each on a roof open to the sky (the top of the tower or a setback).
-	# Stars 2 to 3 so a modest tower can have one; costs sit between a shop and the observation deck. Every number a tunable.
-	"roof_deck": {"upkeep": 3000, "width": 16, "height": 1, "cost": 120000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"garden": {"upkeep": 4000, "width": 16, "height": 1, "cost": 150000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"pool_deck": {"upkeep": 6000, "width": 20, "height": 1, "cost": 300000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"playground": {"upkeep": 2000, "width": 12, "height": 1, "cost": 90000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"parcel_room": {"upkeep": 2000, "staff": 1, "width": 8, "height": 1, "cost": 40000, "per_unit": false, "star": 2,
-		"removable": true, "placement": PLACE_LOBBY_FLOORS, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-	"pool": {"upkeep": 6000, "staff": 4, "width": 24, "height": 2, "cost": 700000, "per_unit": false, "star": 3,
-		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
-		"limit_group": "", "limit_scope": "tower"},
-}
+## The rows, by id, from data/rooms.cfg (catalogue_data.gd loads and validates them). placement and the scopes of a
+## needs entry are the PLACE_* and NEEDS_* integers above; the file spells them as names.
+static var _ROWS: Dictionary = Data.rows()
 
 
 ## Words for ids that read badly when capitalised; the shafts and cars are elevators to the player.
