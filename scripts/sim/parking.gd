@@ -109,10 +109,10 @@ static func check_ramp(rooms: Rooms, grid: GridScript, floors: FloorsScript, flo
 	if column == -1 and floor_number != TOP_FLOOR:
 		return Rooms.RAMP_NOT_UNDER_LOBBY  # the first ramp is on B1
 	if floor_number == TOP_FLOOR:
-		var span := floors.lobby_span()
-		if span.is_empty() or x_left < span[0] or x_left + width - 1 > span[1]:
-			return Rooms.RAMP_NOT_UNDER_LOBBY
-		return Rooms.OK
+		for span: Array in floors.lobby_spans():  # under either building's lobby (#623)
+			if x_left >= span[0] and x_left + width - 1 <= span[1]:
+				return Rooms.OK
+		return Rooms.RAMP_NOT_UNDER_LOBBY
 	var above := grid.cell_at(grid.lot.above(floor_number), x_left)
 	if above == GridScript.EMPTY or rooms.kind_of(above) != RAMP_KIND:
 		return Rooms.RAMP_NOT_BELOW_RAMP

@@ -37,6 +37,16 @@ const SKY_NEEDS_LOBBY := 21  ## A sky lobby needs the ground lobby first.
 const SKY_WIDER_THAN_LOBBY := 22  ## A sky lobby is no wider than the ground lobby.
 const SKY_OCCUPIED := 23  ## A room already stands on the sky lobby floor there.
 const LOBBY_OVER_ROOM := 24  ## The ground lobby drag crosses a room (a shop beside the lobby, #549).
+const TOO_MANY_BUILDINGS := 25  ## A lot holds at most MAX_BUILDINGS ground lobbies (#623).
+const GAP_TOO_NARROW := 26  ## The lobby would leave less than TOWER_GAP clear ground between two buildings (#623).
+const BUILDING_TOO_NARROW := 27  ## A building would be narrower than MIN_BUILDING_WIDTH at its lobby (#623).
+const GAP_NOT_OPEN := 28  ## Something stands on floor 1 between where the two lobbies would be (#623).
+const IN_GAP := 29  ## The span is in the open ground between two buildings: nothing goes there on floor 1 or above (#623).
+
+## Two towers on one lot (#623, our own design; the original had one). All tunables.
+const TOWER_GAP := 24  ## Clear columns between two buildings' lobbies, at least.
+const MIN_BUILDING_WIDTH := 100  ## Columns a building's lobby is at least wide, for a second building to be allowed.
+const MAX_BUILDINGS := 2  ## Ground lobbies on one lot.
 
 const BUILT := 1  # cell flag bits
 const SHAFT := 2
@@ -57,6 +67,8 @@ var _counts: Dictionary = {}  # floor -> span_counts, valid while _counts_revisi
 var _counts_revision: int = -1
 var _lobby_floors: Dictionary = {}  # floor -> true, valid while _lobby_revision == revision
 var _lobby_revision: int = -1
+var _spans: Array = []  # lobby_spans(), valid while _spans_revision == revision
+var _spans_revision: int = -1
 
 
 ## Floors for a lot; none gives Classic.
@@ -119,6 +131,9 @@ func check_span(floor_number: int, x_start: int, x_end: int) -> Dictionary:
 		return result
 	if x_end < x_start or x_start < 0 or x_end >= _width:
 		result["reason"] = BAD_SPAN
+		return result
+	if floor_number > 0 and gap_overlaps(x_start, x_end):
+		result["reason"] = IN_GAP
 		return result
 	var new_units := 0
 	var supported := 0
@@ -198,8 +213,7 @@ func is_lobby_floor(floor_number: int) -> bool:
 	if _lobby_revision != revision:
 		_lobby_floors.clear()
 		_lobby_revision = revision
-		var span := lobby_span()
-		if not span.is_empty():
+		for span: Array in lobby_spans():
 			for level in range(1, span[2] + 1):
 				_lobby_floors[level] = true
 		for sky in lot.sky_floors:
@@ -215,27 +229,76 @@ func is_sky_floor(floor_number: int) -> bool:
 	return lot.is_sky_floor(floor_number)
 
 
-## True once the ground lobby is built.
+## True once a ground lobby is built.
 func has_lobby() -> bool:
-	return not lobby_span().is_empty()
+	return not lobby_spans().is_empty()
 
 
-## The ground lobby as [x_start, x_end, height], or empty when there is none.
+## The first (leftmost) ground lobby as [x_start, x_end, height], or empty when there is none. On a one-tower lot it is
+## the lobby; code that must serve both towers reads lobby_spans(), entry_x_for() or building_of() instead.
 func lobby_span() -> Array[int]:
-	var span: Array[int] = []
+	var spans := lobby_spans()
+	if spans.is_empty():
+		var none: Array[int] = []
+		return none
+	return spans[0]
+
+
+## Every ground lobby, left to right, each [x_start, x_end, height] (#623): one run of lobby cells on floor 1 each.
+## All share the first one's height. Cached until the floors next change; callers must not change what it returns.
+func lobby_spans() -> Array:
+	if _spans_revision == revision:
+		return _spans
+	_spans_revision = revision
+	_spans = []
 	var base := lot.row(1) * _width
-	for column in _width:
-		if (_flags[base + column] & LOBBY) == 0:
-			continue
-		if span.is_empty():
-			span = [column, column, 1] as Array[int]
-		span[1] = column
-	if span.is_empty():
-		return span
-	for floor_number in range(2, LOBBY_MAX_HEIGHT + 1):
-		if _has(floor_number, span[0], LOBBY):
-			span[2] = floor_number
-	return span
+	var start := -1
+	for column in _width + 1:
+		var on := column < _width and (_flags[base + column] & LOBBY) != 0
+		if on and start < 0:
+			start = column
+		elif not on and start >= 0:
+			var span: Array[int] = [start, column - 1, 1]
+			for floor_number in range(2, LOBBY_MAX_HEIGHT + 1):
+				if _has(floor_number, start, LOBBY):
+					span[2] = floor_number
+			_spans.append(span)
+			start = -1
+	return _spans
+
+
+## The open ground between the two buildings as [first, last] columns, or empty with fewer than two lobbies (#623).
+## Floor 1 and above are kept clear there; basements may span it.
+func gap_range() -> Array[int]:
+	var spans := lobby_spans()
+	var gap: Array[int] = []
+	if spans.size() >= 2:
+		gap = [spans[0][1] + 1, spans[1][0] - 1] as Array[int]
+	return gap
+
+
+## True when any column of x_start to x_end is open ground between the buildings.
+func gap_overlaps(x_start: int, x_end: int) -> bool:
+	var gap := gap_range()
+	return not gap.is_empty() and x_start <= gap[1] and x_end >= gap[0]
+
+
+## Which building a column belongs to: 0 for the first, 1 for the second. The gap splits at its middle; with one
+## lobby (or none) every column is building 0.
+func building_of(column: int) -> int:
+	var gap := gap_range()
+	if gap.is_empty():
+		return 0
+	return 0 if column <= (gap[0] + gap[1]) / 2 else 1
+
+
+## The column people enter by for a place at `column`: the left edge of its own building's ground lobby (the old single
+## entry on a one-tower lot), or 0 with no lobby. Chosen by position alone, never by chance, so a run replays.
+func entry_x_for(column: int) -> int:
+	var spans := lobby_spans()
+	if spans.is_empty():
+		return 0
+	return spans[mini(building_of(column), spans.size() - 1)][0]
 
 
 ## Checks a ground lobby without changing anything. Returns {"reason", "new_units", "cost",
@@ -272,8 +335,9 @@ func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid:
 		return result
 	if not existing.is_empty():
 		height = existing[2]
-		if x_end < existing[0] - 1 or x_start > existing[1] + 1:
-			result["reason"] = LOBBY_GAPPED
+		var refused := _lobby_placement_reason(x_start, x_end, grid)
+		if refused != OK:
+			result["reason"] = refused
 			return result
 	result["x_start"] = x_start
 	result["x_end"] = x_end
@@ -298,6 +362,45 @@ func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid:
 	return result
 
 
+## Why a drag on floor 1 may not go on beside the lobbies that stand, or OK (#623). A drag touching one lobby extends it,
+## and may not come within TOWER_GAP of the other. A drag touching none is a second building: only on a wide lot (Lot.has_two_towers),
+## at most MAX_BUILDINGS, TOWER_GAP clear of the first, MIN_BUILDING_WIDTH wide (as is the first), with open ground between.
+func _lobby_placement_reason(x_start: int, x_end: int, grid: GridScript) -> int:
+	var spans := lobby_spans()
+	var touching: Array[int] = []
+	for i in spans.size():
+		if x_end >= spans[i][0] - 1 and x_start <= spans[i][1] + 1:
+			touching.append(i)
+	if touching.size() > 1:
+		return GAP_TOO_NARROW  # bridging the gap would leave none
+	if touching.size() == 1:
+		if spans.size() > 1:
+			var mine: Array = spans[touching[0]]
+			var other: Array = spans[1 - touching[0]]
+			var grown_left := mini(x_start, mine[0])
+			var grown_right := maxi(x_end, mine[1])
+			var clear: int = other[0] - grown_right - 1 if touching[0] == 0 else grown_left - other[1] - 1
+			if clear < TOWER_GAP:
+				return GAP_TOO_NARROW
+		return OK
+	if not lot.has_two_towers():
+		return LOBBY_GAPPED
+	if spans.size() >= MAX_BUILDINGS:
+		return TOO_MANY_BUILDINGS
+	var first: Array = spans[0]
+	var clear_between: int = x_start - first[1] - 1 if x_start > first[1] else first[0] - x_end - 1
+	if clear_between < TOWER_GAP:
+		return GAP_TOO_NARROW
+	if x_end - x_start + 1 < MIN_BUILDING_WIDTH or first[1] - first[0] + 1 < MIN_BUILDING_WIDTH:
+		return BUILDING_TOO_NARROW
+	var from: int = first[1] + 1 if x_start > first[1] else x_end + 1
+	var to: int = x_start - 1 if x_start > first[1] else first[0] - 1
+	for column in range(from, to + 1):  # floor 1 holds everything above it, so it is the only floor to look at
+		if (_flags[lot.row(1) * _width + column] & (BUILT | SHAFT)) != 0 or (grid != null and grid.cell_at(1, column) != GridScript.EMPTY):
+			return GAP_NOT_OPEN
+	return OK
+
+
 ## Builds the ground lobby over floors 1 to height in one charge, or extends it (see check_lobby).
 ## Returns OK or a reason code, and changes nothing on a refusal.
 func build_lobby(ledger: LedgerScript, at_tick: int, floor_number: int, x_start: int, x_end: int, height: int, grid: GridScript = null) -> int:
@@ -316,8 +419,8 @@ func build_lobby(ledger: LedgerScript, at_tick: int, floor_number: int, x_start:
 
 func _check_sky_lobby(floor_number: int, x_start: int, x_end: int, grid: GridScript, result: Dictionary) -> Dictionary:
 	result["height"] = 1
-	var ground := lobby_span()
-	if ground.is_empty():
+	var grounds := lobby_spans()
+	if grounds.is_empty():
 		result["reason"] = SKY_NEEDS_LOBBY
 		return result
 	if x_end < x_start or x_end < 0 or x_start >= _width:
@@ -327,7 +430,10 @@ func _check_sky_lobby(floor_number: int, x_start: int, x_end: int, grid: GridScr
 	x_end = mini(x_end, _width - 1)
 	result["x_start"] = x_start
 	result["x_end"] = x_end
-	if x_start < ground[0] or x_end > ground[1]:
+	var within := false  # on its own building's lobby width (#623): never across the gap
+	for ground: Array in grounds:
+		within = within or (x_start >= ground[0] and x_end <= ground[1])
+	if not within:
 		result["reason"] = SKY_WIDER_THAN_LOBBY
 		return result
 	var new_columns := 0
@@ -357,6 +463,8 @@ func _check_sky_lobby(floor_number: int, x_start: int, x_end: int, grid: GridScr
 func _is_supported(floor_number: int, column: int) -> bool:
 	if floor_number == 1:
 		return true
+	if floor_number == -1 and gap_overlaps(column, column):
+		return true  # B1 under the open ground between two buildings rests on the ground itself (#623)
 	var below := floor_number - 1
 	if floor_number < 0:
 		below = floor_number + 1

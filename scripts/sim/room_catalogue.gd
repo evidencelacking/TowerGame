@@ -37,7 +37,9 @@ extends RefCounted
 ##   needs          optional list of [kind, scope, floors]: rooms this one needs to give full service (#377). scope is
 ##                  NEEDS_SAME_FLOOR, NEEDS_NEAR (within `floors` floors) or NEEDS_TOWER; a room whose need fails still
 ##                  stands but its service is degraded (Rooms.service_degraded). Absent means no needs.
-##   limit_scope    "tower", or "shaft" for elevator cars (limit is cars per shaft).
+##   limit_scope    "tower", or "shaft" for elevator cars (limit is cars per shaft). "tower" means the whole lot: on a
+##                  two-tower lot (#623) the cathedral, metro, helipad, recycling and the group caps are per lot, not per building.
+##                  The metro station spans the full lot width at B10 (Rooms.width_of), so it serves both buildings.
 
 const Data := preload("res://scripts/sim/catalogue_data.gd")
 

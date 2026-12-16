@@ -234,6 +234,20 @@ func _warm_routes(searches_before: int, floors: FloorsScript, rooms: RoomsScript
 const THEATRE_KIND := "movie_theatre"  ## Theatre.KIND (not preloaded here: Theatre reads People and Tenancy, which read Trips).
 
 
+## The ground lobby a trip between these rooms uses where one end is outside (#623): the entry of the building the room at
+## the other end stands in (the start room's, else the goal's), so nobody enters at the first lobby for a room in the
+## second. On a one-lobby tower it is `entry` itself. By position alone: no chance in it.
+static func entry_near(floors: FloorsScript, grid: GridScript, entry: Array[int], from_room: int, goal_room: int) -> Array[int]:
+	if floors.lobby_spans().size() < 2:
+		return entry
+	var run: Array[int] = grid.run_of(from_room) if from_room != PeopleScript.NONE else ([] as Array[int])
+	if run.is_empty() and goal_room != PeopleScript.NONE:
+		run = grid.run_of(goal_room)
+	if run.is_empty():
+		return entry
+	return [GROUND_FLOOR, floors.entry_x_for(run[1])] as Array[int]
+
+
 func _spot(room: int, grid: GridScript, entry: Array[int]) -> Array[int]:
 	if room == PeopleScript.NONE:
 		return entry
@@ -261,8 +275,9 @@ func _find_legs(i: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 
 ## The route from `from_room` to `goal_room` (either may be NONE: outside), or null when there is none.
 func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, entry: Array[int], from_room: int, goal_room: int) -> Variant:
-	var from := _spot(from_room, grid, entry)
-	var to: Array[int] = entry
+	var near := entry_near(floors, grid, entry, from_room, goal_room)
+	var from := _spot(from_room, grid, near)
+	var to: Array[int] = near
 	if goal_room != PeopleScript.NONE:
 		to = grid.run_of(goal_room)
 		if not to.is_empty() and rooms.kind_of(goal_room) == THEATRE_KIND:
