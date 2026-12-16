@@ -87,6 +87,10 @@ const RUSH_REPORT := 90  ## a, b: RushReport.pack_a / pack_b (period and worst s
 const TENANT_ASKED := 91  ## a: TenantRequests.pack (request kind, person id), b: the floor. A tenant asks the owner for something (#584).
 const TENANT_MET := 92  ## a: TenantRequests.pack, b: floor * 1000000 + dollars paid. The ask was met in time.
 const TENANT_MISSED := 93  ## a: TenantRequests.pack, b: the floor. The deadline passed unmet.
+const STORY_STEP := 94  ## a: StoryArcs.pack (template, step), b: StoryArcs.pack_cast. A tenant story began or reached its next step (#631).
+const STORY_ASKED := 95  ## a: StoryArcs.pack (template, step, ask kind), b: pack_cast. A story asks the owner for something.
+const STORY_STALLED := 96  ## a, b: as STORY_ASKED. The ask was missed once: the story rests and asks again later.
+const STORY_ENDED := 97  ## a: StoryArcs.pack (template, step, 1 if a sad ending), b: pack_cast. The story ended early.
 const FOURTH_REFUND := 89  ## a: dollars paid back. The roof deck was gone at 17:00 (or on the moved night): the host fee is refunded (#574).
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
