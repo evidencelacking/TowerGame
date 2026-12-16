@@ -65,7 +65,7 @@ func _init() -> void:
 	panel.anchor_right = 1.0
 	panel.offset_left = -display().x - PANEL_PAD
 	panel.offset_right = -8.0
-	panel.offset_top = 44.0
+	panel.offset_top = 88.0  # below the Save / Load / Quit row (#653)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(panel)
 	var column := VBoxContainer.new()

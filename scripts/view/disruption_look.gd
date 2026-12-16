@@ -217,15 +217,40 @@ static func draw(canvas: Object, tower: Object, hover_id: int, cache: Dictionary
 	var here := Rect2(SynergyLook.rect_of(tower.grid.run_of(hover_id)))
 	canvas.draw_rect(here.grow(-1.0), Color(1.0, 1.0, 1.0, 0.8), false, 1.0)
 	var font: Font = ThemeDB.fallback_font
+	var placed: Array[Rect2] = []  # the labels drawn so far: a later one steps down past them (#653)
+	var said: Dictionary = {}  # each distinct text is drawn once, however many sources share it
 	for link: Dictionary in links_to(tower, hover_id, ctx):
 		var there := Rect2(link["rect"])
 		canvas.draw_line(here.get_center(), there.get_center(), LINK, 1.5)
 		canvas.draw_rect(there.grow(-1.0), LINK, false, 1.0)
-		_label(canvas, font, there.get_center() + Vector2(-float(FONT_SIZE), -2.0), link["label"])
-	var line := 0
+		_label_once(canvas, font, there.get_center() + Vector2(-float(FONT_SIZE), -2.0), link["label"], placed, said)
 	for reason: int in suffering_of(tower, hover_id, ctx, true)["reasons"]:
-		_label(canvas, font, here.get_center() + Vector2(-float(FONT_SIZE), float(FONT_SIZE * (line - 1)) + 2.0), reason_text(reason))
-		line += 1
+		_label_once(canvas, font, here.get_center() + Vector2(-float(FONT_SIZE), -float(FONT_SIZE) + 2.0), reason_text(reason), placed, said)
+
+
+## Draws `text` at `at` unless the same words are already up, moving it down line by line until it clears every label
+## placed before it. `placed` and `said` carry the state from one call to the next.
+static func _label_once(canvas: Object, font: Font, at: Vector2, text: String, placed: Array[Rect2], said: Dictionary) -> void:
+	if said.has(text):
+		return
+	said[text] = true
+	var size := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_SIZE)
+	var spot := at
+	var rect := Rect2(spot + Vector2(0.0, -size.y), size)
+	var guard := 0
+	while guard < 32 and _hits_any(rect, placed):
+		spot.y += float(FONT_SIZE)
+		rect = Rect2(spot + Vector2(0.0, -size.y), size)
+		guard += 1
+	placed.append(rect)
+	_label(canvas, font, spot, text)
+
+
+static func _hits_any(rect: Rect2, others: Array[Rect2]) -> bool:
+	for other: Rect2 in others:
+		if rect.intersects(other):
+			return true
+	return false
 
 
 static func _label(canvas: Object, font: Font, at: Vector2, text: String) -> void:

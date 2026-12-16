@@ -51,7 +51,7 @@ static func run(check: Callable) -> void:
 	check.call(_put(t, 1, 0, 0, 91) == RoomsScript.OK and t.rooms.schedule_field(id, 1, 2) == 90, "a wait of 91 clamps to 90")
 	check.call(_put(t, 1, 0, 500, 5000) == RoomsScript.OK and t.rooms.schedule_field(id, 1, 2) == 90 and t.rooms.schedule_field(id, 1, 1) == 100, "a huge wait clamps to 90 and a huge distance to 100")
 	check.call(_put(t, 1, 0, -4, -9) == RoomsScript.OK and t.rooms.schedule_field(id, 1, 1) == 0 and t.rooms.schedule_field(id, 1, 2) == 0, "negative values clamp to 0")
-	check.call(_put(t, 6, 0, 0, 0) == RoomsScript.BAD_SCHEDULE and _put(t, -1, 0, 0, 0) == RoomsScript.BAD_SCHEDULE and _put(t, 0, 3, 0, 0) == RoomsScript.BAD_SCHEDULE, "a bad slot or mode is refused")
+	check.call(_put(t, 6, 0, 0, 0) == RoomsScript.BAD_SCHEDULE and _put(t, -1, 0, 0, 0) == RoomsScript.BAD_SCHEDULE and _put(t, 0, 4, 0, 0) == RoomsScript.BAD_SCHEDULE, "a bad slot or mode is refused")
 	check.call(TestRooms._send(t, Command.SET_SCHEDULE, [9999, 0, 0, 0, 0] as Array[int]) == RoomsScript.NOTHING_THERE, "a schedule for no shaft is refused")
 
 	# A save keeps the schedule.
@@ -125,3 +125,4 @@ static func run(check: Callable) -> void:
 	near.rooms.set_schedule(near_id, 0, 0, 0, 0)
 	CarsScript._dispatch(near.rooms)
 	check.call(near.rooms._calls[0][CarsScript.CALL_CAR] == 0, "with no limit the moving car takes it")
+
