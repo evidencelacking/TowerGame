@@ -24,6 +24,7 @@ extends RefCounted
 const RoutesScript := preload("res://scripts/sim/routes.gd")
 const TripsScript := preload("res://scripts/sim/trips.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
@@ -194,11 +195,11 @@ func _pick(r: Array, floors: FloorsScript, grid: GridScript) -> void:
 		r[_MINUTES] = RETRY_MINUTES
 		return
 	var order: Array = by_floor.keys()
-	var base := GridScript.floor_to_index(home[0])
+	var base := LotScript.level_of(home[0])
 	order.sort_custom(func(a: int, b: int) -> bool:
-		var da := absi(GridScript.floor_to_index(a) - base)
-		var db := absi(GridScript.floor_to_index(b) - base)
-		return da < db or (da == db and GridScript.floor_to_index(a) < GridScript.floor_to_index(b)))
+		var da := absi(LotScript.level_of(a) - base)
+		var db := absi(LotScript.level_of(b) - base)
+		return da < db or (da == db and LotScript.level_of(a) < LotScript.level_of(b)))
 	var tries := 0
 	for n in mini(WINDOW_FLOORS, order.size()):
 		var f: int = order[n]
@@ -231,7 +232,7 @@ static func _minutes(legs: Array) -> int:
 	var minutes := TripsScript.route_minutes(legs)
 	for leg: Dictionary in legs:
 		if leg["kind"] == RoutesScript.ELEVATOR:
-			var rise := absi(GridScript.floor_to_index(leg["to_floor"]) - GridScript.floor_to_index(leg["floor"]))
+			var rise := absi(LotScript.level_of(leg["to_floor"]) - LotScript.level_of(leg["floor"]))
 			minutes += ELEVATOR_BOARD_MINUTES + (rise + ELEVATOR_FLOORS_PER_MINUTE - 1) / ELEVATOR_FLOORS_PER_MINUTE
 	return maxi(1, minutes)
 

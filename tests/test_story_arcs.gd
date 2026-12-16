@@ -249,10 +249,10 @@ static func run(check: Callable) -> void:
 	check.call(SA.valid_ints(SA.rest_ints()) and not SA.valid_ints([1, 2]), "save: the rest state is valid")
 
 	# Migration: the step adds the record at rest and keeps one that is already there.
-	var old: Dictionary = {"version": 70}
-	check.call(Migration.upgrade_step(70, old).get("story_arcs") == SA.rest_ints(), "migration: v70 -> v71 adds the stories at rest")
-	var kept: Dictionary = {"version": 70, "story_arcs": [3, 4, 5, 6, 7, 8, 0]}
-	check.call(Migration.upgrade_step(70, kept).get("story_arcs") == [3, 4, 5, 6, 7, 8, 0], "migration: v70 -> v71 is idempotent")
+	var old: Dictionary = {"version": 71}
+	check.call(Migration.upgrade_step(71, old).get("story_arcs") == SA.rest_ints(), "migration: v71 -> v72 adds the stories at rest")
+	var kept: Dictionary = {"version": 71, "story_arcs": [3, 4, 5, 6, 7, 8, 0]}
+	check.call(Migration.upgrade_step(71, kept).get("story_arcs") == [3, 4, 5, 6, 7, 8, 0], "migration: v71 -> v72 is idempotent")
 
 	# Determinism: two runs on one seed roll the same stories and hash the same; a different seed differs in its stream.
 	var h1 := _tower(11)

@@ -15,6 +15,7 @@ extends RefCounted
 ## before the lobby are not capped (UNVERIFIED: the reference does not say).
 
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 
@@ -41,20 +42,39 @@ const BUILT := 1  # cell flag bits
 const SHAFT := 2
 const LOBBY := 4  # the ground lobby occupies the cell (it is also BUILT)
 const LOBBY_MAX_HEIGHT := 3
-## Floors a sky lobby may go on (8.1): every 15 floors from 15. Floor 1 is the ground lobby.
-const SKY_LOBBY_FLOORS: Array[int] = [15, 30, 45, 60, 75, 90]
+## The floors a sky lobby may go on (8.1) are the lot's sky_floors: every 15 from 15 (Lot). Floor 1 is the ground lobby.
 
 ## Bumps on every change, so the view knows when to redraw. Not saved or hashed.
 var revision: int = 0
-var _flags := PackedByteArray()  # FLOOR_COUNT * WIDTH_UNITS flag bytes
+## The tower's lot (#621): width and top floor. Set before anything is built (set_lot); never changed in place.
+var lot: LotScript
+var _width: int = 0  # lot.width, read on every cell lookup
+var _top: int = 0  # lot.top, likewise
+var _flags := PackedByteArray()  # lot.count * lot.width flag bytes
 var _counts: Dictionary = {}  # floor -> span_counts, valid while _counts_revision == revision
 var _counts_revision: int = -1
 var _lobby_floors: Dictionary = {}  # floor -> true, valid while _lobby_revision == revision
 var _lobby_revision: int = -1
 
 
-func _init() -> void:
-	_flags.resize(GridScript.FLOOR_COUNT * GridScript.WIDTH_UNITS)
+## Floors for a lot; none gives Classic.
+func _init(for_lot: LotScript = null) -> void:
+	set_lot(for_lot if for_lot != null else LotScript.new())
+
+
+## Sets the lot and clears every floor unit: for a tower being built or loaded, never mid-game.
+func set_lot(for_lot: LotScript) -> void:
+	lot = for_lot
+	_width = lot.width
+	_top = lot.top
+	_flags = PackedByteArray()
+	_flags.resize(lot.count * _width)
+	revision += 1
+
+
+## True for a floor of the lot.
+func is_floor(floor_number: int) -> bool:
+	return floor_number >= LotScript.BOTTOM and floor_number <= _top and floor_number != 0
 
 
 func has_floor(floor_number: int, column: int) -> bool:
@@ -92,10 +112,10 @@ func unit_count() -> int:
 ## and rooms (#12) use this to preview.
 func check_span(floor_number: int, x_start: int, x_end: int) -> Dictionary:
 	var result := {"reason": OK, "new_units": 0, "cost": 0}
-	if not GridScript.is_valid_floor(floor_number):
+	if not is_floor(floor_number):
 		result["reason"] = BAD_FLOOR
 		return result
-	if x_end < x_start or x_start < 0 or x_end >= GridScript.WIDTH_UNITS:
+	if x_end < x_start or x_start < 0 or x_end >= _width:
 		result["reason"] = BAD_SPAN
 		return result
 	var new_units := 0
@@ -150,7 +170,7 @@ func has_lobby_at(floor_number: int, column: int) -> bool:
 	return _has(floor_number, column, LOBBY)
 
 
-## Running counts along a floor: [unbuilt, lobby], each WIDTH_UNITS + 1 long, entry c counting the
+## Running counts along a floor: [unbuilt, lobby], each lot.width + 1 long, entry c counting the
 ## cells before column c. "Is every cell from a to b built" and "is any a lobby" are then two
 ## subtractions (route finding asks this for many pairs). Cached until the floors next change.
 func span_counts(floor_number: int) -> Array:
@@ -160,9 +180,9 @@ func span_counts(floor_number: int) -> Array:
 	if not _counts.has(floor_number):
 		var unbuilt := PackedInt32Array()
 		var lobbies := PackedInt32Array()
-		unbuilt.resize(GridScript.WIDTH_UNITS + 1)
-		lobbies.resize(GridScript.WIDTH_UNITS + 1)
-		for column in GridScript.WIDTH_UNITS:
+		unbuilt.resize(_width + 1)
+		lobbies.resize(_width + 1)
+		for column in _width:
 			unbuilt[column + 1] = unbuilt[column] + (0 if has_floor(floor_number, column) else 1)
 			lobbies[column + 1] = lobbies[column] + (1 if has_lobby_at(floor_number, column) else 0)
 		_counts[floor_number] = [unbuilt, lobbies]
@@ -180,17 +200,17 @@ func is_lobby_floor(floor_number: int) -> bool:
 		if not span.is_empty():
 			for level in range(1, span[2] + 1):
 				_lobby_floors[level] = true
-		for sky in SKY_LOBBY_FLOORS:
-			for column in GridScript.WIDTH_UNITS:
+		for sky in lot.sky_floors:
+			for column in _width:
 				if has_lobby_at(sky, column):
 					_lobby_floors[sky] = true
 					break
 	return _lobby_floors.has(floor_number)
 
 
-## True when floor_number is one a sky lobby may go on.
-static func is_sky_floor(floor_number: int) -> bool:
-	return SKY_LOBBY_FLOORS.has(floor_number)
+## True when floor_number is one a sky lobby may go on (the lot's sky_floors).
+func is_sky_floor(floor_number: int) -> bool:
+	return lot.is_sky_floor(floor_number)
 
 
 ## True once the ground lobby is built.
@@ -201,8 +221,8 @@ func has_lobby() -> bool:
 ## The ground lobby as [x_start, x_end, height], or empty when there is none.
 func lobby_span() -> Array[int]:
 	var span: Array[int] = []
-	var base := GridScript.floor_to_index(1) * GridScript.WIDTH_UNITS
-	for column in GridScript.WIDTH_UNITS:
+	var base := lot.row(1) * _width
+	for column in _width:
 		if (_flags[base + column] & LOBBY) == 0:
 			continue
 		if span.is_empty():
@@ -226,7 +246,7 @@ func lobby_span() -> Array[int]:
 ## existing height (the height argument is ignored). Floors above never block widening. A drag that
 ## leaves a gap to the lobby is refused (LOBBY_GAPPED). Shrinking is out of scope.
 ## UNVERIFIED: tall lobby priced per floor (gameplay review left it open).
-## A sky lobby (8.1) goes on floors 15, 30 ... 90, is one floor tall, stays within the ground lobby's
+## A sky lobby (8.1) goes on the lot's sky floors (15, 30 ... 90 on Classic), is one floor tall, stays within the ground lobby's
 ## columns, needs a floor below each new unit and no room on the cells (pass grid to check that), and
 ## may cross a shaft (that is how a shaft reaches it). It is not rentable: no room can take its cells.
 func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid: GridScript = null) -> Dictionary:
@@ -244,7 +264,7 @@ func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid:
 		result["reason"] = BAD_SPAN
 		return result
 	x_start = maxi(x_start, 0)
-	x_end = mini(x_end, GridScript.WIDTH_UNITS - 1)
+	x_end = mini(x_end, _width - 1)
 	if x_end < x_start:  # entirely off the grid
 		result["reason"] = BAD_SPAN
 		return result
@@ -298,11 +318,11 @@ func _check_sky_lobby(floor_number: int, x_start: int, x_end: int, grid: GridScr
 	if ground.is_empty():
 		result["reason"] = SKY_NEEDS_LOBBY
 		return result
-	if x_end < x_start or x_end < 0 or x_start >= GridScript.WIDTH_UNITS:
+	if x_end < x_start or x_end < 0 or x_start >= _width:
 		result["reason"] = BAD_SPAN
 		return result
 	x_start = maxi(x_start, 0)
-	x_end = mini(x_end, GridScript.WIDTH_UNITS - 1)
+	x_end = mini(x_end, _width - 1)
 	result["x_start"] = x_start
 	result["x_end"] = x_end
 	if x_start < ground[0] or x_end > ground[1]:
@@ -344,10 +364,10 @@ func _is_supported(floor_number: int, column: int) -> bool:
 
 
 func _cell_index(floor_number: int, column: int) -> int:
-	var row := GridScript.floor_to_index(floor_number)
-	if row < 0 or column < 0 or column >= GridScript.WIDTH_UNITS:
+	if floor_number < LotScript.BOTTOM or floor_number > _top or floor_number == 0 or column < 0 or column >= _width:
 		return -1
-	return row * GridScript.WIDTH_UNITS + column
+	var row := floor_number + LotScript.BASEMENTS if floor_number < 0 else floor_number + LotScript.BASEMENTS - 1
+	return row * _width + column
 
 
 ## A copy of one floor's flag bytes (built, shaft, lobby), one per column; empty for an invalid floor.
@@ -356,7 +376,7 @@ func row_flags(floor_number: int) -> PackedByteArray:
 	var index := _cell_index(floor_number, 0)
 	if index < 0:
 		return PackedByteArray()
-	return _flags.slice(index, index + GridScript.WIDTH_UNITS)
+	return _flags.slice(index, index + _width)
 
 
 func _has(floor_number: int, column: int, flag: int) -> bool:
@@ -368,17 +388,17 @@ func _has(floor_number: int, column: int, flag: int) -> bool:
 ## floor, then column order, one flag value per run (bits: 1 built, 2 shaft, 4 lobby).
 func state_ints() -> Array[int]:
 	var runs: Array[int] = []
-	for row in GridScript.FLOOR_COUNT:
+	for row in lot.count:
 		var column := 0
-		while column < GridScript.WIDTH_UNITS:
-			var flag := _flags[row * GridScript.WIDTH_UNITS + column]
+		while column < _width:
+			var flag := _flags[row * _width + column]
 			var start := column
 			column += 1
 			if flag == 0:
 				continue
-			while column < GridScript.WIDTH_UNITS and _flags[row * GridScript.WIDTH_UNITS + column] == flag:
+			while column < _width and _flags[row * _width + column] == flag:
 				column += 1
-			runs.append_array([GridScript.index_to_floor(row), flag, start, column - start] as Array[int])
+			runs.append_array([lot.floor_of_row(row), flag, start, column - start] as Array[int])
 	var ints: Array[int] = [runs.size() / 4]
 	ints.append_array(runs)
 	return ints
@@ -386,26 +406,26 @@ func state_ints() -> Array[int]:
 
 ## Restores state_ints(). Returns false, changing nothing, for data that is not valid.
 func load_ints(ints: Array) -> bool:
-	if not _valid_shape(ints):
+	if not _valid_shape(ints, lot):
 		return false
 	var loaded := PackedByteArray()
 	loaded.resize(_flags.size())
 	for i in range(ints[0]):
 		var base := 1 + 4 * i
-		var row := GridScript.floor_to_index(ints[base])
+		var row := lot.row(ints[base])
 		for column in range(ints[base + 2], ints[base + 2] + ints[base + 3]):
-			loaded[row * GridScript.WIDTH_UNITS + column] = ints[base + 1]
+			loaded[row * _width + column] = ints[base + 1]
 	_flags = loaded
 	revision += 1
 	return true
 
 
-## True when ints is a valid state_ints() result.
-static func valid_ints(ints: Array) -> bool:
-	return _valid_shape(ints)
+## True when ints is a valid state_ints() result for floors on for_lot.
+static func valid_ints(ints: Array, for_lot: LotScript) -> bool:
+	return _valid_shape(ints, for_lot)
 
 
-static func _valid_shape(ints: Array) -> bool:
+static func _valid_shape(ints: Array, for_lot: LotScript) -> bool:
 	for value in ints:
 		if typeof(value) != TYPE_INT:
 			return false
@@ -416,8 +436,8 @@ static func _valid_shape(ints: Array) -> bool:
 		var flag: int = ints[base + 1]
 		var start: int = ints[base + 2]
 		var length: int = ints[base + 3]
-		if GridScript.floor_to_index(ints[base]) < 0 or flag < 1 or flag > 7:
+		if for_lot.row(ints[base]) < 0 or flag < 1 or flag > 7:
 			return false
-		if start < 0 or length < 1 or start + length > GridScript.WIDTH_UNITS:
+		if start < 0 or length < 1 or start + length > for_lot.width:
 			return false
 	return true

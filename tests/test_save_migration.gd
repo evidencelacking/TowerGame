@@ -33,7 +33,7 @@ static func _current() -> Dictionary:
 	t.demands.load_ints([t.demands.state_ints()[0], 4, -1, 15])  # the v64 stagger state: an upgrade releases every demand (#558)
 	t.festival.load_ints(Festival.rest_ints())
 	t.tenant_requests.load_ints(TenantRequests.rest_ints())  # the v67 requests (#584): an upgrade starts them at rest
-	t.story_arcs.load_ints(StoryArcs.rest_ints())  # the v71 stories (#631): an upgrade starts them at rest
+	t.story_arcs.load_ints(StoryArcs.rest_ints())  # the v72 stories (#631): an upgrade starts them at rest
 	t.parcels.load_ints(Parcels.rest_ints())  # the v70 parcels (#606): an upgrade starts them at rest
 	t.rush_report.load_ints(RushReport.rest_ints())  # the v66 report (#582): an upgrade starts it at rest, and the test tower is mid-rush
 	# The v55 looks (#516) are frozen from the rooms by the step: pin them to what the step appends.
@@ -109,10 +109,12 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
-		71:
+		72:
 			out.erase("story_arcs")  # #631
 		70:
 			out.erase("parcels")  # #606
+		71:
+			out.erase("lot")  # #621
 		68:
 			out.erase("scenario")  # #583
 		67:

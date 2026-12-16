@@ -95,7 +95,7 @@ static func run(check: Callable) -> void:
 		var height: int = Catalogue.field(id, "height")
 		check.call(width >= 1 and height >= 1, tag + "size is positive")
 		var placement: int = Catalogue.field(id, "placement")
-		check.call(placement >= 0 and placement <= Catalogue.PLACE_FLOOR_100, tag + "placement rule is known")
+		check.call(placement >= 0 and placement <= Catalogue.PLACE_TOP_FLOOR, tag + "placement rule is known")
 		check.call(Catalogue.field(id, "per_unit") is bool, tag + "per_unit is a bool")
 		var scope: String = Catalogue.field(id, "limit_scope")
 		check.call(scope == "tower" or scope == "shaft", tag + "limit scope is tower or shaft")

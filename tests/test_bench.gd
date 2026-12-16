@@ -18,7 +18,7 @@ static func _scanned_links(t: TowerSim) -> Array:
 	var found: Array = []
 	var seen: Dictionary = {}
 	for floor_number in range(GridScript.FLOOR_MIN, GridScript.FLOOR_MAX + 1):
-		if not GridScript.is_valid_floor(floor_number) or RoomsScript.floor_above(floor_number) == 0:
+		if not GridScript.is_valid_floor(floor_number) or t.lot.above(floor_number) == 0:
 			continue
 		for column in GridScript.WIDTH_UNITS:
 			var id := t.rooms.link_at(floor_number, column)
