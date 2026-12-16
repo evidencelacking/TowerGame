@@ -69,9 +69,7 @@ func _initialize() -> void:
 ## Keeps the capture window off the owner's screen: the saved display mode is applied at start, so this is
 ## repeated after the scene has loaded. Launch with --windowed --position -20000,-20000 as well.
 func _offscreen() -> void:
-	root.mode = Window.MODE_WINDOWED
-	root.size = Vector2i(1920, 1080)
-	root.position = Vector2i(-20000, -20000)
+	CaptureWindow.offscreen(root)
 
 
 func _process(_delta: float) -> bool:

@@ -63,6 +63,7 @@ var _last_raised: int = NO_DAY
 var _paid_year: int = 0
 var _paid: int = 0
 var _open: Array[int] = []  ## Flat: kind, person id, room, raised day, deadline day per request.
+var extra_open: int = 0  ## Asks open elsewhere (tenant stories, #631) that share MAX_OPEN. Set by the tower each tick; not saved.
 
 
 func reseed(tower_seed: int) -> void:
@@ -180,13 +181,7 @@ func _reward(r: Array[int], grid: RefCounted, people: RefCounted, ledger: RefCou
 	var reward: Array = REWARDS[r[0]]
 	var paid_now := 0
 	if int(reward[0]) > 0:
-		if year != _paid_year:
-			_paid_year = year
-			_paid = 0
-		paid_now = mini(int(reward[0]), maxi(YEAR_CAP - _paid, 0))
-		if paid_now > 0:
-			_paid += paid_now
-			ledger.windfall(at_tick, paid_now, r[2])
+		paid_now = pay_windfall(int(reward[0]), year, ledger, at_tick, r[2])
 	if int(reward[1]) > 0:
 		for i in people.count():
 			if people.work_of(i) == r[2] or people.home_of(i) == r[2]:
@@ -194,8 +189,20 @@ func _reward(r: Array[int], grid: RefCounted, people: RefCounted, ledger: RefCou
 	messages.add(at_tick, MessagesScript.TENANT_MET, pack(r[0], r[1]), _floor_of(grid, r[2]) * 1000000 + paid_now)
 
 
+## Pays a windfall of up to want dollars under the yearly cap (shared with the tenant stories, #631). Returns what was paid.
+func pay_windfall(want: int, year: int, ledger: RefCounted, at_tick: int, room: int) -> int:
+	if year != _paid_year:
+		_paid_year = year
+		_paid = 0
+	var paid_now := mini(want, maxi(YEAR_CAP - _paid, 0))
+	if paid_now > 0:
+		_paid += paid_now
+		ledger.windfall(at_tick, paid_now, room)
+	return paid_now
+
+
 func _roll(day: int, stars: int, rooms: RefCounted, grid: RefCounted, hotel: RefCounted, people: RefCounted, demands: RefCounted, events: RefCounted, messages: RefCounted, at_tick: int) -> void:
-	if stars < MIN_STARS or not demands.all_met() or events.open_count() > 0 or open_count() >= MAX_OPEN or day - _last_raised < MIN_GAP_DAYS:
+	if stars < MIN_STARS or not demands.all_met() or events.open_count() > 0 or open_count() + extra_open >= MAX_OPEN or day - _last_raised < MIN_GAP_DAYS:
 		return
 	rolls += 1
 	if _rng.next_below(ROLL_DEN) != 0:
