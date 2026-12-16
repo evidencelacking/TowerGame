@@ -51,6 +51,7 @@ extends RefCounted
 ##   71 -> 72  adds "story_arcs" at rest: no tenant story rolled or open  (#631)
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
+##   74 -> 75  adds "mods" (none), "mod_fingerprint" 0 and "mod_kinds" (none): the built-in catalogue every older tower ran on (#627)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -191,6 +192,13 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		73:
 			if not out.has("solar"):  # idempotent: a save that already has it keeps it
 				out["solar"] = SolarScript.rest_ints()  # no periods counted yet (#609)
+		74:
+			if not out.has("mods"):  # idempotent: a save that already has them keeps them
+				out["mods"] = []  # no mods: the built-in catalogue (#627)
+			if not out.has("mod_fingerprint"):
+				out["mod_fingerprint"] = 0
+			if not out.has("mod_kinds"):
+				out["mod_kinds"] = []
 		_:
 			return {}
 	out["version"] = version + 1

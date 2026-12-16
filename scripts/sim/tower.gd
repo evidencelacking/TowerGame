@@ -123,7 +123,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 74  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 75  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -235,6 +235,8 @@ var unlock_all: bool = false
 ## Cheats (#39): set by any CHEAT_* command and never cleared. Saved and hashed (while on). The save menu and HUD mark it,
 ## and the top-rank celebration says so.
 var cheated: bool = false
+## True when the tower runs on user mods (#627): the active RoomCatalogue had mods when it was built or loaded. Marks the top rank like cheated.
+var modded: bool = CatalogueScript.is_modded()
 ## The difficulty preset (#380, Difficulty): fixed when the tower is built, saved with it. Normal changes nothing.
 var difficulty: int = DifficultyScript.DEFAULT
 ## Custom's values (#639, Difficulty.valid_custom): the 13 knobs when the preset is Custom, empty for any other. Saved.
@@ -454,7 +456,7 @@ func _refund_if_sold(id: int) -> void:
 	if not rooms.has_room(id) or not CatalogueScript.is_condo(rooms.kind_of(id)) or not rooms.is_sold(id):
 		return
 	var kind: String = rooms.kind_of(id)
-	var price: int = CatalogueScript.cost(kind)
+	var price: int = CatalogueScript.cost(rooms.own_kind_of(id))
 	ledger.payout(tick, price, id)
 	messages.add(tick, MessagesScript.CONDO_REFUND, price)
 
@@ -930,7 +932,7 @@ func unlocked_stars() -> int:
 ## The wedding's per-tick step (#33). cathedral_ready scans the rooms, so it is read only on a day boundary and on the wedding day.
 func run_wedding() -> void:
 	if wedding.is_scheduled() or wedding.is_day():
-		wedding.tick(clock, fire_burning(), (wedding.is_day() or clock.day_started) and cathedral_ready(), rooms.queued_on_floor(WeddingScript.LOBBY_FLOOR).size(), messages, tick, cheated, lot.id)
+		wedding.tick(clock, fire_burning(), (wedding.is_day() or clock.day_started) and cathedral_ready(), rooms.queued_on_floor(WeddingScript.LOBBY_FLOOR).size(), messages, tick, cheated, lot.id, modded)
 
 
 ## True while any room burns (a wedding day is called off by it, #33).
@@ -1111,6 +1113,9 @@ func _state_ints() -> Array[int]:
 		ints.append(1)  # Only while on, so a normal game hashes exactly as before.
 	if cheated:
 		ints.append(2)  # likewise (#39)
+	if modded:
+		ints.append(10)  # likewise: a vanilla tower hashes as before, a modded one carries its catalogue's fingerprint (#627)
+		ints.append(CatalogueScript.fingerprint())
 	if difficulty != DifficultyScript.NORMAL:
 		ints.append(3 + difficulty)  # likewise (#380)
 	if difficulty == DifficultyScript.CUSTOM:
@@ -1170,7 +1175,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "mods": CatalogueScript.mod_names().duplicate(), "mod_fingerprint": CatalogueScript.fingerprint(), "mod_kinds": CatalogueScript.mod_kinds().duplicate(), "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1180,6 +1185,8 @@ func load_state(data: Dictionary) -> bool:
 		data = SaveMigrationScript.migrate(data, SAVE_VERSION)  # older saves are upgraded step by step (#395)
 		if data.is_empty():
 			return false
+	if CatalogueScript.save_problem(data) != "":  # the catalogue a tower runs on is part of its input (#627)
+		return false
 	_reach_valid = false  # the loaded rooms are checked afresh
 	for key in ["tick", "rng_state", "notes", "last_refusal"]:
 		if typeof(data.get(key)) != TYPE_INT:
@@ -1337,6 +1344,7 @@ func load_state(data: Dictionary) -> bool:
 	notes = data["notes"]
 	stars = loaded_stars
 	cheated = loaded_cheated == 1
+	modded = CatalogueScript.is_modded()
 	var custom_in: Array[int] = []
 	custom_in.assign(loaded_custom)
 	set_difficulty(loaded_difficulty as int, custom_in)

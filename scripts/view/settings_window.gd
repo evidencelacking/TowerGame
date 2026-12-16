@@ -24,6 +24,7 @@ var _capturing: String = ""  ## Action waiting for a key press; empty when not r
 var _running_note: Label
 var tower: Tower = null  ## The running tower, set by main; only read, to show its difficulty (#380).
 var _display: Node = null
+var _mods_box: VBoxContainer = null
 
 
 func _init() -> void:
@@ -57,6 +58,7 @@ func _ready() -> void:
 	_build_keys()
 	_build_pad()
 	_build_game()
+	_build_mods()
 	var close := Button.new()
 	close.name = "Close"
 	close.text = "Close (Esc)"
@@ -83,6 +85,7 @@ func toggle() -> void:
 func open() -> void:
 	panel.visible = true
 	_running_note.text = _running_text()
+	_refresh_mods()
 
 
 func close_window() -> void:
@@ -415,3 +418,45 @@ func _build_game() -> void:
 func _running_text() -> String:
 	var preset: int = tower.difficulty if tower != null else NewGameSettings.applied_difficulty
 	return "This tower: %s difficulty (fixed for the life of the tower). Choose the next one on the New game screen." % Difficulty.label(preset)
+
+
+## The Mods page (#627): every mod found in user://mods with an on/off box and its validation errors. A mod with any
+## error is not loaded. Changes apply to the next new game or load.
+func _build_mods() -> void:
+	_mods_box = _tab("Mods")
+	_refresh_mods()
+
+
+func _refresh_mods() -> void:
+	for child: Node in _mods_box.get_children():
+		_mods_box.remove_child(child)
+		child.queue_free()
+	var info := Label.new()
+	info.name = "ModsInfo"
+	info.text = "Mods live in the mods folder of the game's user data. Changes apply to the next new game or load; a mod with errors is not loaded. Mod data must not contain the original game's art, text or data."
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mods_box.add_child(info)
+	var found := ModSettings.status()
+	if found.is_empty():
+		var none := Label.new()
+		none.name = "NoMods"
+		none.text = "No mods found."
+		_mods_box.add_child(none)
+	for entry: Dictionary in found:
+		var box := CheckBox.new()
+		box.name = "Mod_" + str(entry["folder"])
+		box.text = "%s %s by %s" % [entry["name"], entry["version"], entry["author"]]
+		box.button_pressed = entry["enabled"]
+		box.disabled = not (entry["errors"] as Array).is_empty() and not entry["enabled"]
+		box.toggled.connect(_on_mod_toggled.bind(str(entry["name"])))
+		_mods_box.add_child(box)
+		for problem: String in entry["errors"]:
+			var label := Label.new()
+			label.text = "  " + problem
+			label.modulate = Color(1.0, 0.55, 0.5)
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			_mods_box.add_child(label)
+
+
+func _on_mod_toggled(on: bool, mod_name: String) -> void:
+	ModSettings.set_enabled(mod_name, on)

@@ -44,7 +44,7 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 					people.add_person(PeopleScript.NONE, id, rng)
 		elif CatalogueScript.is_condo(kind) and selling and not rooms.is_sold(id) and routed(floors, rooms, grid, id, entry_x):
 			rooms.set_sold(id, true)
-			var price := CatalogueScript.cost(kind)
+			var price := CatalogueScript.cost(rooms.own_kind_of(id))
 			price += price * SynergyScript.demand_percent(grid.run_of(id), SynergyScript.others_of(grid, rooms, transit_linked(floors, rooms, grid))) / 100  # daycares and a metro lift demand
 			ledger.sale(at_tick, price, id)
 			for n in rooms.people_in(id):

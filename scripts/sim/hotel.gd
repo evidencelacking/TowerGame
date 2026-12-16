@@ -91,7 +91,7 @@ func is_hotel(room: int) -> bool:
 
 ## True when the room is a suite (the catalogue's "suite" flag): VIP guests will want these.
 func is_suite(room: int) -> bool:
-	return bool(CatalogueScript.field(_rooms.kind_of(room), "suite"))
+	return bool(CatalogueScript.field(_rooms.own_kind_of(room), "suite"))
 
 
 ## Every placed suite, ascending room id. The VIP task (4-star gate) reads this.
@@ -202,7 +202,7 @@ static func booked_night(nightly: int) -> int:
 
 ## The nightly price: the room's catalogue price at its rent level.
 func price(room: int) -> int:
-	var prices: Array = CatalogueScript.row(_rooms.kind_of(room)).get("rent", [])
+	var prices: Array = CatalogueScript.row(_rooms.own_kind_of(room)).get("rent", [])
 	if prices.is_empty():
 		return 0
 	var level := _rent.level_of(room) if _rent != null else RentScript.DEFAULT_LEVEL
@@ -303,7 +303,7 @@ func _parking_free_run() -> int:
 
 ## True if a room may rent tonight as far as parking goes (only suites need a space).
 func _parking_ok(room: int) -> bool:
-	return not bool(CatalogueScript.field(_rooms.kind_of(room), "needs_parking")) or _parking_free_run() > 0
+	return not bool(CatalogueScript.field(_rooms.own_kind_of(room), "needs_parking")) or _parking_free_run() > 0
 
 
 func _arriving(id: int, r: Array[int], minute: int, people: PeopleScript, messages: MessagesScript, at_tick: int) -> void:

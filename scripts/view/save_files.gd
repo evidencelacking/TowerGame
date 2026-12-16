@@ -166,13 +166,20 @@ static func problem(path: String) -> String:
 	var version: Variant = data.get("version", 0)
 	if version != TowerSim.SAVE_VERSION and not SaveMigration.can_migrate(version, TowerSim.SAVE_VERSION):
 		return "Save is from version %s but this game reads version %d (upgrades start at version %d), so it cannot be loaded" % [str(version), TowerSim.SAVE_VERSION, SaveMigration.MIN_VERSION]
-	return ""
+	return ModSettings.problem_for(data)
 
 
 ## Loads path into the tower. Returns false, leaving the tower unchanged, if it cannot.
 static func load_into(tower: TowerSim, path: String) -> bool:
 	var data := read(path)
-	var ok := not data.is_empty() and tower.load_state(data)
+	var before := ModSettings.active
+	# The mods Settings has on become the active catalogue only when the save was made on them (#627).
+	var ok := not data.is_empty() and ModSettings.problem_for(data) == ""
+	if ok:
+		ModSettings.activate()
+		ok = tower.load_state(data)
+		if not ok:
+			ModSettings.restore(before)
 	if ok:
 		loads += 1
 	return ok
