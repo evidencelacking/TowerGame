@@ -96,8 +96,8 @@ wages (an empty day loses the wages), as for the pool. The street's visitors are
 
 ## Presets
 
-Difficulty (#380) is Easy, Normal or Hard, picked in Settings, New game and fixed when a tower is built (the Settings
-panel shows the running tower's preset read-only). It is saved with the tower; saves from before it load as Normal. The
+Difficulty (#380, #639) is Easy, Normal, Hard or Custom, picked on the New game screen (with the starting funds, which moved
+there from Settings) and fixed when a tower is built (the Settings panel shows the running tower's preset read-only). It is saved with the tower; saves from before it load as Normal. The
 table is `scripts/sim/difficulty.gd`: integer percent multipliers applied where the knob is read, as `value * pct / 100`.
 Normal is all 100, so it is exactly the game above.
 
@@ -108,6 +108,25 @@ Normal is all 100, so it is exactly the game above.
 | Event chances | 50% | 100% | 150% | fire, threat, stuck elevator (the elevator's odds are `ARM_ONE_IN * 100 / pct`) |
 | Event costs | 50% | 100% | 125% | fire rescue, ransom, repair, plumber, elevator crew |
 | Mood change per day | 125% | 100% | 75% | `Mood.STEP` (the low-mood line is not scaled) |
+| Construction cost (#639) | 80% | 100% | 120% | every build price: `Rooms.check_place`, stairs, shafts, cars, `Floors` spans and lobbies (`build_pct`). Demolishing is free, so there is no price to scale; a sold condo's refund stays at list price |
+
+### Custom and sandbox (#639)
+
+Custom has every knob above (each 50 to 200%, default 100) plus the ones below, and four toggles. The values are saved as
+one 13-int array (`Tower.custom`, order of `Difficulty.PERCENT_KNOBS` then `TOGGLE_KNOBS`). A preset leaves the extra
+knobs at 100 and the toggles on, so Easy, Normal and Hard play exactly as before.
+
+| Knob | Range | Applied to |
+|---|---|---|
+| Tenant patience | 50 to 200% | `Mood.leave_days` (5) and `Evaluation.red_limit` (2): `Difficulty.days`, rounded, at least 1 day |
+| Elevator patience | 50 to 200% | the stress a queued minute adds (`Trips.queue_pct`, `Difficulty.queue_stress`): more patience, slower to give up |
+| Demand pace | 50 to 200% | the days between star-demand releases (`Demands.gap_pct`) and between VIP visits (`Vip.gap_pct`); never skips a demand, and the one-day gap cannot shrink below 1 |
+| Stuck elevators, pests, fire, bomb threats | on or off | `Stall.enabled`, `Pests.enabled`, `Fire.enabled`, `Threat.enabled`. There is no VIP toggle (a VIP visit gates star 4). Star 3 still needs a security office, and no star counts a survived threat |
+
+Sandbox is a separate switch (`Tower.sandbox`): the balance is topped up to $1,000,000,000 whenever it falls under half of
+that, and the mark is saved and never cleared. Star thresholds stay real. Custom and sandbox towers are labelled in the
+HUD, the save list and the scenario card, and never count for scenario completion (a scenario is never judged on one).
+Scenarios themselves always start on Normal. All numbers are our own guesses.
 
 Never scaled, under any preset: star population thresholds, the top rank, unlock order, structural rules, the clock. A
 test asserts the star thresholds are identical under every preset. All the percentages are our own guesses.

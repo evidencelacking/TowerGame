@@ -36,6 +36,7 @@ var start_index: int = 0  ## Quarters since the clock began, when the scenario b
 var ended_days: int = 0  ## Whole days since the scenario began, when it was won or lost.
 var score: int = 0  ## Set when it is won.
 var ended_balance: int = 0  ## The balance when it ended, for the card.
+var counts: bool = true  ## False on a Custom or sandbox tower (#639): never judged. Set by Tower, not saved.
 var rows: Dictionary = ScenarioTableScript.TABLE  ## The scenario rows read; tests swap in rows of their own. Not saved.
 
 
@@ -93,7 +94,7 @@ func days_left(clock: ClockScript) -> int:
 ## Judges the goal. Call on a tick a day starts (clock.day_started); `balance` is read for the funds parts only at a
 ## quarter start. Does nothing unless active. Returns the new status.
 func judge(clock: ClockScript, stars: int, population: int, top_floor: int, balance: int) -> int:
-	if not is_active():
+	if not is_active() or not counts:
 		return status
 	var at_boundary := clock.quarter_started
 	if _goal_met(stars, population, top_floor, balance, at_boundary):

@@ -16,7 +16,6 @@ var _keys_list: VBoxContainer
 var _key_buttons: Dictionary = {}  ## action id -> Button
 var _key_status: Label
 var _capturing: String = ""  ## Action waiting for a key press; empty when not rebinding.
-var _funds_note: Label
 var _running_note: Label
 var tower: Tower = null  ## The running tower, set by main; only read, to show its difficulty (#380).
 var _display: Node = null
@@ -284,30 +283,9 @@ func reset_keys() -> void:
 func _build_game() -> void:
 	var box := _tab("Game")
 	var info := Label.new()
-	info.text = "Starting funds apply when you start a new game; they never change a tower already running."
+	info.text = "Starting funds and difficulty are chosen on the New game screen; they never change a tower already running."
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(info)
-	_funds_note = Label.new()
-	_funds_note.text = _funds_text()
-	_funds_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var funds := OptionButton.new()
-	funds.name = "StartingFunds"
-	for i in NewGameSettings.PRESETS.size():
-		var preset: Array = NewGameSettings.PRESETS[i]
-		funds.add_item("%s: %s" % [preset[0], HudScript.format_money(preset[1] as int)], i)
-	funds.selected = NewGameSettings.preset_index()
-	funds.item_selected.connect(func(index: int) -> void:
-		NewGameSettings.set_preset(index)
-		_funds_note.text = _funds_text())
-	_row(box, "Starting funds").add_child(funds)
-	box.add_child(_funds_note)
-	var difficulty := OptionButton.new()
-	difficulty.name = "Difficulty"
-	for i in Difficulty.NAMES.size():
-		difficulty.add_item(Difficulty.NAMES[i], i)
-	difficulty.selected = NewGameSettings.difficulty()
-	difficulty.item_selected.connect(func(index: int) -> void: NewGameSettings.set_difficulty(index))
-	_row(box, "Difficulty (new game)").add_child(difficulty)
 	_running_note = Label.new()
 	_running_note.name = "RunningDifficulty"
 	_running_note.text = _running_text()
@@ -331,10 +309,4 @@ func _build_game() -> void:
 ## Read-only: the difficulty of the tower now running. It is fixed when a tower is built and cannot change mid-game.
 func _running_text() -> String:
 	var preset: int = tower.difficulty if tower != null else NewGameSettings.applied_difficulty
-	return "This tower: %s difficulty (fixed for the life of the tower). Your pick above applies to the next new game." % Difficulty.label(preset)
-
-
-func _funds_text() -> String:
-	if NewGameSettings.funds() == NewGameSettings.DEFAULT_FUNDS:
-		return ""
-	return "Not the standard start: this is our own option."
+	return "This tower: %s difficulty (fixed for the life of the tower). Choose the next one on the New game screen." % Difficulty.label(preset)

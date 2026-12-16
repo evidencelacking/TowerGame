@@ -1,6 +1,6 @@
 class_name NewGameSettings
 extends RefCounted
-## New-game options (#248): the starting funds. Chosen in the Settings window, saved in user://settings.cfg
+## New-game options (#248): the starting funds, and (#639) the difficulty, Custom's values and the sandbox switch. Chosen on the New Game screen, saved in user://settings.cfg
 ## (section "game") and read once when a new tower is built, which hands the number to Tower.new(). The sim
 ## never reads this file. The default is the sim's own starting funds; the other presets are our own.
 
@@ -8,6 +8,8 @@ const SETTINGS_PATH := "user://settings.cfg"
 const SECTION := "game"
 const KEY_FUNDS := "starting_funds"
 const KEY_DIFFICULTY := "difficulty"
+const KEY_CUSTOM := "custom"  ## Custom's 13 values (#639, Difficulty.valid_custom).
+const KEY_SANDBOX := "sandbox"
 const DEFAULT_FUNDS: int = 2000000  ## Ledger.DEFAULT_STARTING_FUNDS (a test checks they match).
 
 ## [label, dollars]. Only the first is the sim's own default; the others are labelled as ours.
@@ -25,9 +27,16 @@ static var difficulty_setting: int = Difficulty.DEFAULT
 static var applied_difficulty: int = Difficulty.DEFAULT
 ## The scenario (#583, ScenarioTable id) the next scene start builds, set by the start menu and spent by main; and the one
 ## the tower now running was built with. Never saved to settings: a scenario is picked each time.
+## Custom's values and the sandbox switch (#639) for the next new game, and the ones the tower now running was built with.
+static var custom_setting: Array[int] = Difficulty.custom_default()
+static var sandbox_setting: bool = false
+static var applied_custom: Array[int] = []
+static var applied_sandbox: bool = false
 static var pending_scenario: int = 0
 static var applied_scenario: int = 0
 static var _loaded: bool = false
+## False in tests and captures, so nothing they set reaches the player's user://settings.cfg.
+static var persist: bool = true
 
 
 static func _ensure() -> void:
@@ -54,6 +63,42 @@ static func set_difficulty(preset: int) -> void:
 	save()
 
 
+static func custom() -> Array[int]:
+	_ensure()
+	return custom_setting
+
+
+static func sandbox() -> bool:
+	_ensure()
+	return sandbox_setting
+
+
+## One Custom value, clamped to its range (a toggle to 0 or 1). An unknown knob changes nothing.
+static func set_custom_value(knob: String, value: int) -> void:
+	_ensure()
+	var at := Difficulty.custom_index(knob)
+	if at == -1:
+		return
+	custom_setting[at] = clampi(value, Difficulty.MIN_PERCENT, Difficulty.MAX_PERCENT) if at < Difficulty.PERCENT_KNOBS.size() else clampi(value, 0, 1)
+	save()
+
+
+static func set_sandbox(on: bool) -> void:
+	_ensure()
+	sandbox_setting = on
+	save()
+
+
+## The values the next Tower is built with: Custom's array only while the preset is Custom, else none.
+static func custom_for_build() -> Array[int]:
+	return custom() if difficulty() == Difficulty.CUSTOM else ([] as Array[int])
+
+
+## The plain-language line for the choices now set (the New Game screen shows it).
+static func summary() -> String:
+	return Difficulty.summary(difficulty(), custom(), sandbox(), funds())
+
+
 static func preset_index() -> int:
 	for i in PRESETS.size():
 		if (PRESETS[i] as Array)[1] == funds():
@@ -72,6 +117,12 @@ static func read(config: ConfigFile) -> void:
 	_loaded = true
 	funds_setting = DEFAULT_FUNDS
 	difficulty_setting = Difficulty.DEFAULT
+	custom_setting = Difficulty.custom_default()
+	var stored_sandbox: Variant = config.get_value(SECTION, KEY_SANDBOX, false)
+	sandbox_setting = stored_sandbox is bool and stored_sandbox
+	var stored: Variant = config.get_value(SECTION, KEY_CUSTOM, [])
+	if stored is Array:
+		custom_setting = Difficulty.clamp_custom(stored)
 	var chosen: Variant = config.get_value(SECTION, KEY_DIFFICULTY, Difficulty.DEFAULT)
 	if Difficulty.is_valid(chosen):
 		difficulty_setting = chosen as int
@@ -85,9 +136,13 @@ static func read(config: ConfigFile) -> void:
 static func write(config: ConfigFile) -> void:
 	config.set_value(SECTION, KEY_FUNDS, funds_setting)
 	config.set_value(SECTION, KEY_DIFFICULTY, difficulty_setting)
+	config.set_value(SECTION, KEY_CUSTOM, custom_setting)
+	config.set_value(SECTION, KEY_SANDBOX, sandbox_setting)
 
 
 static func save() -> void:
+	if not persist:
+		return
 	var config := ConfigFile.new()
 	config.load(SETTINGS_PATH)
 	write(config)

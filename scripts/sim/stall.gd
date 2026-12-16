@@ -54,6 +54,7 @@ const STALLED := 1  ## A car is stalled (its card may still be open).
 const CHOICE_REPAIR := 0
 const CHOICE_RESCUE := 1
 
+var enabled: bool = true  ## Custom toggle (#639): off, the arming roll is still drawn but no car stalls. Set by Tower, not saved.
 var chance_pct: int = 100  ## Difficulty (#380): percent of the arming chance. Set by Tower, not saved.
 var cost_pct: int = 100  ## Difficulty (#380): percent of the rescue crew price. Set by Tower, not saved.
 var arm_one_in: int = ARM_ONE_IN  ## A test sets 1 to arm every rush period.
@@ -120,7 +121,7 @@ func tick(clock: ClockScript, stars: int, people: PeopleScript, events: EventsSc
 		_today = []
 	if clock.ticks_in_period() == 0:
 		var draw := _rng.next_below(maxi(1, arm_one_in * 100 / maxi(1, chance_pct)))  # every period start, always
-		if draw == 0 and RUSH_PERIODS.has(clock.period()):
+		if draw == 0 and enabled and RUSH_PERIODS.has(clock.period()):
 			_armed_until = at_tick + ClockScript.period_ticks(clock.period() - 1)
 	if _armed_until != 0 and at_tick >= _armed_until:
 		_armed_until = 0
