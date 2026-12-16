@@ -207,6 +207,8 @@ def clean_room_problems(names, read):
         text = read(name)
         if text is None:
             continue
+        if name.startswith("data/") and "\ufffd" in text:
+            problems.append(f"{name}: data files must be UTF-8 text")
         for what, pattern in FORBIDDEN_TEXT.items():
             if pattern.search(text) and not (
                 name in REFERENCES_FOLDER_DOCS and what == "the local references folder"
