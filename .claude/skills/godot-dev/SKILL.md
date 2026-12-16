@@ -46,3 +46,7 @@ in the commit hook and in CI.
 3. Check anything visual by looking at a capture or running the game. Separate what was tested
    from what is assumed. Logs and scene trees don't prove visuals, timing or feel. If you
    couldn't check something, say so.
+4. Never open a visible window or make sound while developing or testing: launch with
+   `--audio-driver Dummy` and, when a window is needed, `--windowed --position -20000,-20000`
+   (`python tools/play.py --dev` does both). Capture scripts call `CaptureWindow.offscreen(root)`
+   (tools/capture_window.gd) after the first frame. Plain `play.py` is the owner's launch.
