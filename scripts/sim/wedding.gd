@@ -32,6 +32,7 @@ const CEREMONY_MINUTES := 60  ## Tunable.
 const RESOLVE_WINDOW := 30  ## The result is read in the first minutes after the ceremony ends (a tick is under a minute, so one is hit).
 const CROWD_LIMIT := 30  ## Waiting in the lobby hall queue at or above this and a guest turns away. Tunable.
 const LOBBY_FLOOR := 1
+const MODDED_BIT := 1024  ## WEDDING_DONE's b carries the tower's mods mark (#627) in this bit, above the cheats bit and the lot preset.
 
 const IDLE := 0
 const SCHEDULED := 1  ## Set for the next weekend day.
@@ -92,7 +93,7 @@ func check(gate_holds: bool, clock: ClockScript, messages: MessagesScript, at_ti
 
 ## Called once a tick after the clock. `fire` is true while any room burns; `cathedral_ok` is whether the cathedral is
 ## reached and not charred (only read on the wedding day); `lobby_crowd` is how many wait in the lobby hall queue.
-func tick(clock: ClockScript, fire: bool, cathedral_ok: bool, lobby_crowd: int, messages: MessagesScript, at_tick: int, cheated: bool = false, lot_id: int = 0) -> void:
+func tick(clock: ClockScript, fire: bool, cathedral_ok: bool, lobby_crowd: int, messages: MessagesScript, at_tick: int, cheated: bool = false, lot_id: int = 0, modded: bool = false) -> void:
 	if clock.day_started:
 		if _phase == DAY:
 			_phase = IDLE  # the day ended without a result: it is tried again at the next check
@@ -114,14 +115,14 @@ func tick(clock: ClockScript, fire: bool, cathedral_ok: bool, lobby_crowd: int, 
 		if due > 0 and lobby_crowd < CROWD_LIMIT:
 			_arrived += due
 	elif minute >= CEREMONY_START + CEREMONY_MINUTES and minute < CEREMONY_START + CEREMONY_MINUTES + RESOLVE_WINDOW:
-		_finish(messages, at_tick, cheated, lot_id)
+		_finish(messages, at_tick, cheated, lot_id, modded)
 
 
 ## lot_id is the tower's Lot preset (#621), recorded with the rank so a top rank on a bigger lot is labelled: 0 on Classic.
-func _finish(messages: MessagesScript, at_tick: int, cheated: bool = false, lot_id: int = 0) -> void:
+func _finish(messages: MessagesScript, at_tick: int, cheated: bool = false, lot_id: int = 0, modded: bool = false) -> void:
 	if _arrived >= MIN_GUESTS:
 		_top_rank = true
-		messages.add(at_tick, MessagesScript.WEDDING_DONE, _arrived, (1 if cheated else 0) + 2 * lot_id)
+		messages.add(at_tick, MessagesScript.WEDDING_DONE, _arrived, (1 if cheated else 0) + 2 * lot_id + (MODDED_BIT if modded else 0))
 	else:
 		_failed += 1
 		messages.add(at_tick, MessagesScript.WEDDING_FAILED, _arrived, MIN_GUESTS)

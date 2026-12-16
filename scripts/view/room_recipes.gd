@@ -24,6 +24,7 @@ extends RefCounted
 ## the file spells each shape out.
 
 const VC := preload("res://scripts/view/view_consts.gd")
+const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
 const DATA_PATH: String = "res://data/recipes.cfg"  ## One section per kind; the keys are the ones described above (#626).
 
@@ -41,11 +42,19 @@ const RECIPES_WITHOUT_SPOTS: Array[String] = ["parking_ramp", "parking_space", "
 
 static var _real: Dictionary = {}
 static var _cache: Dictionary = {}
+static var _mod: Dictionary = {}  ## Recipes from user mods (#627), by kind: they replace a shipped recipe or add a new kind's.
+
+
+## Sets the active mods' recipes (an empty table for none). Called with the catalogue, before a tower is built or loaded.
+static func set_mod_recipes(table: Dictionary) -> void:
+	_mod = table
+	_real = {}
+	_cache = {}
 
 
 ## Whether a kind has a recipe.
 static func has(kind: String) -> bool:
-	return _table().has(kind) or PLACEHOLDERS.has(kind)
+	return _table().has(_own(kind)) or PLACEHOLDERS.has(kind)
 
 
 ## Whether a kind still has only its placeholder recipe.
@@ -61,6 +70,7 @@ static func hue_key(kind: String) -> String:
 
 static func _recipe(kind: String, variant: int = 0) -> Dictionary:
 	var real: Dictionary = _table()
+	kind = _own(kind)
 	if real.has(kind):
 		var recipe: Dictionary = real[kind]
 		if variant == SUITE and recipe.has("suite"):
@@ -211,11 +221,20 @@ const KIND_KEYS: Array[String] = ["hue", "drawn_by", "variants", "suite"]
 const REPEAT_KEYS: Array[String] = ["pad", "every", "lo", "hi", "shapes", "spots", "max", "reserve", "avoid"]
 
 
+## The kind whose recipe draws this one: itself, or for a mod kind with no recipe of its own its behaves_like kind (#627).
+static func _own(kind: String) -> String:
+	if _mod.has(kind) or not CatalogueScript.is_mod_kind(kind):
+		return kind
+	return CatalogueScript.base_kind(kind)
+
+
 static func _table() -> Dictionary:
 	if _real.is_empty():
 		_real = load_file(DATA_PATH)
 		for problem: String in validate(_real):
 			push_error("recipes.cfg: " + problem)
+		for kind: String in _mod:
+			_real[kind] = _mod[kind]  # a mod's recipe was validated when it loaded
 	return _real
 
 

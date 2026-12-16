@@ -29,7 +29,7 @@ static func upkeep_of(kind: String, quarter: int = 0) -> int:
 static func quarterly_total(rooms: RoomsScript, floors: FloorsScript, quarter: int = 0) -> int:
 	var total := 0
 	for id in rooms.room_ids():
-		total += upkeep_of(rooms.kind_of(id), quarter)
+		total += upkeep_of(rooms.own_kind_of(id), quarter)
 	if floors.has_lobby():
 		total += upkeep_of("lobby")
 	return total
@@ -40,7 +40,7 @@ static func quarterly_total(rooms: RoomsScript, floors: FloorsScript, quarter: i
 static func charge(rooms: RoomsScript, floors: FloorsScript, ledger: LedgerScript, at_tick: int, quarter: int = 0) -> int:
 	var total := 0
 	for id in rooms.room_ids():
-		var amount := upkeep_of(rooms.kind_of(id), quarter)
+		var amount := upkeep_of(rooms.own_kind_of(id), quarter)
 		if amount > 0:
 			ledger.running_cost(at_tick, amount, id)
 			total += amount

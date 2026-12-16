@@ -114,7 +114,7 @@ func _refresh() -> void:
 	_period.modulate = RUSH_TINT if is_rush(clock.period()) else Color.WHITE
 	_period.mouse_filter = Control.MOUSE_FILTER_STOP
 	_money.text = format_money(_driver.tower.ledger.balance)
-	_stars.text = "Stars %d" % _driver.tower.stars + ("  \u2605 Top rank" if _driver.tower.wedding.top_rank() else "") + ("   DEMO" if DemoMode.active() else "") + ("   Cheats used" if _driver.tower.cheated else "") + ("   " + _driver.tower.mode_label().to_upper() if _driver.tower.mode_label() != "" else "")
+	_stars.text = "Stars %d" % _driver.tower.stars + ("  \u2605 Top rank" if _driver.tower.wedding.top_rank() else "") + ("   DEMO" if DemoMode.active() else "") + ("   Cheats used" if _driver.tower.cheated else "") + ("   Modded" if _driver.tower.modded else "") + ("   " + _driver.tower.mode_label().to_upper() if _driver.tower.mode_label() != "" else "")
 	var count: int = _driver.tower.people.count()
 	if _driver.tower != _pop_tower or count != _pop_count:
 		_pop_tower = _driver.tower

@@ -229,8 +229,17 @@ func _erase_kind(id: int) -> void:
 	layout_revision += 1
 
 
-## The catalogue id ("office", "condo") of a placed room, or "" if id is not a room.
+## The kind whose sim rules a placed room follows ("office", "condo"), or "" if id is not a room. For a built-in room
+## that is its catalogue id; for a mod kind (#627) it is its behaves_like kind, so every rule keyed on a kind name applies.
 func kind_of(id: int) -> String:
+	if not _kind_of.has(id):
+		return ""
+	return CatalogueScript.base_kind(CatalogueScript.IDS[_kind_of[id]])
+
+
+## The catalogue id a room was built as. The same as kind_of except for a mod kind (#627): read its own numbers
+## (cost, width, rent, upkeep, people) from this one.
+func own_kind_of(id: int) -> String:
 	if not _kind_of.has(id):
 		return ""
 	return CatalogueScript.IDS[_kind_of[id]]
@@ -244,21 +253,28 @@ func _built(amount: int) -> int:
 	return amount * build_pct / 100
 
 
+## True for a kind a room can be placed as: the shipped PLACEABLE list, or a kind a user mod added (#627).
+static func is_placeable(kind: String) -> bool:
+	return PLACEABLE.has(kind) or CatalogueScript.is_mod_kind(kind)
+
+
 func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5, skip_id: int = -1) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
-	if not PLACEABLE.has(kind):
+	if not is_placeable(kind):
 		result["reason"] = UNKNOWN_KIND
 		return result
+	var own := kind  # a mod kind (#627) has its own numbers but follows its base kind's rules
+	kind = CatalogueScript.base_kind(kind)
 	if scenario != null and scenario.refusal(kind, floor_number) != OK:
 		result["reason"] = scenario.refusal(kind, floor_number)
 		return result
 	if scenario != null and scenario.max_of(kind) >= 0 and _count_of_kind(kind, skip_id) >= scenario.max_of(kind):
 		result["reason"] = COUNT_LIMIT
 		return result
-	if _group_full(kind, skip_id):
+	if _group_full(own, skip_id):
 		result["reason"] = GROUP_FULL
 		return result
-	if CatalogueScript.star(kind) > stars:
+	if CatalogueScript.star(own) > stars:
 		result["reason"] = NEEDS_STARS
 		return result
 	if not lot.is_floor(floor_number):
@@ -269,7 +285,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		result["reason"] = NOT_BASEMENT
 		return result
 	if TALL_KINDS.has(kind):
-		return _check_place_tall(grid, floors, kind, floor_number, x_left)
+		return _check_place_tall(grid, floors, own, floor_number, x_left)
 	if kind == "metro":  # one station, in a basement (#325)
 		if floor_number > 0:
 			result["reason"] = NOT_BASEMENT
@@ -309,7 +325,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	if floor_number == 1 and not GROUND_KINDS.has(kind):
 		result["reason"] = LOBBY_FLOOR
 		return result
-	var width: int = width_of(kind)
+	var width: int = width_of(own)
 	if OutdoorsScript.is_outdoor(kind) and x_left >= 0 and x_left + width <= lot.width and not OutdoorsScript.sky_over(floors, floor_number, x_left, width):
 		result["reason"] = NOT_OPEN_SKY
 		return result
@@ -347,7 +363,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	elif supported < new_units:
 		result["reason"] = OVERHANG
 	result["floor_units"] = new_units
-	result["cost"] = _built(CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
+	result["cost"] = _built(CatalogueScript.cost(own) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	return result
 
 
@@ -409,7 +425,7 @@ func _group_full(kind: String, skip_id: int = -1) -> bool:
 		return false
 	var count := 0
 	for id: int in _kind_of:
-		if id != skip_id and CatalogueScript.field(kind_of(id), "limit_group") == group:
+		if id != skip_id and CatalogueScript.field(own_kind_of(id), "limit_group") == group:
 			count += 1
 	return count >= limit
 
@@ -428,7 +444,7 @@ func place_room(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at
 	var width: int = width_of(kind)
 	layout_revision += 1
 	floors.fill_span(floor_number, x_left, x_left + width - 1)
-	if TALL_KINDS.has(kind):
+	if TALL_KINDS.has(CatalogueScript.base_kind(kind)):
 		var upper := lot.above(floor_number)
 		floors.fill_span(upper, x_left, x_left + width - 1)
 		while _id_taken(grid, _next_id) or _id_taken(grid, _next_id + 1):
@@ -733,7 +749,7 @@ func width_of(kind: String) -> int:
 func _stairs_and_escalators() -> int:
 	var count := 0
 	for id: int in _kind_of:
-		if CatalogueScript.field(kind_of(id), "limit_group") == "stairs_escalators":
+		if CatalogueScript.field(own_kind_of(id), "limit_group") == "stairs_escalators":
 			count += 1
 	return count
 
@@ -925,7 +941,7 @@ static func machine_floors(for_lot: LotScript, bottom: int, top: int) -> Array[i
 func machine_room_at(floor_number: int, column: int) -> bool:
 	for shaft: int in _shafts:
 		var info: Array = _shafts[shaft]
-		var width: int = CatalogueScript.field(kind_of(shaft), "width")
+		var width: int = CatalogueScript.field(own_kind_of(shaft), "width")
 		if column < int(info[2]) or column >= int(info[2]) + width:
 			continue
 		var top := _floor_at_offset(int(info[1]), int(info[0]) - 1)
@@ -1714,7 +1730,7 @@ func _remove_occupants(grid: GridScript, floors: FloorsScript, id: int) -> void:
 		_unlink(id + 1)
 	if _shafts.has(id):
 		var info: Array = _shafts[id]
-		var width: int = CatalogueScript.field(kind_of(id), "width")
+		var width: int = CatalogueScript.field(own_kind_of(id), "width")
 		var level: int = info[1]
 		for i in int(info[0]):
 			links.remove(int(info[4]) + i)
@@ -1779,7 +1795,7 @@ func take_changed() -> Array[int]:
 
 ## Workers or residents a room holds when full (the catalogue's "people"; tenancy fills it).
 func people_in(id: int) -> int:
-	var kind := kind_of(id)
+	var kind := own_kind_of(id)
 	if kind == "":
 		return 0
 	return int(CatalogueScript.row(kind).get("people", 0))
@@ -1826,7 +1842,7 @@ func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x:
 	result["room_id"] = id
 	result["occupants"] = people_in(id)
 	if _sold.has(id):
-		result["refund"] = CatalogueScript.cost(kind)
+		result["refund"] = CatalogueScript.cost(own_kind_of(id))  # a mod kind refunds its own price (#627)
 	return result
 
 
@@ -1894,7 +1910,7 @@ func floors_of(grid: GridScript, id: int) -> Array[int]:
 ## the replace charges. The new placement is judged on a copy of the grid with the old room gone.
 func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: String, floor_number: int, x_left: int, stars: int = 5) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "refund": 0, "net": 0, "room_id": 0, "floor_units": 0}
-	if TALL_KINDS.has(kind):
+	if TALL_KINDS.has(CatalogueScript.base_kind(kind)):
 		result["reason"] = TALL_REPLACE
 		return result
 	var removal := _check_remove(grid, floors, floor_number, x_left, false)
@@ -1903,7 +1919,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 		return result
 	var id: int = removal["room_id"]
 	result["room_id"] = id
-	if kind_of(id) == kind:
+	if own_kind_of(id) == kind:
 		result["reason"] = SAME_KIND
 		return result
 	result["refund"] = removal["refund"]
@@ -1919,7 +1935,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 	result["net"] = placed["cost"] + removal["refund"]
 	if placed["reason"] == OK and floor_number == 1:
 		var span: Array[int] = []  # the new room counts as a ground shop in the post-replace layout (#561)
-		if GROUND_KINDS.has(kind):
+		if GROUND_KINDS.has(CatalogueScript.base_kind(kind)):
 			span = [x_left, x_left + width_of(kind)] as Array[int]
 		if _strands(grid, floors, id, span):
 			placed["reason"] = STRANDS_SHOPS
@@ -2007,11 +2023,11 @@ func check_join(grid: GridScript, balance: int, ids: Array[int]) -> Dictionary:
 	result["x_left"] = int(runs[0][0])
 	var parts_cost := 0
 	for id: int in ids:
-		parts_cost += CatalogueScript.cost(kind_of(id))
+		parts_cost += CatalogueScript.cost(own_kind_of(id))
 	result["fee"] = CatalogueScript.join_fee(kind, parts_cost)
 	for id: int in ids:
 		if _sold.has(id):
-			result["refund"] = int(result["refund"]) + CatalogueScript.cost(kind_of(id))
+			result["refund"] = int(result["refund"]) + CatalogueScript.cost(own_kind_of(id))
 			result["occupants"] = int(result["occupants"]) + people_in(id)
 	result["net"] = int(result["fee"]) + int(result["refund"])
 	if int(result["net"]) > balance:
@@ -2029,7 +2045,7 @@ func join(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, at_tick:
 	var kind: String = checked["kind"]
 	for id: int in ids:
 		if _sold.has(id):
-			ledger.payout(at_tick, CatalogueScript.cost(kind_of(id)), id)
+			ledger.payout(at_tick, CatalogueScript.cost(own_kind_of(id)), id)
 	if int(checked["fee"]) > 0 and ledger.charge(at_tick, checked["fee"], CatalogueScript.IDS.find(kind)) != LedgerScript.OK:
 		return SHORT_OF_FUNDS
 	occupants_removed += checked["occupants"]
@@ -2061,7 +2077,7 @@ func check_split(grid: GridScript, balance: int, id: int) -> Dictionary:
 	result["floor"] = run[0]
 	result["x_left"] = run[1]
 	if _sold.has(id):
-		result["refund"] = CatalogueScript.cost(kind_of(id))
+		result["refund"] = CatalogueScript.cost(own_kind_of(id))
 		result["occupants"] = people_in(id)
 		if int(result["refund"]) > balance:
 			result["reason"] = SHORT_OF_FUNDS
