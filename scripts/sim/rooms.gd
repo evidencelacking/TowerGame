@@ -186,6 +186,9 @@ var stalled: Dictionary = {}  ## Car index to true while the car is stalled (#47
 var shut_kinds: Array[String] = []  ## The outdoor kinds the weather shuts now (rain, a cold quarter), set by the tower each tick (derived, not saved, #320).
 var schedule_slot: int = 0  ## The slot now in force, set by the tower each tick from the clock (derived, not saved).
 var _calls: Array = []  # hall calls [shaft id, floor, dir, car index or -1] in arrival order (see cars.gd)
+## Pending hall calls by hall key (_hall_key: shaft, floor, direction) -> how many (#638), so place_call finds a
+## duplicate without a scan. Derived from _calls and never saved: add calls with place_call, drop them with _remove_call.
+var _call_count: Dictionary = {}
 
 
 func room_count() -> int:
@@ -1159,7 +1162,7 @@ func resize_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 		if _calls[n][CarsScript.CALL_SHAFT] == id:
 			_calls[n][CarsScript.CALL_CAR] = -1
 			if not is_stop(id, _calls[n][CarsScript.CALL_FLOOR]):
-				_calls.remove_at(n)
+				_remove_call(n)
 	return OK
 
 
@@ -1313,7 +1316,7 @@ func set_shaft_stop(id: int, floor_number: int, on: bool) -> int:
 		off.sort()
 		for n in range(_calls.size() - 1, -1, -1):
 			if _calls[n][CarsScript.CALL_SHAFT] == id and _calls[n][CarsScript.CALL_FLOOR] == floor_number:
-				_calls.remove_at(n)
+				_remove_call(n)
 		_drop_queued(id, func(entry: Array) -> bool: return entry[2] == floor_number)
 	return OK
 
@@ -1350,11 +1353,32 @@ func place_call(shaft_id: int, floor_number: int, dir: int) -> int:
 		return NOT_A_STOP
 	if (dir != CarsScript.UP and dir != CarsScript.DOWN) or not _stop_beyond(shaft_id, floor_number, dir):
 		return BAD_CALL
-	for call: Array in _calls:
-		if call[CarsScript.CALL_SHAFT] == shaft_id and call[CarsScript.CALL_FLOOR] == floor_number and call[CarsScript.CALL_DIR] == dir:
-			return OK
+	var key := _hall_key(shaft_id, floor_number, dir)
+	if _call_count.has(key):
+		return OK
 	_calls.append([shaft_id, floor_number, dir, -1])
+	_call_count[key] = 1
 	return OK
+
+
+## Removes hall call n (an index into _calls), keeping _call_count in step.
+func _remove_call(n: int) -> void:
+	var call: Array = _calls[n]
+	var key := _hall_key(call[CarsScript.CALL_SHAFT], call[CarsScript.CALL_FLOOR], call[CarsScript.CALL_DIR])
+	var left: int = int(_call_count.get(key, 0)) - 1
+	if left > 0:
+		_call_count[key] = left
+	else:
+		_call_count.erase(key)
+	_calls.remove_at(n)
+
+
+## Rebuilds _call_count from _calls (after a load).
+func _reindex_calls() -> void:
+	_call_count = {}
+	for call: Array in _calls:
+		var key := _hall_key(call[CarsScript.CALL_SHAFT], call[CarsScript.CALL_FLOOR], call[CarsScript.CALL_DIR])
+		_call_count[key] = int(_call_count.get(key, 0)) + 1
 
 
 ## True when a shaft stops somewhere past floor_number going dir (UP or DOWN): place_call's test for the top and
@@ -1695,7 +1719,7 @@ func _remove_occupants(grid: GridScript, floors: FloorsScript, id: int) -> void:
 				_drop_car(n)
 		for n in range(_calls.size() - 1, -1, -1):
 			if _calls[n][CarsScript.CALL_SHAFT] == id:
-				_calls.remove_at(n)
+				_remove_call(n)
 		_drop_queued(id, func(_entry: Array) -> bool: return true)
 		for i in int(info[0]):
 			for column in range(info[2], info[2] + width):
@@ -2146,6 +2170,7 @@ func load_ints(ints: Array) -> bool:
 	for i in range(ints[at]):
 		_calls.append(ints.slice(at + 1 + 4 * i, at + 5 + 4 * i))
 	at += 1 + 4 * _calls.size()
+	_reindex_calls()
 	_queue = {}
 	for i in range(ints[at]):
 		var entry: Array = ints.slice(at + 1 + 4 * i, at + 5 + 4 * i)

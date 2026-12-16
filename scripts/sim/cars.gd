@@ -270,7 +270,7 @@ static func _board_while_held(rooms: RefCounted, n: int) -> void:
 		if call[CALL_SHAFT] != car[SHAFT] or call[CALL_FLOOR] != car[FLOOR] or call[CALL_CAR] != -1:
 			continue
 		if rooms.hall(car[SHAFT], car[FLOOR], call[CALL_DIR]).is_empty():
-			rooms._calls.remove_at(c)
+			rooms._remove_call(c)
 
 
 ## Parks a car: idle, no target.
@@ -299,7 +299,7 @@ static func _exchange(rooms: RefCounted, n: int) -> void:
 			dir = call[CALL_DIR]
 	for c in range(rooms._calls.size() - 1, -1, -1):
 		if rooms._calls[c][CALL_CAR] == n and rooms._calls[c][CALL_FLOOR] == floor_number:
-			rooms._calls.remove_at(c)
+			rooms._remove_call(c)
 	var shaft: int = car[SHAFT]
 	var riders: Array = rooms._riders[n]
 	if not riders.is_empty():

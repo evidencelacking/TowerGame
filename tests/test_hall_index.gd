@@ -1,6 +1,6 @@
 extends RefCounted
 ## The hall index (#638): Rooms keeps each shaft's hall queues per floor and direction so a car stop touches only its
-## own riders. It is derived state and must never change a result: boarding order at a busy stop stays first come,
+## own riders, and counts pending calls by hall so placing one needs no scan. It is derived state and must never change a result: boarding order at a busy stop stays first come,
 ## first served per direction, and after random joins, boardings, stop changes, a resize, a save and a bulldoze the
 ## index still matches a full scan of the queue.
 
@@ -17,7 +17,8 @@ const CROWD := 60  ## Every third person goes down, the rest up: 20 down, 40 up.
 
 
 ## True when the hall index matches a full scan of the queue: the same halls, the same people in arrival order (the
-## very entries in the queue), a rising serial per queued person, and first_queued_dir naming the first arrival's way.
+## very entries in the queue), a rising serial per queued person, first_queued_dir naming the first arrival's way, and
+## the pending-call count by hall matching a scan of the calls.
 static func index_matches(rooms: RoomsScript) -> bool:
 	var expected: Dictionary = {}  # hall key -> person ids in arrival order
 	var first_dir: Dictionary = {}  # shaft * 1000 + floor + 500 -> [shaft, floor, direction of the first arrival there]
@@ -47,6 +48,12 @@ static func index_matches(rooms: RoomsScript) -> bool:
 		if rooms.first_queued_dir(at[0], at[1]) != at[2]:
 			return false
 	if rooms._queue_serial.size() != rooms._queue.size():
+		return false
+	var calls: Dictionary = {}  # the pending-call count by hall key, from a scan of the calls
+	for call: Array in rooms._calls:
+		var key := RoomsScript._hall_key(call[CarsScript.CALL_SHAFT], call[CarsScript.CALL_FLOOR], call[CarsScript.CALL_DIR])
+		calls[key] = int(calls.get(key, 0)) + 1
+	if calls != rooms._call_count:
 		return false
 	var last := -1
 	for id: int in rooms._queue.keys():
