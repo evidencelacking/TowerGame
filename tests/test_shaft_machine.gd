@@ -5,6 +5,7 @@ extends RefCounted
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Command := TowerSim.Command
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
+const Lot := preload("res://scripts/sim/lot.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const ElevatorTools := preload("res://scripts/view/elevator_tools.gd")
 const TestRooms := preload("res://tests/test_rooms.gd")
@@ -30,10 +31,10 @@ static func run(check: Callable) -> void:
 	var local_cost: int = CatalogueScript.cost("local_shaft")
 
 	# Machine rooms: the floors above the top stop and below the bottom stop; floor 1 has them in the ground.
-	check.call(RoomsScript.machine_floors(5, 8) == ([4, 9] as Array[int]), "a shaft has a machine room above and below")
-	check.call(RoomsScript.machine_floors(1, 8) == ([9] as Array[int]), "a bottom stop on floor 1 has its machine room in the ground")
-	check.call(RoomsScript.machine_floors(-1, 3) == ([-2, 4] as Array[int]) and RoomsScript.machine_floors(-3, -1) == ([-4, 1] as Array[int]), "machine rooms cross the ground floor like the stops do")
-	check.call(RoomsScript.machine_floors(2, 99) == ([1, 100] as Array[int]), "floor 100 can hold a machine room")
+	check.call(RoomsScript.machine_floors(Lot.new(), 5, 8) == ([4, 9] as Array[int]), "a shaft has a machine room above and below")
+	check.call(RoomsScript.machine_floors(Lot.new(), 1, 8) == ([9] as Array[int]), "a bottom stop on floor 1 has its machine room in the ground")
+	check.call(RoomsScript.machine_floors(Lot.new(), -1, 3) == ([-2, 4] as Array[int]) and RoomsScript.machine_floors(Lot.new(), -3, -1) == ([-4, 1] as Array[int]), "machine rooms cross the ground floor like the stops do")
+	check.call(RoomsScript.machine_floors(Lot.new(), 2, 99) == ([1, 100] as Array[int]), "floor 100 can hold a machine room")
 
 	# A click places a one-floor shaft: the price, the machine rooms, no B1 needed.
 	var t := TestShafts._tall()

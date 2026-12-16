@@ -30,8 +30,7 @@ const STAIRS := "stairs"
 const ESCALATOR := "escalator"
 const HANDLE_TINT := Color(1.0, 0.9, 0.3)  ## A hovered shaft's resize handles.
 const PERMANENT_TEXT := "Permanent: cannot be removed once built"
-const VALID_TINT := Color(0.2, 0.9, 0.3, 0.45)
-const INVALID_TINT := Color(0.95, 0.2, 0.2, 0.45)
+const CV := preload("res://scripts/view/colour_vision.gd")
 
 ## Refusal code -> our own short wording, one table per sim source (codes overlap across them).
 const FLOOR_TEXT: Dictionary = {
@@ -79,7 +78,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.ONE_CASINO: "The tower already has its casino",
 	RoomsScript.NOT_OPEN_SKY: "Needs open sky: the top roof or a setback with nothing built above",
 	RoomsScript.ONE_DECK: "The tower already has its observation deck",
-	RoomsScript.NOT_FLOOR_100: "The cathedral goes on floor 100",
+	RoomsScript.NOT_TOP_FLOOR: "The cathedral goes on the top floor",
 	RoomsScript.ONE_CATHEDRAL: "The tower already has its cathedral",
 	RoomsScript.NOT_CHAINED: "Must touch the ramp or a working space",
 	RoomsScript.RAMP_COLUMN: "Ramps share one column",
@@ -262,7 +261,7 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 		if not is_span_tool(tool_id):  ## Auto-fill (#273): floor between the item and the floor beside it.
 			var levels: Array[int] = [floor_number]
 			if tool_id == STAIRS or tool_id == ESCALATOR or RoomsScript.TALL_KINDS.has(tool_id):
-				levels.append(RoomsScript.floor_above(floor_number))
+				levels.append(t.lot.above(floor_number))
 			AutoFill.apply(t, out, levels, x_left, out["width"])
 			if not out["valid"]:
 				out["text"] = reason_text("rooms", RoomsScript.SHORT_OF_FUNDS)
@@ -316,7 +315,7 @@ static func _evaluate_elevator(t: TowerSim, tool_id: String, floor_number: int, 
 				levels.append(level)
 				if level == out["top"]:
 					break
-				level = RoomsScript.floor_above(level)
+				level = t.lot.above(level)
 			AutoFill.apply(t, out, levels, out["x"], out["width"])
 	else:
 		out = ElevatorTools.evaluate_car(t, tool_id, floor_number, column, star_rating)
@@ -605,6 +604,11 @@ func _process(_delta: float) -> void:
 	_panel.position = get_viewport().get_mouse_position() + Vector2(18, 18)
 
 
+## The tint of a valid or refused placement in the chosen colour vision mode (#612).
+static func _tint(valid: bool) -> Color:
+	return CV.colour("valid") if valid else CV.colour("invalid")
+
+
 func _draw() -> void:
 	if result.is_empty() or not GridScript.is_valid_floor(result["floor"]):
 		return
@@ -615,17 +619,17 @@ func _draw() -> void:
 	if result.has("machines"):  ## A shaft's machine rooms: a cap above the top and below the bottom stop.
 		for machine: int in result["machines"]:
 			var cap := Rect2i(result["x"] * VC.CELL_W, VC.floor_to_row(machine) * VC.CELL_H, result["width"] * VC.CELL_W, VC.CELL_H)
-			draw_rect(cap, Color(VALID_TINT if result["valid"] else INVALID_TINT, 0.35))
+			draw_rect(cap, Color(_tint(result["valid"]), 0.35))
 			draw_rect(cap, Color(0.9, 0.9, 0.95), false, 1.0)
 	if result.has("top"):  ## A shaft: from its top floor down to its bottom.
 		top = result["top"]
 		rows = VC.floor_to_row(result["floor"]) - VC.floor_to_row(top) + 1
 	elif result["height"] > 1:
 		for _i in range(result["height"] - 1):  ## Stairs span two floors, a lobby up to three: draw from the top one.
-			top = RoomsScript.floor_above(top)
+			top = tower.lot.above(top)
 	var rect := Rect2i(result["x"] * VC.CELL_W, VC.floor_to_row(top) * VC.CELL_H,
 		result["width"] * VC.CELL_W, rows * VC.CELL_H)
-	var tint := VALID_TINT if result["valid"] else INVALID_TINT
+	var tint := _tint(result["valid"])
 	for span: Array in result.get("fill", []):  ## Auto-fill cells (#273): a lighter tint.
 		var fill := Rect2i(span[1] * VC.CELL_W, VC.floor_to_row(span[0]) * VC.CELL_H, (span[2] - span[1] + 1) * VC.CELL_W, VC.CELL_H)
 		draw_rect(fill, Color(tint, 0.25))
@@ -637,6 +641,10 @@ func _draw() -> void:
 	else:
 		draw_rect(rect, tint)
 	draw_rect(rect, Color(tint, 1.0), false, 1.0)
+	if not result["valid"]:  # a cross as well as the colour: a refusal never rests on colour alone (#612)
+		var ink := Color(tint, 1.0)
+		draw_line(Vector2(rect.position), Vector2(rect.end), ink, 1.0)
+		draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y), ink, 1.0)
 
 
 ## The room's art in the picked look inside rect: the same recipes the renderer uses, in the style on screen.

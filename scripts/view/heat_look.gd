@@ -24,6 +24,7 @@ const VC := preload("res://scripts/view/view_consts.gd")
 const RentScript := preload("res://scripts/sim/rent.gd")
 const GradesScript := preload("res://scripts/sim/grades.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
+const CV := preload("res://scripts/view/colour_vision.gd")
 
 const OFF := 0
 const INCOME := 1
@@ -35,17 +36,16 @@ const HOTEL := 6
 const MODES := 7
 const NAMES: Array[String] = ["Off", "Income", "Mood", "Traffic", "Rent", "Grade", "Hotel"]
 
-## Hotel room states, in the order of HOTEL_COLOURS and the legend.
+## Hotel room states, in the order of the hotel palette and the legend.
 const H_OCCUPIED := 0
 const H_VACANT := 1
 const H_DIRTY := 2
 const H_PESTS := 3
 const HOTEL_NAMES: Array[String] = ["Occupied", "Vacant, clean", "Dirty", "Pests"]
-const HOTEL_COLOURS: Array[Color] = [Color(0.3, 0.55, 1.0), Color(0.3, 0.85, 0.4), Color(0.95, 0.6, 0.15), Color(0.85, 0.25, 0.8)]
-## Rent levels lowest to highest: the colours of the rent buttons (blue, green, yellow, red).
-const RENT_COLOURS: Array[Color] = [Color(0.3, 0.55, 1.0), Color(0.3, 0.85, 0.4), Color(0.95, 0.85, 0.2), Color(0.9, 0.25, 0.2)]
-## Grade A, B, C.
-const GRADE_COLOURS: Array[Color] = [Color(0.3, 0.85, 0.4), Color(0.95, 0.85, 0.2), Color(0.9, 0.25, 0.2)]
+## The category colours (grade, rent, hotel) live in the palette table of colour_vision.gd, one set per mode.
+## The letter or symbol on each cell of a graded overlay, so colour is never the only signal (#612).
+const HOTEL_GLYPHS: Array[String] = ["O", "V", "D", "P"]
+const GLYPH_FONT_SIZE := 14
 const TRAFFIC_FULL := 10  ## This many people waiting at one stop (or more) shows the strongest red. UNVERIFIED tunable.
 const AMBER := Color(0.95, 0.75, 0.2)
 
@@ -62,6 +62,15 @@ const INCOME_KINDS: Array[int] = [LedgerScript.INCOME, LedgerScript.SALE, Ledger
 static var mode: int = OFF
 
 
+## "+" for a good reading, "-" for a bad one, "=" between, for the continuous modes (t from -1 to +1).
+static func scale_glyph(t: float) -> String:
+	return "+" if t > 0.25 else ("-" if t < -0.25 else "=")
+
+
+static func rent_glyph(level: int) -> String:
+	return str(clampi(level, 0, CV.count("rent") - 1) + 1)
+
+
 ## The next mode in the cycle Off, Income, Mood, Traffic, Rent, Grade, Hotel, Off.
 static func next_mode(from: int) -> int:
 	return (from + 1) % MODES
@@ -74,8 +83,8 @@ static func cycle() -> void:
 ## The colour for a position t on the scale, -1 (bad) to +1 (good), neutral grey at 0.
 static func scale_colour(t: float) -> Color:
 	var s := clampf(t, -1.0, 1.0)
-	var end := GOOD if s >= 0.0 else BAD
-	var c := NEUTRAL.lerp(end, absf(s))
+	var end := CV.colour("good") if s >= 0.0 else CV.colour("bad")
+	var c := CV.colour("neutral").lerp(end, absf(s))
 	return Color(c.r, c.g, c.b, ALPHA)
 
 
@@ -90,25 +99,28 @@ static func mood_colour(mood: int) -> Color:
 ## Traffic: green when few wait, through amber to red at TRAFFIC_FULL waiting.
 static func traffic_colour(waiting: int) -> Color:
 	var t := clampf(float(waiting) / float(TRAFFIC_FULL), 0.0, 1.0)
-	var c := GOOD.lerp(AMBER, t * 2.0) if t < 0.5 else AMBER.lerp(BAD, t * 2.0 - 1.0)
+	var good := CV.colour("good")
+	var mid := CV.colour("mid")
+	var bad := CV.colour("bad")
+	var c := good.lerp(mid, t * 2.0) if t < 0.5 else mid.lerp(bad, t * 2.0 - 1.0)
 	return Color(c.r, c.g, c.b, ALPHA)
 
 
 static func rent_colour(level: int) -> Color:
-	var c := RENT_COLOURS[clampi(level, 0, RENT_COLOURS.size() - 1)]
+	var c := CV.colour("rent", level)
 	return Color(c.r, c.g, c.b, ALPHA)
 
 
 ## Transparent for a room that is not graded.
 static func grade_colour(grade: int) -> Color:
-	if grade < 0 or grade >= GRADE_COLOURS.size():
+	if grade < 0 or grade >= CV.count("grade"):
 		return Color(0.0, 0.0, 0.0, 0.0)
-	var c := GRADE_COLOURS[grade]
+	var c := CV.colour("grade", grade)
 	return Color(c.r, c.g, c.b, ALPHA)
 
 
 static func hotel_colour(state: int) -> Color:
-	var c := HOTEL_COLOURS[clampi(state, 0, HOTEL_COLOURS.size() - 1)]
+	var c := CV.colour("hotel", state)
 	return Color(c.r, c.g, c.b, ALPHA)
 
 
@@ -185,7 +197,9 @@ static func painted_rooms(tower: Object, which: int) -> Array[Dictionary]:
 		return found
 	if which == TRAFFIC:
 		for stop: Dictionary in traffic_stops(tower):
-			found.append({"id": stop["shaft"], "rect": stop["rect"], "colour": traffic_colour(stop["count"])})
+			var t := clampf(float(stop["count"]) / float(TRAFFIC_FULL), 0.0, 1.0)
+			found.append({"id": stop["shaft"], "rect": stop["rect"], "colour": traffic_colour(stop["count"]),
+				"glyph": str(stop["count"]), "pattern": CV.scale_pattern(1.0 - 2.0 * t)})
 		return found
 	var values: Dictionary = {}
 	if which == INCOME:
@@ -197,34 +211,73 @@ static func painted_rooms(tower: Object, which: int) -> Array[Dictionary]:
 		if not tower.grid.has_occupant(id):
 			continue
 		var colour := Color(0.0, 0.0, 0.0, 0.0)
+		var glyph := ""
+		var pattern := CV.P_NONE
 		match which:
 			INCOME:
+				var t_income := float(int(values.get(id, 0))) / float(INCOME_FULL)
 				colour = income_colour(int(values.get(id, 0)))
+				glyph = scale_glyph(t_income)
+				pattern = CV.scale_pattern(t_income)
 			MOOD:
 				if not values.has(id):
 					continue
 				colour = mood_colour(int(values[id]))
+				var t_mood := float(int(values[id]) - MOOD_MID) / float(MOOD_MID)
+				glyph = scale_glyph(t_mood)
+				pattern = CV.scale_pattern(t_mood)
 			RENT:
 				if not RentScript.is_rentable(tower.rooms.kind_of(id)):
 					continue
-				colour = rent_colour(tower.rent_level(id))
+				var level: int = tower.rent_level(id)
+				colour = rent_colour(level)
+				glyph = rent_glyph(level)
+				pattern = CV.pattern("rent", level)
 			GRADE:
-				colour = grade_colour(tower.grade(id))
+				var grade: int = tower.grade(id)
+				colour = grade_colour(grade)
 				if colour.a == 0.0:
 					continue
+				glyph = GradesScript.letter(grade)
+				pattern = CV.pattern("grade", grade)
 			HOTEL:
 				if not tower.hotel.is_hotel(id):
 					continue
-				colour = hotel_colour(hotel_state(tower, id))
-		found.append({"id": id, "rect": SynergyLook.rect_of(tower.grid.run_of(id)), "colour": colour})
+				var state := hotel_state(tower, id)
+				colour = hotel_colour(state)
+				glyph = HOTEL_GLYPHS[state]
+				pattern = CV.pattern("hotel", state)
+		found.append({"id": id, "rect": SynergyLook.rect_of(tower.grid.run_of(id)), "colour": colour,
+			"glyph": glyph, "pattern": pattern})
 	if which == GRADE:
 		GradeReader.end(tower, batch)
 	return found
 
 
 static func draw(canvas: Object, tower: Object, which: int) -> void:
+	var font := ThemeDB.fallback_font
 	for room: Dictionary in painted_rooms(tower, which):
-		canvas.draw_rect(Rect2(room["rect"]), room["colour"])
+		var rect := Rect2(room["rect"])
+		canvas.draw_rect(rect, room["colour"])
+		var base: Color = room["colour"]
+		var ink := Color.BLACK if base.get_luminance() > 0.45 or CV.mode != CV.MONOCHROME else Color.WHITE
+		CV.draw_pattern(canvas, rect, int(room.get("pattern", 0)), Color(ink, 0.7))
+		var glyph: String = room.get("glyph", "")
+		if glyph != "":
+			_draw_glyph(canvas, font, rect, glyph, base)
+
+
+## A letter or symbol in the middle of a cell, in black or white by the cell's lightness, with a halo for contrast.
+static func _draw_glyph(canvas: Object, font: Font, rect: Rect2, glyph: String, base: Color) -> void:
+	var size := mini(GLYPH_FONT_SIZE, int(rect.size.y) - 2)
+	var text_size := font.get_string_size(glyph, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size)
+	var at := rect.get_center() + Vector2(-text_size.x * 0.5, text_size.y * 0.3)
+	var dark := base.get_luminance() > 0.45
+	var ink := Color.BLACK if dark else Color.WHITE
+	var halo := Color(1.0 - ink.r, 1.0 - ink.g, 1.0 - ink.b, 0.8)
+	for d: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+		canvas.draw_string(font, at + d, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, halo)
+	canvas.draw_string(font, at, glyph, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, ink)
 
 
 ## The legend's text ends for a continuous mode: [low label, high label].
@@ -242,22 +295,26 @@ static func legend_text(which: int) -> Array[String]:
 static func legend_swatches(which: int) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	if which == RENT:
-		for level: int in RENT_COLOURS.size():
-			out.append({"colour": rent_colour(level), "label": RoomInfo.LEVEL_NAMES[level]})
+		for level: int in CV.count("rent"):
+			out.append({"colour": rent_colour(level), "label": "%s %s" % [rent_glyph(level), RoomInfo.LEVEL_NAMES[level]], "pattern": CV.pattern("rent", level)})
 	elif which == GRADE:
-		for grade: int in GRADE_COLOURS.size():
-			out.append({"colour": grade_colour(grade), "label": GradesScript.letter(grade)})
+		for grade: int in CV.count("grade"):
+			out.append({"colour": grade_colour(grade), "label": GradesScript.letter(grade), "pattern": CV.pattern("grade", grade)})
 	elif which == HOTEL:
 		for state: int in HOTEL_NAMES.size():
-			out.append({"colour": hotel_colour(state), "label": HOTEL_NAMES[state]})
+			out.append({"colour": hotel_colour(state), "label": "%s %s" % [HOTEL_GLYPHS[state], HOTEL_NAMES[state]], "pattern": CV.pattern("hotel", state)})
 	return out
 
 
 ## The colours of the legend's bar for a continuous mode, low end first.
 static func legend_colours(which: int) -> PackedColorArray:
+	var good := CV.colour("good")
+	var bad := CV.colour("bad")
 	if which == TRAFFIC:
-		return PackedColorArray([Color(GOOD.r, GOOD.g, GOOD.b), Color(AMBER.r, AMBER.g, AMBER.b), Color(BAD.r, BAD.g, BAD.b)])
-	return PackedColorArray([Color(BAD.r, BAD.g, BAD.b), Color(NEUTRAL.r, NEUTRAL.g, NEUTRAL.b), Color(GOOD.r, GOOD.g, GOOD.b)])
+		var mid := CV.colour("mid")
+		return PackedColorArray([Color(good, 1.0), Color(mid, 1.0), Color(bad, 1.0)])
+	var neutral := CV.colour("neutral")
+	return PackedColorArray([Color(bad, 1.0), Color(neutral, 1.0), Color(good, 1.0)])
 
 
 ## A legend control: low label, colour bar, high label, and a row of swatches for the categorical modes. Hidden
