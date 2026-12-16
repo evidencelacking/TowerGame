@@ -30,6 +30,7 @@ var _held_dir: Vector2i = Vector2i.ZERO  ## The cursor direction last acted on, 
 var _repeat_in: float = 0.0
 var _menu_slot: int = 0
 var _hint: Label
+var _nav: PadNav  ## Windows and menus (#629): it takes the pad's events while one is open.
 
 
 func bind(build_keys: BuildKeys, ghost: PlacementGhost, toolbar: Toolbar, camera: TowerCamera, driver: SimDriver, tip: HoverTip) -> void:
@@ -52,6 +53,10 @@ func bind(build_keys: BuildKeys, ghost: PlacementGhost, toolbar: Toolbar, camera
 	_hint.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_hint.visible = false
 	layer.add_child(_hint)
+	_nav = PadNav.new()
+	_nav.name = "PadNav"
+	add_child(_nav)
+	_nav.bind(get_parent(), ghost)
 
 
 func _input(event: InputEvent) -> void:
@@ -68,17 +73,17 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	step(delta)
 	if _hint != null:
-		_hint.visible = KeyBindings.pad_active
+		_hint.visible = KeyBindings.pad_active and not _nav.modal()
 		if _hint.visible:
 			_hint.text = hint_text()
 
 
 ## What the pad does, in its bound buttons, for the hint line.
 static func hint_text() -> String:
-	return "%s build   %s cancel   %s bulldoze   %s info   %s / %s menu   %s / %s zoom   %s pause" % [
+	return "%s build   %s cancel   %s bulldoze   %s info   %s / %s menu   %s / %s zoom   %s pause   %s windows" % [
 		KeyBindings.pad_name("pad_place"), KeyBindings.pad_name("pad_cancel"), KeyBindings.pad_name("pad_bulldoze"),
 		KeyBindings.pad_name("pad_info"), KeyBindings.pad_name("pad_menu_prev"), KeyBindings.pad_name("pad_menu_next"),
-		KeyBindings.pad_name("pad_zoom_out"), KeyBindings.pad_name("pad_zoom_in"), KeyBindings.pad_name("pad_pause")]
+		KeyBindings.pad_name("pad_zoom_out"), KeyBindings.pad_name("pad_zoom_in"), KeyBindings.pad_name("pad_pause"), KeyBindings.pad_name("pad_windows")]
 
 
 ## Takes one pad event: tracks held buttons, triggers and sticks, and runs the press actions. True if used.
@@ -90,12 +95,17 @@ func handle(event: InputEvent) -> bool:
 			_down.erase(button.button_index)
 			return false
 		_down[button.button_index] = true
+		if _nav != null and _nav.handle(event):
+			return true
 		return _press(button.button_index)
 	var motion := event as InputEventJoypadMotion
 	if motion == null:
 		return false
 	if absf(motion.axis_value) > KeyBindings.dead_zone():
 		KeyBindings.pad_active = true
+	if _nav != null:
+		if _nav.handle(event):
+			return true
 	match motion.axis:
 		JOY_AXIS_LEFT_X:
 			_left.x = motion.axis_value
@@ -109,6 +119,8 @@ func handle(event: InputEvent) -> bool:
 			var code: int = KeyBindings.AXIS_BASE + motion.axis
 			if motion.axis_value > 0.5 and not _down.has(code):
 				_down[code] = true
+				if _nav != null and _nav.handle(event):
+					return true
 				return _press(code)
 			if motion.axis_value < 0.3:
 				_down.erase(code)
@@ -220,6 +232,9 @@ func direction() -> Dictionary:
 ## then repeats while held, or with no tool in hand the direction pans the camera. Tests call it directly.
 func step(delta: float) -> void:
 	if _ghost == null or _toolbar == null or _camera == null:
+		return
+	if _nav != null and _nav.modal():
+		_held_dir = Vector2i.ZERO  # a window is open: the cursor and camera stand still
 		return
 	if _right.length() > KeyBindings.dead_zone():
 		_camera.pan_by_screen(_right * PAN_SPEED_PX * delta)
