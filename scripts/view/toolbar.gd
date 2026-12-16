@@ -110,7 +110,7 @@ func refresh_key_labels() -> void:
 
 
 func _ready() -> void:
-	layer = 4
+	layer = 6  # above the room and elevator windows (5): a taller, wrapped bar lifts its menus into their way (#653)
 	add_to_group("key_labels")
 	_bar = PanelContainer.new()
 	_bar.name = "Bar"
@@ -120,8 +120,11 @@ func _ready() -> void:
 	_bar.anchor_bottom = 1.0
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	add_child(_bar)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	_bar.resized.connect(_on_bar_resized)  # a wrapped second row moves the bar's top edge (#653)
+	var row := HFlowContainer.new()  # wraps to a second row when the buttons outgrow the width (#653)
+	row.name = "Row"
+	row.add_theme_constant_override("h_separation", 8)
+	row.add_theme_constant_override("v_separation", 2)
 	_bar.add_child(row)
 	_submenu = PanelContainer.new()
 	_submenu.name = "SubMenu"
@@ -472,6 +475,12 @@ func _refresh_look_strip() -> void:
 	_shown_look = ghost.look_for(kind) if kind != "" else -2
 	for i in _look_buttons.size():
 		_look_buttons[i].set_pressed_no_signal(i - 1 == _shown_look)
+	_place_look_strip.call_deferred()
+
+
+## The bar grew or shrank (a row wrapped): the menus that sit on its top edge follow.
+func _on_bar_resized() -> void:
+	_place_submenu.call_deferred()
 	_place_look_strip.call_deferred()
 
 
