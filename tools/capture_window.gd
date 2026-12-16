@@ -10,4 +10,7 @@ const POSITION := Vector2i(-20000, -20000)
 static func offscreen(root: Window) -> void:
 	root.mode = Window.MODE_WINDOWED
 	root.size = SIZE
+	for arg: String in OS.get_cmdline_user_args():  # size=2560x1440 shoots at another resolution (#653)
+		if arg.begins_with("size="):
+			root.size = Vector2i(int(arg.get_slice("=", 1).get_slice("x", 0)), int(arg.get_slice("=", 1).get_slice("x", 1)))
 	root.position = POSITION

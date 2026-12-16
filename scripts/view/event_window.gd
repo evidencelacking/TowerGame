@@ -32,7 +32,7 @@ func _init() -> void:
 	panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	panel.offset_left = -16.0
 	panel.offset_right = -16.0
-	panel.offset_top = 60.0
+	panel.offset_top = 88.0  # below the Save / Load / Quit row (#653)
 	panel.custom_minimum_size = Vector2(280, 0)
 	panel.visible = false
 	add_child(panel)

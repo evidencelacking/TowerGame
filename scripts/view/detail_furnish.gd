@@ -586,16 +586,23 @@ static func trophy_shelf(p: Object, x: float, y: float, w: float) -> void:
 			p.R(tx + 2, y - 9, 1, 4, Color("fff0a0"))
 
 
-## Our own emblem: a round badge with a split band and a centre dot, centred on cx at y. Glows when lit.
+## Our own emblem: a blue heraldic shield with a gold rim and a gold star, centred on cx at y. Glows when lit.
 static func academy_emblem(p: Object, cx: float, y: float, r: float, on: bool) -> void:
-	p.ell(cx, y + r, r + 1, r + 1, Color("1a2030"))
-	p.ell(cx, y + r, r, r, Color("c8453c"))
-	p.R(cx - r + 1, y + r, r * 2 - 2, r * 0.5, Color("f4f0e6"))
-	p.R(cx - r, y + r - 1, r * 2, 2, Color("1a2030"))
-	p.ell(cx, y + r, 3, 3, Color("f4f0e6"))
-	p.ell(cx, y + r, 1.5, 1.5, Color("1a2030"))
+	var h: int = int(r * 2.0)
+	var top: int = int(r * 1.2)
+	for i: int in h + 2:
+		var hw: float = r + 1.0 if i < top else maxf((r + 1.0) * float(h + 2 - i) / float(h + 2 - top), 1.0)
+		p.R(cx - hw, y + i - 1, hw * 2.0, 1, Color("1a2030"))
+	for i: int in h:
+		var hw: float = r if i < top else maxf(r * float(h - i) / float(h - top), 1.0)
+		p.R(cx - hw, y + i, hw * 2.0, 1, Color("e8b830") if i == 0 else Color("2f5fa8"))
+	var sy: float = y + r * 0.8
+	var gold := Color("f6d860")
+	p.R(cx - 0.5, sy - 4, 1, 8, gold)
+	p.R(cx - 4, sy - 0.5, 8, 1, gold)
+	p.R(cx - 2, sy - 2, 4, 4, gold)
 	if on:
-		p.glow(cx, y + r, r * 3.0, r * 2.5, Color("ff9a8a"), 0.5)
+		p.glow(cx, y + r, r * 3.0, r * 2.5, Color("8ab4ff"), 0.5)
 
 
 ## A record crate centred on cx: a wooden box with sleeves standing up in it.

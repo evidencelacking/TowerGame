@@ -34,6 +34,7 @@ const PALETTES: Dictionary = {
 	"parking_ramp": ["9a9aa6", "6a6a78", "5a5a64", "50505a", "c8c0a0"],
 	"data_centre": ["aab4c4", "3a4658", "4a5668", "3c4658", "58d878"],
 	"parking_ev": ["9a9aa6", "6a6a78", "5a5a64", "50505a", "58d890"],
+	"parcel_room": ["e0d2b4", "8a6a48", "b09068", "98784e", "f4e8cc"],  # #606: warm paper and wood
 	"parking_space": ["9a9aa6", "6a6a78", "5a5a64", "50505a", "c8c0a0"],
 	"movie_theatre": ["5a2a3c", "3a1a2a", "4a3040", "3c2634", "c9a85c"],
 	"party_hall": ["7a4a9a", "4c2a6a", "3a3050", "30283f", "f0c050"],
