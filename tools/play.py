@@ -2,6 +2,8 @@
 
   python tools/play.py [--demo] [--scene res://path.tscn] [extra Godot arguments]
 
+--dev launches silent and off-screen (--audio-driver Dummy --windowed --position -20000,-20000) for
+development and tests. Plain play.py is the owner's launch, with sound and full screen.
 --demo starts a new tower with a huge balance, the top star rating and everything unlocked (#262).
 """
 import subprocess
@@ -10,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check import ensure_imported, find_game_exe, find_godot  # noqa: E402
+from check import DEV_ARGS, ensure_imported, find_game_exe, find_godot  # noqa: E402
 
 
 def main(extra):
@@ -23,15 +25,21 @@ def main(extra):
     if problems:
         print("\n".join(problems))
         return 1
+    return subprocess.call(launch_command(exe, extra))
+
+
+def launch_command(exe, extra):
+    """The Godot command line for the given play.py arguments."""
     # "--scene res://x.tscn" runs that scene instead of the main one (Godot takes it positionally).
     args = []
     demo = "--demo" in extra
-    it = iter([a for a in extra if a != "--demo"])
+    dev = "--dev" in extra
+    it = iter([a for a in extra if a not in ("--demo", "--dev")])
     for a in it:
         args.append(next(it, "") if a == "--scene" else a)
     if demo:  # Godot hands everything after "--" to the game (OS.get_cmdline_user_args).
         args += ["--demo"] if "--" in args else ["--", "--demo"]
-    return subprocess.call([exe, "--path", str(ROOT), "--fullscreen", *args])
+    return [exe, "--path", str(ROOT), *(DEV_ARGS if dev else ["--fullscreen"]), *args]
 
 
 if __name__ == "__main__":

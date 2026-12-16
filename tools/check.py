@@ -74,6 +74,12 @@ IMPORT_SECONDS = 120
 CLASS_CACHE = Path(".godot") / "global_script_class_cache.cfg"
 
 
+# Dev and test launches (#640): no sound, and the window sits far off the owner's screen.
+SILENT_ARGS = ["--audio-driver", "Dummy"]
+OFFSCREEN_ARGS = ["--windowed", "--position", "-20000,-20000"]
+DEV_ARGS = SILENT_ARGS + OFFSCREEN_ARGS
+
+
 def find_game_exe():
     """The windowed (non-console) Godot exe if present, else the console one."""
     pattern = os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Packages\GodotEngine*\*win64.exe")
