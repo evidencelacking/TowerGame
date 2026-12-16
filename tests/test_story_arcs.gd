@@ -12,6 +12,8 @@ const Life := preload("res://scripts/sim/life.gd")
 const Messages := preload("res://scripts/sim/messages.gd")
 const Mood := preload("res://scripts/sim/mood.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
+const PeopleScript := preload("res://scripts/sim/people.gd")
+const Names := preload("res://scripts/sim/names.gd")
 const Migration := preload("res://scripts/sim/save_migration.gd")
 
 const DAY := Clock.DAY_TICKS
@@ -30,8 +32,12 @@ static func _tower(seed_value: int = 7, offices: int = 6) -> TowerSim:
 ## Story state with every person old enough, and the given stories ([template, a, b, beat, phase, day, misses, since, held]).
 static func _state(t: TowerSim, arcs: Array = []) -> Array[int]:
 	var ints: Array[int] = [1, 12345, 0, 0, t.people.next_id(), SA.NO_DAY, arcs.size()]
+	for _k in SA.MAX_TEMPLATES:
+		ints.append(SA.NO_DAY)  # no template started lately
 	for a: Array in arcs:
 		ints.append_array(a)
+		for _k in SA.FIELDS - a.size():
+			ints.append(0)  # the aux int
 	return ints
 
 
@@ -58,15 +64,33 @@ static func _roll_until(t: TowerSim, tries: int = 400) -> int:
 	return -1
 
 
+## A new person of the wanted age band: ids are predictable, so skip ids until the next one is of that band.
+static func _person(t: TowerSim, band: int, home: int, work: int) -> int:
+	for _n in 200:
+		if Names.age_band(t.names.name_seed, t.people.next_id()) == band:
+			break
+		t.people.skip_id()
+	var id: int = t.people.next_id()
+	t.people.add_person(home, work, t.rng)
+	return id
+
+
+## A story ready to be stepped: [template, cast a, cast b, beat, phase, day, misses, since, held, aux].
+static func _arc(template: int, a: int, b: int, beat: int, phase: int, since: int, held: int = 0, aux: int = 0, day: int = 0) -> Array:
+	return [template, a, b, beat, phase, day, 0, since, held, aux]
+
+
 static func run(check: Callable) -> void:
 	# Templates: 3 to 5 steps, a cast of at most 3, a line for every step, asks of known kinds.
-	check.call(SA.TEMPLATES.size() == 3 and SA.MAX_ARCS == 2 and SA.MAX_ASKS_OPEN == 1 and SA.STALL_DAYS == 10 and SA.MIN_STARS == 2 and SA.ARC_GAP_DAYS == 5, "templates: 3 starters and the ruled tunables")
+	check.call(SA.TEMPLATES.size() == 7 and SA.NO_REUSE_DAYS == 20 and SA.MAX_ARCS == 2 and SA.MAX_ASKS_OPEN == 1 and SA.STALL_DAYS == 10 and SA.MIN_STARS == 2 and SA.ARC_GAP_DAYS == 5, "templates: 7 templates and the ruled tunables")
 	for tmpl: Dictionary in SA.TEMPLATES:
 		var beats: Array = tmpl["beats"]
 		var steps := beats.size() + 1
 		check.call(steps >= 3 and steps <= 5 and (tmpl["lines"] as Array).size() == steps, "templates: %s has 3 to 5 steps and a line for each" % tmpl["title"])
 		for beat: Array in beats:
 			check.call(beat[0] != SA.ASK or SA.ASK_WANTS.has(beat[1]), "templates: %s asks for a known thing" % tmpl["title"])
+			check.call(beat[0] == SA.ASK or tmpl["id"] <= SA.TEMPLATE_LAST_SEASON or (beat.size() > 2 and int(beat[2]) == 10), "templates: %s's wait has a give-up age of 10 days" % tmpl["title"])
+		check.call(tmpl["id"] <= SA.TEMPLATE_LAST_SEASON or int(tmpl["bonus"]) == 0, "templates: %s pays mood only" % tmpl["title"])
 
 	# Issuing: at 2 stars with everything open, a story starts, with a start message and its cast resident long enough.
 	var t := _tower()
@@ -250,7 +274,7 @@ static func run(check: Callable) -> void:
 
 	# Migration: the step adds the record at rest and keeps one that is already there.
 	var old: Dictionary = {"version": 71}
-	check.call(Migration.upgrade_step(71, old).get("story_arcs") == SA.rest_ints(), "migration: v71 -> v72 adds the stories at rest")
+	check.call(Migration.upgrade_step(71, old).get("story_arcs") == [0, 0, 0, 0, 0, SA.NO_DAY, 0], "migration: v71 -> v72 adds the stories at rest")
 	var kept: Dictionary = {"version": 71, "story_arcs": [3, 4, 5, 6, 7, 8, 0]}
 	check.call(Migration.upgrade_step(71, kept).get("story_arcs") == [3, 4, 5, 6, 7, 8, 0], "migration: v71 -> v72 is idempotent")
 
@@ -267,3 +291,242 @@ static func run(check: Callable) -> void:
 	var s1 := TowerSim.new(1)
 	var s2 := TowerSim.new(2)
 	check.call(s1.story_arcs._rng.state != s2.story_arcs._rng.state and s1.story_arcs._rng.state != s1.tenant_requests._rng.state, "determinism: the stream is seeded from the tower and salted apart from the requests")
+
+	_run_new_templates(check)
+
+
+static func _run_new_templates(check: Callable) -> void:
+	# Night owl: a worker who lives in a condo; the quiet is asked for the condo, then held for 3 days in a row.
+	var owl := _tower(7, 6)
+	var condo := _place(owl, "condo", 8, 300)
+	var worker := _person(owl, Names.BAND_ADULT, condo, owl.people.work_of(0))
+	owl.story_arcs.load_ints(_state(owl, [_arc(SA.TEMPLATE_NIGHT_OWL, worker, -1, 0, SA.PENDING, owl.tick)]))
+	owl.story_arcs._step(owl, 0, 50, true)
+	check.call(owl.story_arcs.arc_at(0)[3] == 1 and owl.story_arcs.arc_at(0)[4] == SA.WAITING, "night owl: a quiet condo already meets the ask, so the story goes on to hold it")
+	owl.story_arcs._step(owl, 0, 51, true)
+	owl.story_arcs._step(owl, 0, 52, true)
+	check.call(owl.story_arcs.arc_at(0)[8] == 2, "night owl: two quiet days are counted")
+	var noisy := _place(owl, "office", 8, 100)
+	owl.story_arcs._step(owl, 0, 52, false)
+	check.call(owl.story_arcs.arc_at(0)[8] == 0, "night owl: a noisy neighbour breaks the quiet and resets the count at once")
+	check.call(noisy != 0, "night owl: the noisy fixture is placed")
+	var owl2 := _tower(7, 6)
+	var condo2 := _place(owl2, "condo", 8, 300)
+	var worker2 := _person(owl2, Names.BAND_ADULT, condo2, owl2.people.work_of(0))
+	var owl2_funds: int = owl2.ledger.balance
+	owl2.story_arcs.load_ints(_state(owl2, [_arc(SA.TEMPLATE_NIGHT_OWL, worker2, -1, 1, SA.WAITING, owl2.tick)]))
+	for d in 3:
+		owl2.story_arcs._step(owl2, 0, 60 + d, true)
+	check.call(owl2.story_arcs.open_count() == 0 and _count(owl2, Messages.STORY_STEP) == 1 and _count(owl2, Messages.STORY_ENDED) == 0, "night owl: three quiet days in a row reach the epilogue")
+	check.call(owl2.people.mood_of(owl2.people.index_of(worker2)) > Mood.LOW_BELOW and owl2.ledger.balance == owl2_funds, "night owl: the reward is mood, no money")
+	var owl_ask := _tower(7, 6)
+	var home3 := _place(owl_ask, "condo", 4, 300)  # within 2 floors of the offices on floor 3
+	var worker3 := _person(owl_ask, Names.BAND_ADULT, home3, owl_ask.people.work_of(0))
+	owl_ask.story_arcs.load_ints(_state(owl_ask, [_arc(SA.TEMPLATE_NIGHT_OWL, worker3, -1, 0, SA.PENDING, owl_ask.tick)]))
+	owl_ask.story_arcs._step(owl_ask, 0, 50, true)
+	check.call(owl_ask.story_arcs.arc_at(0)[4] == SA.OPEN and owl_ask.story_arcs.arc_at(0)[5] == 50 + 8, "night owl: a noisy condo is asked about, with the template's own 8-day deadline")
+
+	# A wait past its give-up age ends the story gently: its own line, no mood drop, and the slot is free.
+	var late := _tower(7, 6)
+	var home4 := _place(late, "condo", 8, 300)
+	var worker4 := _person(late, Names.BAND_ADULT, home4, late.people.work_of(0))
+	_place(late, "office", 8, 100)  # never quiet
+	late.people.set_mood(late.people.index_of(worker4), 70)
+	late.story_arcs.load_ints(_state(late, [_arc(SA.TEMPLATE_NIGHT_OWL, worker4, -1, 1, SA.WAITING, late.tick - 9 * DAY)]))
+	late.story_arcs._step(late, 0, 80, true)
+	check.call(late.story_arcs.open_count() == 1, "give-up: nine days is not yet the give-up age")
+	late.story_arcs.load_ints(_state(late, [_arc(SA.TEMPLATE_NIGHT_OWL, worker4, -1, 1, SA.WAITING, late.tick - 10 * DAY)]))
+	late.story_arcs._step(late, 0, 81, false)
+	check.call(late.story_arcs.open_count() == 1, "give-up: a day start is needed")
+	late.story_arcs._step(late, 0, 81, true)
+	var last_msg: Array[int] = late.messages.entry(late.messages.count() - 1)
+	check.call(late.story_arcs.open_count() == 0 and last_msg[1] == Messages.STORY_ENDED and SA.kind_of_pack(last_msg[2]) == SA.END_GENTLE and late.people.mood_of(late.people.index_of(worker4)) == 70, "give-up: ten days ends the story gently with no mood change")
+	var gentle := SA.text(Messages.STORY_ENDED, last_msg[2], last_msg[3], 7)
+	check.call(gentle.contains("learned to sleep through the noise") and not gentle.contains("{"), "give-up: the epilogue is the template's gentle line")
+	late.names.name_seed = 7
+	var shown: Dictionary = preload("res://scripts/view/story_feed.gd").ending_item(late, last_msg)
+	check.call(not shown["sad"] and (shown["line"] as String).contains("learned to sleep"), "give-up: the Stories tab shows the gentle line, not as a sad ending")
+
+	# Superintendent: a condo resident asks for a housekeeping room within 5 floors, then a quarter with no fire or threat.
+	var sup := _tower(7, 6)
+	var flat := _place(sup, "condo", 9, 300)
+	var resident := _person(sup, Names.BAND_ADULT, flat, PeopleScript.NONE)
+	sup.story_arcs.load_ints(_state(sup, [_arc(SA.TEMPLATE_SUPERINTENDENT, resident, -1, 0, SA.PENDING, sup.tick)]))
+	sup.story_arcs._step(sup, 0, 50, true)
+	check.call(sup.story_arcs.arc_at(0)[4] == SA.OPEN and sup.story_arcs.arc_at(0)[5] == 60, "superintendent: asks for a housekeeping room, with a 10-day deadline")
+	_place(sup, "housekeeping", 3, 200)  # six floors below: too far
+	check.call(not SA.satisfied(SA.HOUSEKEEPING, flat, sup), "superintendent: housekeeping 6 floors away does not meet the ask")
+	_place(sup, "housekeeping", 5, 200)
+	check.call(SA.satisfied(SA.HOUSEKEEPING, flat, sup), "superintendent: housekeeping within 5 floors meets the ask")
+	sup.story_arcs._step(sup, 0, 51, false)
+	check.call(sup.story_arcs.arc_at(0)[3] == 1 and sup.story_arcs.arc_at(0)[4] == SA.WAITING, "superintendent: then the story waits out a quarter")
+	for d in 4:
+		sup.story_arcs._step(sup, 0, 52 + d, true)
+	check.call(sup.story_arcs.arc_at(0)[8] == 4, "superintendent: four calm days counted")
+	sup.fire._ignite(sup.rooms.room_ids()[0], sup.grid, sup.messages, sup.tick)
+	sup.story_arcs._step(sup, 0, 56, false)
+	check.call(sup.story_arcs.open_count() == 1 and sup.story_arcs.arc_at(0)[8] == 0, "superintendent: a fire resets the count rather than ending the story")
+	var sup_t := _tower(7, 6)
+	var flat_t := _place(sup_t, "condo", 9, 300)
+	var resident_t := _person(sup_t, Names.BAND_ADULT, flat_t, PeopleScript.NONE)
+	sup_t.story_arcs.load_ints(_state(sup_t, [_arc(SA.TEMPLATE_SUPERINTENDENT, resident_t, -1, 1, SA.WAITING, sup_t.tick, 3)]))
+	sup_t.threat.load_ints([0, 0, 0, 1, 0, 0, 0] as Array[int])
+	check.call(sup_t.threat.is_active(), "superintendent: the threat fixture is active")
+	sup_t.story_arcs._step(sup_t, 0, 70, true)
+	check.call(sup_t.story_arcs.arc_at(0)[8] == 0, "superintendent: a threat resets the count too")
+	sup_t.threat.load_ints([0, 0, 0, 0, 0, 0, 0] as Array[int])
+	for d in 5:
+		sup_t.story_arcs._step(sup_t, 0, 71 + d, true)
+	check.call(sup_t.story_arcs.open_count() == 0 and _count(sup_t, Messages.STORY_STEP) == 1, "superintendent: five calm days (a quarter) reach the epilogue")
+
+	# Commuter's complaint: an express stop within 5 floors that was not there when asked.
+	var com := _tower(7, 6)
+	var commuter: int = com.people.id_at(0)
+	var desk: int = com.people.work_of(0)
+	var kind_id: int = Catalogue.IDS.find("express_shaft")
+	check.call(com.rooms.place_shaft(com.grid, com.floors, com.ledger, 0, kind_id, 1, 12, 150) == 0, "commuter: fixture express shaft one is placed")
+	var near_before := SA._express_stops_near(desk, com)
+	check.call(near_before >= 1, "commuter: an express stop already stands near the office")
+	com.story_arcs.load_ints(_state(com, [_arc(SA.TEMPLATE_COMMUTER, commuter, -1, 0, SA.PENDING, com.tick)]))
+	com.story_arcs._step(com, 0, 50, true)
+	check.call(com.story_arcs.arc_at(0)[4] == SA.OPEN and com.story_arcs.arc_at(0)[9] == near_before and com.story_arcs.arc_at(0)[5] == 60, "commuter: the ask is raised even though a stop stands, with that stop as its baseline")
+	check.call(not SA.satisfied(SA.EXPRESS_NEW, desk, com, near_before), "commuter: the stop that was there does not meet the ask")
+	check.call(com.rooms.place_shaft(com.grid, com.floors, com.ledger, 0, kind_id, 1, 12, 200) == 0, "commuter: fixture express shaft two is placed")
+	check.call(SA.satisfied(SA.EXPRESS_NEW, desk, com, near_before), "commuter: a new stop meets the ask")
+	com.story_arcs._step(com, 0, 51, false)
+	check.call(com.story_arcs.arc_at(0)[3] == 1 and com.story_arcs.arc_at(0)[9] == 0, "commuter: then it waits for grade A, the baseline cleared")
+	var far := _tower(7, 6)
+	var far_desk: int = far.people.work_of(0)
+	check.call(SA.EXPRESS_NEW_FLOORS == 5 and far.rooms.place_shaft(far.grid, far.floors, far.ledger, 0, kind_id, 1, 12, 150) == 0 and SA.baseline(SA.EXPRESS_NEW, far_desk, far) == SA._express_stops_near(far_desk, far), "commuter: the ask's reach is 5 floors, tighter than the plain express request")
+
+	# Old friends: two seniors in different condos; the wait is for one floor, then a cafe near them.
+	var old := _tower(7, 6)
+	var home_a := _place(old, "condo", 8, 300)
+	var home_b := _place(old, "condo", 9, 300)
+	var home_c := _place(old, "condo", 8, 340)
+	var friend_a := _person(old, Names.BAND_SENIOR, home_a, PeopleScript.NONE)
+	var friend_b := _person(old, Names.BAND_SENIOR, home_b, PeopleScript.NONE)
+	old.story_arcs.load_ints(_state(old, [_arc(SA.TEMPLATE_OLD_FRIENDS, friend_a, friend_b, 0, SA.WAITING, old.tick)]))
+	check.call(not SA._same_floor(old, [friend_a, friend_b] as Array[int]), "old friends: condos on different floors are not the same floor")
+	old.story_arcs._step(old, 0, 50, true)
+	check.call(old.story_arcs.arc_at(0)[3] == 0, "old friends: they keep waiting while on different floors")
+	old.people.set_home(old.people.index_of(friend_b), home_c)
+	check.call(SA._same_floor(old, [friend_a, friend_b] as Array[int]), "old friends: two homes on one floor are the same floor")
+	old.story_arcs._step(old, 0, 51, false)
+	check.call(old.story_arcs.arc_at(0)[3] == 1 and old.story_arcs.arc_at(0)[4] == SA.PENDING, "old friends: living on one floor moves the story to the cafe ask")
+	old.story_arcs._step(old, 0, 52, true)
+	_place(old, "cafe", 7, 100)
+	old.story_arcs._step(old, 0, 53, false)
+	check.call(old.story_arcs.open_count() == 0 and _count(old, Messages.STORY_STEP) == 2, "old friends: a cafe within 5 floors reaches the epilogue")
+	var friends_late := _tower(7, 6)
+	var fa := _place(friends_late, "condo", 8, 300)
+	var fb := _place(friends_late, "condo", 9, 300)
+	var fid_a := _person(friends_late, Names.BAND_SENIOR, fa, PeopleScript.NONE)
+	var fid_b := _person(friends_late, Names.BAND_SENIOR, fb, PeopleScript.NONE)
+	friends_late.story_arcs.load_ints(_state(friends_late, [_arc(SA.TEMPLATE_OLD_FRIENDS, fid_a, fid_b, 0, SA.WAITING, friends_late.tick - 10 * DAY)]))
+	friends_late.story_arcs._step(friends_late, 0, 90, true)
+	check.call(friends_late.story_arcs.open_count() == 0 and SA.kind_of_pack(friends_late.messages.entry(friends_late.messages.count() - 1)[2]) == SA.END_GENTLE, "old friends: no shared floor after 10 days is a gentle ending")
+
+	# The cast cannot exist: the template is skipped and no rng draw is consumed, whoever is eligible.
+	var nobody := _tower(7, 6)
+	nobody.story_arcs.load_ints(_state(nobody))  # residents arrived "before" the 3 day-starts window: the cast pool is empty
+	var empty_state := nobody.story_arcs.state_ints()
+	empty_state[4] = 0
+	nobody.story_arcs.load_ints(empty_state)
+	var before_rng: int = nobody.story_arcs._rng.state
+	for pool in [SA.POOL_OFFICE_WORKER, SA.POOL_CONDO_PAIR, SA.POOL_SENIOR_WORKER, SA.POOL_NIGHT_OWL, SA.POOL_RESIDENT, SA.POOL_SENIOR_PAIR]:
+		check.call(nobody.story_arcs._pick_cast(nobody, pool, 12345).is_empty(), "cast: pool %d has no cast when nobody has been here long enough" % pool)
+	check.call(nobody.story_arcs._rng.state == before_rng, "cast: picking a cast draws nothing")
+	var blocked := _tower(7, 6)  # everyone eligible, every template used too recently
+	var starved := _tower(7, 6)  # nobody eligible
+	var s_ints := _state(starved)
+	s_ints[4] = 0
+	starved.story_arcs.load_ints(s_ints)
+	var b_ints := _state(blocked)
+	for k in SA.MAX_TEMPLATES:
+		b_ints[7 + k] = 995
+	blocked.story_arcs.load_ints(b_ints)
+	blocked.stars = 5
+	starved.stars = 5
+	for n in 60:
+		blocked.story_arcs._roll(blocked, 1000 + n * 0)
+		starved.story_arcs._roll(starved, 1000 + n * 0)
+	check.call(blocked.story_arcs.rolls == 61 and blocked.story_arcs._rng.state == starved.story_arcs._rng.state and blocked.story_arcs.open_count() == 0 and starved.story_arcs.open_count() == 0, "cast: skipped templates (no cast, or too recent) draw the same stream")
+
+	# Star gating: a 2-star tower never starts the 3-star templates; a 3-star tower does.
+	var started_low := {}
+	var started_high := {}
+	for stars in [2, 3]:
+		var g := _tower(7, 6)
+		var gcondo := _place(g, "condo", 8, 300)
+		_person(g, Names.BAND_SENIOR, gcondo, PeopleScript.NONE)
+		_person(g, Names.BAND_ADULT, gcondo, g.people.work_of(0))
+		var gcondo2 := _place(g, "condo", 9, 300)
+		_person(g, Names.BAND_SENIOR, gcondo2, PeopleScript.NONE)
+		g.stars = stars
+		for n in 600:
+			g.story_arcs._open.clear()  # a fresh start each try, the stream running on
+			g.story_arcs._last_start = SA.NO_DAY
+			g.story_arcs._last_by.fill(SA.NO_DAY)
+			g.story_arcs._ids = [0, 0, g.people.next_id()] as Array[int]
+			g.story_arcs._roll(g, 1000 + n * 10)
+			if g.story_arcs.open_count() > 0:
+				(started_low if stars == 2 else started_high)[g.story_arcs.arc_at(0)[0]] = true
+	check.call(started_low.size() > 0 and not started_low.has(SA.TEMPLATE_SUPERINTENDENT) and not started_low.has(SA.TEMPLATE_COMMUTER), "stars: a 2-star tower never starts a 3-star template (%s)" % str(started_low.keys()))
+	check.call(started_high.has(SA.TEMPLATE_SUPERINTENDENT) and started_high.has(SA.TEMPLATE_COMMUTER), "stars: a 3-star tower starts them (%s)" % str(started_high.keys()))
+	check.call(started_high.has(SA.TEMPLATE_NIGHT_OWL) or started_low.has(SA.TEMPLATE_NIGHT_OWL), "stars: the 2-star Night owl starts from a 2-star tower")
+
+	# No template restarts within 20 days.
+	var reuse := _tower(7, 6)
+	reuse.stars = 5
+	var r_ints := _state(reuse)
+	for k in SA.MAX_TEMPLATES:
+		r_ints[7 + k] = 1000
+	reuse.story_arcs.load_ints(r_ints)
+	for n in 300:
+		reuse.story_arcs._roll(reuse, 1019)
+	check.call(reuse.story_arcs.open_count() == 0, "no reuse: no template starts 19 days after its last start")
+	var any := false
+	for n in 300:
+		reuse.story_arcs._roll(reuse, 1020 + n * 10)
+		any = any or reuse.story_arcs.open_count() > 0
+		if any:
+			break
+	var started_at: Array[int] = reuse.story_arcs.state_ints().slice(7, 7 + SA.MAX_TEMPLATES)
+	check.call(any and started_at.max() >= 1020, "no reuse: 20 days later a template may start again")
+
+	# Save and load: every template, mid-story with an ask baseline, round-trips the state and the hash.
+	for tmpl: Dictionary in SA.TEMPLATES:
+		var rt := _tower(7, 6)
+		var pair: Array[int] = [rt.people.id_at(0), rt.people.id_at(1)]
+		var arc := _arc(tmpl["id"], pair[0], pair[1] if int(tmpl["pool"]) == SA.POOL_SENIOR_PAIR else -1, 0, SA.OPEN, rt.tick, 0, 3, 100)
+		rt.story_arcs.load_ints(_state(rt, [arc]))
+		var copy := TowerSim.new(0)
+		check.call(copy.load_state(rt.save()) and copy.story_arcs.state_ints() == rt.story_arcs.state_ints() and copy.state_hash() == rt.state_hash(), "save: a %s story round-trips" % tmpl["title"])
+	var round_all := _tower(7, 6)
+	var all_ints := _state(round_all, [_arc(SA.TEMPLATE_COMMUTER, round_all.people.id_at(0), -1, 1, SA.WAITING, round_all.tick, 2, 4)])
+	for k in SA.MAX_TEMPLATES:
+		all_ints[7 + k] = 100 + k  # the whole used-day table
+	round_all.story_arcs.load_ints(all_ints)
+	var restored := TowerSim.new(0)
+	check.call(restored.load_state(round_all.save()) and restored.story_arcs.state_ints() == all_ints, "save: the per-template start days and the aux int round-trip")
+
+	# Migration v75 -> v76: an old story record gains the start days and the aux int, once.
+	var v75: Dictionary = {"version": 75, "story_arcs": [3, 99, 1, 2, 3, 40, 1, 1, 5, -1, 0, 2, 41, 0, 7, 2]}
+	var v76: Dictionary = Migration.upgrade_step(75, v75)
+	var up: Array = v76["story_arcs"]
+	check.call(v76["version"] == 76 and up.size() == SA.HEADER + SA.FIELDS and up.slice(0, 7) == [3, 99, 1, 2, 3, 40, 1] and up[7] == 40 and up[SA.HEADER + 9] == 0 and up[SA.HEADER] == 1 and SA.valid_ints(up), "migration: v75 -> v76 widens the story record (%s)" % str(up))
+	check.call(Migration.upgrade_step(75, v76.duplicate(true))["story_arcs"] == up, "migration: v75 -> v76 is idempotent")
+
+	# A year of play: the year cap on money rewards holds, and story plus plain asks never pass MAX_OPEN.
+	var long := _tower(11, 6)
+	long.stars = 5
+	var worst := 0
+	var worst_paid := 0
+	for _n in 3 * 20 * DAY:
+		long.demands.load_ints([0, 4, -1, 15])
+		long.step()
+		worst = maxi(worst, long.tenant_requests.open_count() + long.story_arcs.ask_open_count())
+		worst_paid = maxi(worst_paid, long.tenant_requests.state_ints()[6])
+	check.call(long.story_arcs.rolls > 0 and worst <= TR.MAX_OPEN and worst_paid <= TR.YEAR_CAP, "run: story and plain asks stay within MAX_OPEN (%d) and the year cap holds (%d paid)" % [worst, worst_paid])
+
