@@ -13,6 +13,8 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const PersonInfo := preload("res://scripts/view/person_info.gd")
 const DisruptionLook := preload("res://scripts/view/disruption_look.gd")
+const StoryFeed := preload("res://scripts/view/story_feed.gd")
+const StoryArcsScript := preload("res://scripts/sim/story_arcs.gd")
 
 const MAX_EVENTS := 24  ## Lines kept; the oldest drop off.
 
@@ -32,6 +34,7 @@ var _band: int = 0
 var _origin: int = PeopleScript.NONE  ## Room the person was last seen in while idle (trip_from is stale until the router starts the trip).
 var _mood: int = 0
 var _complaints: Dictionary = {}  ## "home"/"work" -> Array of reasons last seen.
+var _stories: Dictionary = {}  ## Story template id -> [step, phase, misses] last seen, for the stories this person is cast in (#632).
 
 
 ## The lines kept, oldest first.
@@ -74,6 +77,8 @@ func begin(tower: Object, id: int) -> bool:
 	if parts.is_empty():
 		parts.append("is visiting")
 	_add(tower, "Following %s, who %s. Stress %s, mood %d." % [_name, " and ".join(parts), _stress_text(people, i), _mood])
+	_stories = {}
+	_observe_stories(tower)
 	return true
 
 
@@ -81,6 +86,7 @@ func begin(tower: Object, id: int) -> bool:
 func end() -> void:
 	person_id = -1
 	_events = []
+	_stories = {}
 	_wait_start = -1
 
 
@@ -127,7 +133,38 @@ func observe(tower: Object) -> bool:
 			if not before.has(reason):
 				_add(tower, "Complains about their %s room (%s): %s." % [slot, PersonInfo.room_label(tower, room), DisruptionLook.reason_text(reason)])
 		_complaints[slot] = now
+	_observe_stories(tower)
 	return true
+
+
+## Story beats (#632), read from the sim's story state: a line when a story this person is cast in starts (or is first seen),
+## reaches its next step, asks, is disappointed, or ends (the ending is found in the message log).
+func _observe_stories(tower: Object) -> void:
+	var arcs = tower.story_arcs
+	if arcs.open_count() == 0 and _stories.is_empty():
+		return
+	var seen := {}
+	for n: int in arcs.stories_of(person_id):
+		var item := StoryFeed.open_item(tower, n)
+		var key: int = item["template"]
+		var sig: Array = [item["step"], item["phase"], arcs.story_view(n)["misses"]]
+		var was: Variant = _stories.get(key)
+		seen[key] = true
+		_stories[key] = sig
+		if was == null or was[0] != sig[0]:
+			_add(tower, "Story, %s: %s" % [item["title"], item["line"]])
+		elif was[1] != sig[1] and sig[1] == StoryArcsScript.OPEN:
+			_add(tower, "Story, %s: %s." % [item["title"], item["due"]])
+		elif was[2] != sig[2]:
+			_add(tower, "Story, %s: %s" % [item["title"], StoryFeed.fill(tower, StoryArcsScript.STALL_LINE, item["cast"])])
+	for key: int in _stories.keys():
+		if seen.has(key):
+			continue
+		_stories.erase(key)
+		for done: Dictionary in StoryFeed.finished(tower, 4):
+			if done["template"] == key and (done["cast"] as Array).has(person_id):
+				_add(tower, "Story, %s: %s" % [done["title"], done["line"]])
+				break
 
 
 func _observe_lift(tower: Object, people: PeopleScript, i: int) -> void:

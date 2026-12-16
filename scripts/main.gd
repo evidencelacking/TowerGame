@@ -58,6 +58,10 @@ func _ready() -> void:
 	thoughts.name = "ThoughtLayer"
 	add_child(thoughts)
 	thoughts.bind(_tower, renderer)
+	var story_markers := StoryMarkers.new()  # a glyph over the cast of an open tenant story, zoomed in (#632)
+	story_markers.name = "StoryMarkers"
+	add_child(story_markers)
+	story_markers.bind(_tower, renderer, $TowerCamera as Camera2D)
 	($PlacementGhost as PlacementGhost).set_tower(_tower)
 	($MessageLog as MessageLog).set_tower(_tower)
 	($Toolbar as Toolbar).bind($PlacementGhost as PlacementGhost)
@@ -164,6 +168,10 @@ func _ready() -> void:
 	build_keys.name = "BuildKeys"
 	add_child(build_keys)
 	build_keys.bind($PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera)
+	var pad_controls := PadControls.new()  # the same cursor from a gamepad (#628)
+	pad_controls.name = "PadControls"
+	add_child(pad_controls)
+	pad_controls.bind(build_keys, $PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera, $Hud/SimDriver as SimDriver, hover_tip)
 	var stars: Label = $Hud.get_node("%StarsLabel")
 	stars.mouse_filter = Control.MOUSE_FILTER_STOP
 	stars.tooltip_text = "Click (or press G) for goals: next star, demands and events."
