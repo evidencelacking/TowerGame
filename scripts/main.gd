@@ -166,6 +166,10 @@ func _ready() -> void:
 	pad_controls.name = "PadControls"
 	add_child(pad_controls)
 	pad_controls.bind(build_keys, $PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera, $Hud/SimDriver as SimDriver, hover_tip)
+	var touch_controls := TouchControls.new()  # touch: pan, pinch, tap-ghost-confirm, long press (#630)
+	touch_controls.name = "TouchControls"
+	add_child(touch_controls)
+	touch_controls.bind($PlacementGhost as PlacementGhost, $TowerCamera as TowerCamera, hover_tip)
 	var stars: Label = $Hud.get_node("%StarsLabel")
 	stars.mouse_filter = Control.MOUSE_FILTER_STOP
 	stars.tooltip_text = "Click (or press G) for goals: next star, demands and events."
