@@ -6,6 +6,7 @@ extends CanvasLayer
 ## View only.
 
 const SoundSettingsScript := preload("res://scripts/view/sound/sound_settings.gd")
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const NATIVE_ID: int = 0  ## Item 0 of the resolution list is the monitor's native size.
 
@@ -296,6 +297,13 @@ func _build_game() -> void:
 	cheats.button_pressed = CheatSettings.is_enabled()
 	cheats.toggled.connect(CheatSettings.set_enabled)
 	box.add_child(cheats)
+
+	var calm := CheckBox.new()
+	calm.name = "ReduceMotion"
+	calm.text = "Reduce flashing and motion (fireworks, parades, fly-pasts, blinking lights)"
+	calm.button_pressed = MotionSettings.is_reduced()
+	calm.toggled.connect(MotionSettings.set_reduced)
+	box.add_child(calm)
 
 
 ## Read-only: the difficulty of the tower now running. It is fixed when a tower is built and cannot change mid-game.

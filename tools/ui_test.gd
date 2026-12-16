@@ -56,6 +56,17 @@ func _initialize() -> void:
 	_load_expected()
 	root.size = Vector2i(1920, 1080)  # A headless window is only 1024 x 600: too small for the wide drags.
 	DemoMode.forced = true
+	await _start_main()
+	await _run_all()
+	_finish()
+
+
+## A fresh demo game in the window: the main scene, and handles on what the cases read.
+func _start_main() -> void:
+	if _main != null:
+		root.remove_child(_main)
+		_main.queue_free()
+		await _frames(2)
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(2)
@@ -66,8 +77,6 @@ func _initialize() -> void:
 	_camera = _main.get_node("TowerCamera")
 	_camera.set_zoom_index(0)  # Zoom 1: a cell is 8 x 32 px, so wide drags fit the window.
 	_step(SETTLE_TICKS)
-	await _run_all()
-	_finish()
 
 
 # ---------------------------------------------------------------- the plan
@@ -93,6 +102,7 @@ func _run_all() -> void:
 	await _settings_cases()
 	await _synergy_cases()
 	await _disruption_cases()
+	await _keyboard_cases()  # last: it starts a fresh game
 
 
 func _toolbar_cases() -> void:
@@ -642,6 +652,82 @@ func _finish_case(id: String, group: String, label: String, verdict: Dictionary,
 	_record(id, group, label, ghost, ok, detail)
 
 
+# ---------------------------------------------------------------- keyboard-only building (#613)
+
+## A lobby, floors, offices, a shaft and a car on a fresh tower with key events only: no mouse event is sent.
+func _keyboard_cases() -> void:
+	await _start_main()
+	var cursor: BuildCursor = _ghost.build_cursor
+	await _key(KEY_TAB)  # opens the first build category
+	await _key(KEY_1)  # its first item: the lobby
+	_record("kb.pick", "keyboard", "Tab then 1 picks the lobby tool", "-", _ghost.tool == "lobby" and _toolbar.open_category() == -1, "tool is '%s'" % _ghost.tool)
+	await _cursor_to(1, 200)
+	for i in 39:
+		await _key(KEY_UP, true)  # Shift+Up stretches the lobby sideways
+	await _key_place("kb.lobby", "Lobby on floor 1, columns 200 to 239, stretched with Shift+Up", func() -> bool: return _lobby_edges() == [200, 239])
+	await _key(KEY_F)
+	for level in [2, 3]:
+		await _cursor_to(level, 200)
+		for i in 29:
+			await _key(KEY_UP, true)
+		await _key_place("kb.floor.%d" % level, "Floor %d, columns 200 to 229" % level,
+			func() -> bool: return _tower.floors.has_floor(level, 200) and _tower.floors.has_floor(level, 229))
+	await _key(KEY_O)
+	await _cursor_to(2, 204)
+	await _key_place("kb.office.1", "Office on floor 2 at column 200", func() -> bool: return _kind_at(2, 200) == "office")
+	await _cursor_to(2, 215)
+	await _key_place("kb.office.2", "Second office on floor 2", func() -> bool: return _kind_at(2, 217) == "office")
+	for i in 12:  # Tab on to the Elevators category
+		await _key(KEY_TAB)
+		if _toolbar.open_category() == 1:
+			break
+	await _key(KEY_1)
+	await _cursor_to(1, 222)
+	for i in 2:
+		await _key(KEY_UP, true)  # Shift+Up stretches the shaft two floors
+	await _key_place("kb.shaft", "Local shaft at column 222, floors 1 to 3", func() -> bool: return _shaft_span(222, 1, 3))
+	await _key(KEY_TAB)
+	await _key(KEY_2)
+	await _cursor_to(2, 222)
+	var cars := _cars_at(2, 222)
+	var paused: bool = _driver.paused
+	await _key_place("kb.car", "Local car in the shaft, placed with Space (which must not pause)",
+		func() -> bool: return cars >= 0 and _cars_at(2, 222) == cars + 1 and _driver.paused == paused, KEY_SPACE)
+	var screen := _cell_screen(cursor.floor_number, cursor.column)
+	_record("kb.camera", "keyboard", "The camera keeps the cursor on screen", "-", root.get_visible_rect().has_point(screen), "cursor at %s" % str(screen))
+	await _key(KEY_ESCAPE)
+	_record("kb.cancel", "keyboard", "Esc cancels the tool", "-", _ghost.tool == "", "tool is '%s'" % _ghost.tool)
+
+
+## Presses the arrow keys (Shift for ten) until the keyboard cursor is on a cell.
+func _cursor_to(floor_number: int, column: int) -> void:
+	var cursor: BuildCursor = _ghost.build_cursor
+	for i in 600:
+		if cursor.engaged and cursor.floor_number == floor_number and cursor.column == column:
+			return
+		if not cursor.engaged:
+			await _key(KEY_UP)  # the first arrow hands the ghost to the keyboard
+			await _key(KEY_DOWN)
+			continue
+		var far_column := absi(cursor.column - column) >= 10
+		if cursor.column != column:
+			await _key(KEY_RIGHT if cursor.column < column else KEY_LEFT, far_column)
+		else:
+			var rows := GridScript.floor_to_index(floor_number) - GridScript.floor_to_index(cursor.floor_number)
+			await _key(KEY_UP if rows > 0 else KEY_DOWN, absi(rows) >= 10)
+		await _frames(1)
+
+
+## Enter (or another key) at the cursor, judged like a click: the ghost's verdict is read first.
+func _key_place(id: String, label: String, check: Callable, code: Key = KEY_ENTER) -> void:
+	await _frames(WAIT_FRAMES)
+	var verdict := _verdict()
+	await _key(code)
+	_step(SETTLE_TICKS)
+	await _frames(1)
+	_finish_case(id, "keyboard", label, verdict, check.call(), "the sim shows no change")
+
+
 # ---------------------------------------------------------------- input (the only way actions happen)
 
 ## Picks a tool by pressing the toolbar's category and item buttons. False if it is disabled.
@@ -716,12 +802,13 @@ func _wheel(up: bool) -> void:
 	await _frames(WAIT_FRAMES)
 
 
-func _key(code: Key) -> void:
+func _key(code: Key, shift: bool = false) -> void:
 	for pressed: bool in [true, false]:
 		var e := InputEventKey.new()
 		e.keycode = code
 		e.physical_keycode = code
 		e.pressed = pressed
+		e.shift_pressed = shift
 		_send(e)
 		await _frames(1)
 

@@ -158,6 +158,10 @@ func _ready() -> void:
 	hover_tip.name = "HoverTip"
 	add_child(hover_tip)
 	hover_tip.bind(_tower, $PlacementGhost as PlacementGhost)
+	var build_keys := BuildKeys.new()  # keyboard-only building (#613); last, so its keys are seen first
+	build_keys.name = "BuildKeys"
+	add_child(build_keys)
+	build_keys.bind($PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera)
 	var stars: Label = $Hud.get_node("%StarsLabel")
 	stars.mouse_filter = Control.MOUSE_FILTER_STOP
 	stars.tooltip_text = "Click (or press G) for goals: next star, demands and events."

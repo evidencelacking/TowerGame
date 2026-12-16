@@ -45,6 +45,7 @@ Weigh every decision against these:
 - `python tools/setup.py` activates git hooks on a fresh clone and imports the project.
 - `python tools/play.py` launches the game full screen (works from PowerShell). It imports first when
   the class cache is missing or older than any `.gd` file; tests and hooks do the same.
+- Dev and test launches are silent and off-screen: `play.py --dev`, `--audio-driver Dummy`, and `tools/capture_window.gd` in capture scripts. Plain `play.py` is the owner's.
 - Commit runs the relevant tests, and push and CI run them all. Godot itself: open `project.godot`, F5.
 - `python tools/release.py` builds the Windows zip.
 - Roadmap: [docs/roadmap.md](docs/roadmap.md). Plan: [docs/plan.md](docs/plan.md).
