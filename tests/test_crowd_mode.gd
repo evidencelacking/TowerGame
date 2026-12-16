@@ -79,3 +79,7 @@ static func run(check: Callable) -> void:
 		a.step()
 		b.step()
 	check.call(a.state_hash() == b.state_hash(), "two runs of follow the crowd give the same state hash")
+
+	# The panel offers the mode, with text saying what it does.
+	var panel: GDScript = load("res://scripts/view/elevator_window.gd")
+	check.call(panel.MODE_TEXT.size() == RoomsScript.MODE_CROWD + 1 and panel.MODE_TEXT[RoomsScript.MODE_CROWD].begins_with("Follow the crowd"), "the panel describes all four modes")
