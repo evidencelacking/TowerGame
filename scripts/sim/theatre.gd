@@ -332,7 +332,7 @@ func boost_floors(minute: int, floors: FloorsScript, rooms: RoomsScript, grid: G
 			continue
 		var run := grid.run_of(room)
 		out.append(run[0])
-		out.append(RoomsScript.floor_above(run[0]))
+		out.append(grid.lot.above(run[0]))
 	return out
 
 

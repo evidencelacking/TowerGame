@@ -110,7 +110,7 @@ static func model(t: Object, id: int) -> Dictionary:
 			var is_stop: bool = t.rooms.is_stop(id, floor_number)
 			var kind := STOP if is_stop else OFF
 			if is_stop and t.rooms.floors != null and t.rooms.floors.is_lobby_floor(floor_number):
-				kind = SKY if FloorsScript.is_sky_floor(floor_number) else LOBBY
+				kind = SKY if t.rooms.floors.is_sky_floor(floor_number) else LOBBY
 			var change := 0
 			if queued["stops"].has(floor_number):
 				change = 1 if queued["stops"][floor_number] else -1

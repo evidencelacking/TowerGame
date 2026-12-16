@@ -110,7 +110,7 @@ func _refresh(tower: Object, shafts: Array[Dictionary]) -> void:
 		elif kind == "stairs" or kind == "escalator":
 			var link: Array[int] = tower.rooms.run_of(tower.grid, id)
 			if not link.is_empty():
-				_cores.append([link[0], RoomsScript.floor_above(link[0]), (link[1] * 2 + link[2]) * VC.CELL_W / 2])
+				_cores.append([link[0], tower.lot.above(link[0]), (link[1] * 2 + link[2]) * VC.CELL_W / 2])
 	for shaft: Dictionary in shafts:
 		for floor_number: int in shaft["stops"]:
 			_cores.append([floor_number, floor_number, ((shaft["x"] as int) * 2 + (shaft["width"] as int)) * VC.CELL_W / 2])
