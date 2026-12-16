@@ -295,7 +295,7 @@ func _neighbours(id: int, grid: GridScript) -> Array[int]:
 	var floors := _rooms.floors_of(grid, id)
 	found.append(_rooms.room_of(grid.cell_at(run[0], run[1] - 1)))
 	found.append(_rooms.room_of(grid.cell_at(run[0], run[1] + run[2])))
-	var above := Rooms.floor_above(floors[floors.size() - 1])
+	var above := grid.lot.above(floors[floors.size() - 1])
 	found.append(_rooms.room_of(grid.cell_at(above, run[1])) if above != 0 else 0)
 	return found
 
