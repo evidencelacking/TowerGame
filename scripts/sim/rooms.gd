@@ -107,6 +107,7 @@ const SCHEDULE_INTS := SCHEDULE_SLOTS * SCHEDULE_FIELDS
 const MODE_NORMAL := 0  ## Idle cars go home.
 const MODE_TOP := 1  ## Express to top: an idle, empty car is sent to the top stop at once.
 const MODE_BOTTOM := 2  ## Express to bottom: the same, to the bottom stop.
+const MODE_CROWD := 3  ## Follow the crowd (#635): an idle, empty car goes at once to the stop with the most people queued.
 const MAX_WAIT := 90  ## Longest departure wait, in sim seconds. Larger values clamp to this.
 const MAX_RESPONSE := 100  ## Response distance in floors; 0 is no limit.
 const BAD_SCHEDULE := 73  ## Schedule: no such slot or mode.
@@ -189,6 +190,7 @@ var _schedules: Dictionary = {}  # shaft id -> SCHEDULE_INTS ints (slot * SCHEDU
 var wet: Dictionary = {}  ## Room id to true while a burst pipe holds the room closed to takings (#472). Set by Pipe each tick; derived, not saved.
 var stalled: Dictionary = {}  ## Car index to true while the car is stalled (#473): it does not move, take calls or count as waiting. Set by Stall; derived, not saved.
 var shut_kinds: Array[String] = []  ## The outdoor kinds the weather shuts now (rain, a cold quarter), set by the tower each tick (derived, not saved, #320).
+var crowd_stop: Dictionary = {}  ## Shaft id to its crowd stop (the floor with most people queued, ties to the lowest), for shafts in follow-crowd mode with a queue (#635). Set by Cars each tick; derived, not saved.
 var schedule_slot: int = 0  ## The slot now in force, set by the tower each tick from the clock (derived, not saved).
 var _calls: Array = []  # hall calls [shaft id, floor, dir, car index or -1] in arrival order (see cars.gd)
 ## Pending hall calls by hall key (_hall_key: shaft, floor, direction) -> how many (#638), so place_call finds a
@@ -1298,7 +1300,7 @@ func schedule_field(shaft_id: int, slot: int, field: int) -> int:
 func set_schedule(shaft_id: int, slot: int, mode: int, response: int, wait: int) -> int:
 	if not _shafts.has(shaft_id):
 		return NOTHING_THERE
-	if slot < 0 or slot >= SCHEDULE_SLOTS or mode < MODE_NORMAL or mode > MODE_BOTTOM:
+	if slot < 0 or slot >= SCHEDULE_SLOTS or mode < MODE_NORMAL or mode > MODE_CROWD:
 		return BAD_SCHEDULE
 	var values: Array[int] = schedule_of(shaft_id)
 	values[slot * SCHEDULE_FIELDS] = mode
@@ -1484,6 +1486,31 @@ func _reindex_queue() -> void:
 ## so read it, don't change it (take_from_hall boards from it).
 func hall(shaft_id: int, floor_number: int, dir: int) -> Array:
 	return _halls.get(_hall_key(shaft_id, floor_number, dir), [])
+
+
+## Finds each follow-crowd shaft's crowd stop (#635) in one pass over the hall index: the floor with the most
+## people queued (both directions), ties to the lowest floor, no entry when its queue is empty. Fills crowd_stop.
+func refresh_crowd_stops() -> void:
+	crowd_stop = {}
+	var wanted: Dictionary = {}
+	for shaft_id: int in _schedules:
+		if schedule_field(shaft_id, schedule_slot, 0) == MODE_CROWD:
+			wanted[shaft_id] = true
+	if wanted.is_empty():
+		return
+	var counts: Dictionary = {}  # shaft * 1000 + floor + 500 -> queued
+	for key: int in _halls:
+		var at: int = key / 2
+		if wanted.has(at / 1000):
+			counts[at] = int(counts.get(at, 0)) + _halls[key].size()
+	var best: Dictionary = {}  # shaft id -> most queued at one floor so far
+	for at: int in counts:
+		var shaft_id: int = at / 1000
+		var floor_number: int = at % 1000 - 500
+		var count: int = counts[at]
+		if not crowd_stop.has(shaft_id) or count > int(best[shaft_id]) or (count == int(best[shaft_id]) and floor_number < int(crowd_stop[shaft_id])):
+			crowd_stop[shaft_id] = floor_number
+			best[shaft_id] = count
 
 
 ## The direction of the first person to arrive of those queued at a shaft's floor, or 0 when none is.
@@ -2272,7 +2299,7 @@ static func valid_ints(ints: Array, grid: GridScript) -> bool:
 		for k in SCHEDULE_INTS:
 			var value: int = ints[at + 2 + (1 + SCHEDULE_INTS) * i + k]
 			var field: int = k % SCHEDULE_FIELDS
-			if value < 0 or (field == 0 and value > MODE_BOTTOM) or (field == 1 and value > MAX_RESPONSE) or (field == 2 and value > MAX_WAIT):
+			if value < 0 or (field == 0 and value > MODE_CROWD) or (field == 1 and value > MAX_RESPONSE) or (field == 2 and value > MAX_WAIT):
 				return false
 	at += 1 + (1 + SCHEDULE_INTS) * schedule_total
 	if at >= ints.size() or ints[at] < 0 or at + 1 + ints[at] >= ints.size():

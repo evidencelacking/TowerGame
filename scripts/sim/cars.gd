@@ -105,6 +105,7 @@ static func start(car: Array, target: int, units_per_floor_now: int = LOCAL_UNIT
 
 ## Runs every car one tick: TICK_UNITS time units, spent across phases until they run out.
 static func tick(rooms: RefCounted) -> void:
+	rooms.refresh_crowd_stops()
 	_dispatch(rooms)
 	for n in rooms._cars.size():
 		if rooms.stalled.has(n):
@@ -236,17 +237,21 @@ static func _count_idle(rooms: RefCounted, n: int) -> void:
 		car[TICKS] = 0
 		return
 	car[TICKS] += TICK_UNITS
-	if car[TICKS] >= IDLE_DWELL or park != car[HOME]:  # an express mode sends the car without the home dwell
+	# An express mode, or follow-the-crowd with a crowd stop, sends the car without the home dwell.
+	var follows_crowd: bool = rooms.crowd_stop.has(car[SHAFT])  # only set for a shaft in follow-crowd mode (#635)
+	if car[TICKS] >= IDLE_DWELL or park != car[HOME] or follows_crowd:
 		start(car, park, units_per_floor(rooms.kind_of(car[SHAFT])))
 
 
 ## Where car n parks when idle: its home floor, or in express-to-top / to-bottom mode the top / bottom
-## stop of its shaft (the schedule slot in force).
+## stop of its shaft, or in follow-crowd mode the shaft's crowd stop, else home (the schedule slot in force).
 static func park_floor(rooms: RefCounted, n: int) -> int:
 	var car: Array = rooms._cars[n]
 	var mode: int = rooms.schedule_field(car[SHAFT], rooms.schedule_slot, 0)
 	if mode == rooms.MODE_NORMAL:
 		return car[HOME]
+	if mode == rooms.MODE_CROWD:
+		return rooms.crowd_stop.get(car[SHAFT], car[HOME])
 	var stops: Array[int] = rooms.stops_of(car[SHAFT])
 	if stops.is_empty():
 		return car[HOME]

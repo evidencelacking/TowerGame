@@ -13,6 +13,7 @@ const NamesScript := preload("res://scripts/sim/names.gd")
 const NewsFeed := preload("res://scripts/view/news_feed.gd")
 const FollowDiary := preload("res://scripts/view/follow_diary.gd")
 const FollowPanel := preload("res://scripts/view/follow_panel.gd")
+const StoryFeed := preload("res://scripts/view/story_feed.gd")
 
 const RECENT_STORIES := 3  ## Stories about this person shown in the window.
 
@@ -175,6 +176,7 @@ func _refresh(reset_field: bool) -> void:
 	var info := PersonInfo.describe(tower, i)
 	var lines := PersonInfo.lines_for(info)
 	lines.append_array(PersonInfo.plan_lines(tower, i))
+	lines.append_array(StoryFeed.person_lines(tower, person_id))
 	lines.append_array(recent_lines(person_id))
 	panel.show_info(info["name"], lines, info["name"], reset_field)
 	if is_following():

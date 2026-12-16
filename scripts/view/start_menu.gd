@@ -97,7 +97,7 @@ func new_demo() -> void:
 func _start(want_demo: bool) -> void:
 	# A new game takes the starting funds chosen in Settings (#248); the tower is built with them at scene
 	# start, so a changed setting rebuilds the scene (the mode stays).
-	var funds_moved: bool = not want_demo and (NewGameSettings.funds() != NewGameSettings.applied or NewGameSettings.difficulty() != NewGameSettings.applied_difficulty or NewGameSettings.custom_for_build() != NewGameSettings.applied_custom or NewGameSettings.sandbox() != NewGameSettings.applied_sandbox or NewGameSettings.applied_scenario != 0)
+	var funds_moved: bool = not want_demo and (NewGameSettings.funds() != NewGameSettings.applied or NewGameSettings.difficulty() != NewGameSettings.applied_difficulty or NewGameSettings.custom_for_build() != NewGameSettings.applied_custom or NewGameSettings.sandbox() != NewGameSettings.applied_sandbox or NewGameSettings.lot() != NewGameSettings.applied_lot or NewGameSettings.applied_scenario != 0)
 	if want_demo != DemoMode.active() or funds_moved:
 		DemoMode.forced = want_demo
 		get_tree().reload_current_scene()

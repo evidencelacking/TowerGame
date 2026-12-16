@@ -2,6 +2,7 @@ extends Node
 ## Entry scene. For now it only shows a sky-colour background.
 
 const ViewSettingsScript := preload("res://scripts/view/view_settings.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const SKY := Color(0.53, 0.78, 0.95)
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
@@ -37,14 +38,15 @@ func _ready() -> void:
 		NewGameSettings.applied_difficulty = Difficulty.DEFAULT if tutorial else NewGameSettings.difficulty()
 		NewGameSettings.applied_custom = [] if tutorial else NewGameSettings.custom_for_build()
 		NewGameSettings.applied_sandbox = false if tutorial else NewGameSettings.sandbox()
+		NewGameSettings.applied_lot = LotScript.CLASSIC if tutorial or NewGameSettings.pending_scenario != 0 else NewGameSettings.lot()  # tutorials and scenarios are Classic (#622)
 		NewGameSettings.applied_scenario = 0 if tutorial else NewGameSettings.pending_scenario  # a scenario (#583) is picked on the start menu
 		NewGameSettings.pending_scenario = 0
 		var scenario_id := NewGameSettings.applied_scenario
 		if scenario_id != 0:
 			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id)
 			_tower = $Hud/SimDriver.tower
-		elif tutorial or CatalogueScript.is_modded() or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox:
-			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty, 0, NewGameSettings.applied_custom, NewGameSettings.applied_sandbox)
+		elif tutorial or CatalogueScript.is_modded() or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox or NewGameSettings.applied_lot != LotScript.CLASSIC:
+			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty, NewGameSettings.applied_lot, NewGameSettings.applied_custom, NewGameSettings.applied_sandbox)
 			_tower = $Hud/SimDriver.tower
 		# Demo content until building commands exist (refs #6).
 		for i in range(0 if tutorial or scenario_id != 0 else 20):
@@ -63,6 +65,10 @@ func _ready() -> void:
 	thoughts.name = "ThoughtLayer"
 	add_child(thoughts)
 	thoughts.bind(_tower, renderer)
+	var story_markers := StoryMarkers.new()  # a glyph over the cast of an open tenant story, zoomed in (#632)
+	story_markers.name = "StoryMarkers"
+	add_child(story_markers)
+	story_markers.bind(_tower, renderer, $TowerCamera as Camera2D)
 	($PlacementGhost as PlacementGhost).set_tower(_tower)
 	($MessageLog as MessageLog).set_tower(_tower)
 	($Toolbar as Toolbar).bind($PlacementGhost as PlacementGhost)
@@ -170,6 +176,10 @@ func _ready() -> void:
 	build_keys.name = "BuildKeys"
 	add_child(build_keys)
 	build_keys.bind($PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera)
+	var pad_controls := PadControls.new()  # the same cursor from a gamepad (#628)
+	pad_controls.name = "PadControls"
+	add_child(pad_controls)
+	pad_controls.bind(build_keys, $PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera, $Hud/SimDriver as SimDriver, hover_tip)
 	var stars: Label = $Hud.get_node("%StarsLabel")
 	stars.mouse_filter = Control.MOUSE_FILTER_STOP
 	stars.tooltip_text = "Click (or press G) for goals: next star, demands and events."

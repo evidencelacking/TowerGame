@@ -230,7 +230,7 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 			out["cost"] = lobby["cost"]
 			if lobby["x_end"] >= lobby["x_start"]:  ## Show the span as clamped to the grid.
 				out["x"] = maxi(lobby["x_start"], 0)
-				out["width"] = mini(lobby["x_end"], GridScript.WIDTH_UNITS - 1) - out["x"] + 1
+				out["width"] = mini(lobby["x_end"], VC.columns() - 1) - out["x"] + 1
 			if floor_number == 1 and t.floors.has_lobby():  ## Extending: the lobby's height, and say so.
 				out["height"] = lobby["height"]
 				out["note"] = "Widen lobby, %d unit%s" % [out["width"], "" if out["width"] == 1 else "s"]
@@ -299,7 +299,7 @@ static func snap_x(t: TowerSim, tool_id: String, floor_number: int, x_left: int,
 
 ## True if columns first..last are empty and the column next to them (wall) holds a room.
 static func _is_flush_gap(t: TowerSim, floor_number: int, first: int, last: int, wall: int) -> bool:
-	if first < 0 or last >= GridScript.WIDTH_UNITS or wall < 0 or wall >= GridScript.WIDTH_UNITS:
+	if first < 0 or last >= VC.columns() or wall < 0 or wall >= VC.columns():
 		return false
 	for column: int in range(first, last + 1):
 		if t.grid.cell_at(floor_number, column) != GridScript.EMPTY:
@@ -490,7 +490,7 @@ func right_release(screen: Vector2) -> bool:
 func _mouse_cell() -> Vector2i:
 	var world := get_global_mouse_position()
 	var row := floori(world.y / VC.CELL_H)
-	return Vector2i(GridScript.index_to_floor(GridScript.FLOOR_COUNT - 1 - row), floori(world.x / VC.CELL_W))
+	return Vector2i(VC.index_to_floor(VC.floor_count() - 1 - row), floori(world.x / VC.CELL_W))
 
 
 ## Left button down on a cell. Shaft, lobby and floor tools start a drag; every other tool
@@ -662,7 +662,7 @@ static func _tint(valid: bool) -> Color:
 
 
 func _draw() -> void:
-	if result.is_empty() or not GridScript.is_valid_floor(result["floor"]):
+	if result.is_empty() or not VC.lot.is_floor(result["floor"]):
 		return
 	if result.has("shaft") and not _drag.active:
 		_draw_handles(result["shaft"])

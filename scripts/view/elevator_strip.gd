@@ -7,6 +7,7 @@ extends Control
 ## Drawn in both styles: Classic is flat blocks, Detailed adds the shaft wall, door frames, lit cabins and
 ## load meters.
 
+const ViewConsts := preload("res://scripts/view/view_consts.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
@@ -103,10 +104,10 @@ static func model(t: Object, id: int) -> Dictionary:
 			continue
 		var queued := pending(t, id)
 		var rows: Array[Dictionary] = []
-		var first: int = GridScript.floor_to_index(shaft["bottom"])
-		var last: int = GridScript.floor_to_index(shaft["top"])
+		var first: int = ViewConsts.floor_to_index(shaft["bottom"])
+		var last: int = ViewConsts.floor_to_index(shaft["top"])
 		for index in range(last, first - 1, -1):  # last >= first, so this ends
-			var floor_number: int = GridScript.index_to_floor(index)
+			var floor_number: int = ViewConsts.index_to_floor(index)
 			var is_stop: bool = t.rooms.is_stop(id, floor_number)
 			var kind := STOP if is_stop else OFF
 			if is_stop and t.rooms.floors != null and t.rooms.floors.is_lobby_floor(floor_number):
@@ -142,7 +143,7 @@ func show_model(model_value: Dictionary) -> void:
 func _row_y(floor_number: int) -> int:
 	var rows: Array = info["rows"]
 	var top_floor: int = rows[0]["floor"]
-	return (GridScript.floor_to_index(top_floor) - GridScript.floor_to_index(floor_number)) * row_height(rows.size())
+	return (ViewConsts.floor_to_index(top_floor) - ViewConsts.floor_to_index(floor_number)) * row_height(rows.size())
 
 
 func _draw() -> void:

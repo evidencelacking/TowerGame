@@ -107,10 +107,10 @@ static func describe(t: Object, id: int) -> Dictionary:
 		for car: Array in t.rooms.cars_of(id):
 			homes.append(car[CarsScript.HOME])
 		var rows: Array[Dictionary] = []
-		var first: int = GridScript.floor_to_index(shaft["bottom"])
-		var last: int = GridScript.floor_to_index(shaft["top"])
+		var first: int = VC.floor_to_index(shaft["bottom"])
+		var last: int = VC.floor_to_index(shaft["top"])
 		for index in range(last, first - 1, -1):  # last >= first, so this ends
-			var floor_number: int = GridScript.index_to_floor(index)
+			var floor_number: int = VC.index_to_floor(index)
 			var marks: Array[bool] = []
 			for home: int in homes:
 				marks.append(home == floor_number)
@@ -138,11 +138,20 @@ static func round_trip_ticks(floors_spanned: int, stop_count: int, express: bool
 	return (units + CarsScript.TICK_UNITS - 1) / CarsScript.TICK_UNITS
 
 
+## What each schedule mode does, in plain words, by mode number: the mode button's preview (hover text).
+const MODE_TEXT: Array[String] = [
+	"Normal: idle cars wait, then go home.",
+	"Express top: an idle, empty car goes to the top stop at once.",
+	"Express bottom: an idle, empty car goes to the bottom stop at once.",
+	"Follow the crowd: an idle, empty car goes at once to the stop where most people are queued, else home after the usual wait.",
+]
+
+
 ## The preview text for a describe() result, in plain words.
 static func preview_text(info: Dictionary) -> String:
 	if info.is_empty():
 		return ""
-	var spanned: int = GridScript.floor_to_index(info["top"]) - GridScript.floor_to_index(info["bottom"])
+	var spanned: int = VC.floor_to_index(info["top"]) - VC.floor_to_index(info["bottom"])
 	var ticks := round_trip_ticks(spanned, info["stop_count"], info["express"])
 	var minutes: int = ticks * CarsScript.SECONDS_PER_TICK / 60
 	var states: Array[String] = ["waiting", "moving", "opening its doors", "loading", "closing its doors"]
@@ -290,7 +299,7 @@ func _fill_schedule(schedule: Array[int]) -> void:
 		child.queue_free()
 	var days: Array[String] = ["Weekday", "Weekend"]
 	var parts: Array[String] = ["morning", "midday", "evening"]
-	var modes: Array[String] = ["normal", "express top", "express bottom"]
+	var modes: Array[String] = ["normal", "express top", "express bottom", "follow crowd"]
 	for slot in RoomsScript.SCHEDULE_SLOTS:
 		var mode: int = schedule[slot * RoomsScript.SCHEDULE_FIELDS]
 		var response: int = schedule[slot * RoomsScript.SCHEDULE_FIELDS + 1]
@@ -301,6 +310,7 @@ func _fill_schedule(schedule: Array[int]) -> void:
 		var mode_button := Button.new()
 		mode_button.name = "Mode%d" % slot
 		mode_button.text = modes[mode]
+		mode_button.tooltip_text = MODE_TEXT[mode]
 		mode_button.focus_mode = Control.FOCUS_NONE
 		mode_button.pressed.connect(func() -> void: set_schedule(slot, (mode + 1) % modes.size(), response, wait))
 		schedule_grid.add_child(mode_button)
