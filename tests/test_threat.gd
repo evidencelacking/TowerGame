@@ -3,6 +3,7 @@ extends RefCounted
 ## floor by floor; a miss destroys the device's floor, 2 above and 2 below, with everything on them.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
+const Lot := preload("res://scripts/sim/lot.gd")
 const Command := TowerSim.Command
 const Fixtures := preload("res://tests/fixtures.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
@@ -89,8 +90,8 @@ static func run(check: Callable) -> void:
 	check.call(small.events.rolls > 0 and not small.threat.is_active() and small.population() < ThreatScript.MIN_POPULATION, "a tower under 3,000 people gets no threat")
 
 	# The blast range is exact: the floor, 2 above, 2 below, with no floor 0 gap, clipped at the ends.
-	check.call(ThreatScript.blast_range(30) == ([28, 32] as Array[int]), "the blast covers 5 floors around the device")
-	check.call(ThreatScript.blast_range(1) == ([-2, 3] as Array[int]) and ThreatScript.blast_range(100) == ([98, 100] as Array[int]), "the blast counts no floor 0 and stops at the ends")
+	check.call(ThreatScript.blast_range(Lot.new(), 30) == ([28, 32] as Array[int]), "the blast covers 5 floors around the device")
+	check.call(ThreatScript.blast_range(Lot.new(), 1) == ([-2, 3] as Array[int]) and ThreatScript.blast_range(Lot.new(), 100) == ([98, 100] as Array[int]), "the blast counts no floor 0 and stops at the ends")
 
 	# The notice: a morning time, a 13:00 deadline, and a choice.
 	var t := _tower(3)

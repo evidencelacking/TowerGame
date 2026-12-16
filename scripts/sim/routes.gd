@@ -20,6 +20,7 @@ extends RefCounted
 ## Ties are broken by the lowest cost, then the lowest state index, so equal runs agree.
 
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 
@@ -61,7 +62,7 @@ const HEAP_SHIFT := 1 << 24  ## Search states stay below this, so dist * HEAP_SH
 ## any waiting set that agrees on those keys (the search reads nothing else that changes between car moves).
 static func find(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, from_floor: int, from_x: int, to_floor: int, to_x: int, staff: bool = false, waiting_set: Variant = null, reads_out: Variant = null) -> Dictionary:
 	var result := {"reason": OK, "legs": []}
-	if not GridScript.is_valid_floor(from_floor) or not GridScript.is_valid_floor(to_floor):
+	if not floors.is_floor(from_floor) or not floors.is_floor(to_floor):
 		result["reason"] = BAD_FLOOR
 		return result
 	if not floors.has_floor(from_floor, from_x) or not floors.has_floor(to_floor, to_x):
@@ -146,7 +147,7 @@ static func find(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, fro
 		heuristic.resize(count)
 	else:
 		heuristic = _heuristic(cache, to_floor, to_x)  # see _run_search
-		var goal_rise := absi(GridScript.floor_to_index(from_floor) - GridScript.floor_to_index(to_floor))
+		var goal_rise := absi(LotScript.level_of(from_floor) - LotScript.level_of(to_floor))
 		heuristic[0] = absi(from_x - to_x) + (goal_rise + 1 if goal_rise > 0 else 0)
 
 	var reads: PackedInt32Array = reads_out if reads_out != null else PackedInt32Array()
@@ -188,7 +189,7 @@ static func _static_graph(floors: FloorsScript, rooms: RoomsScript, grid: GridSc
 			continue  # staff use stairs and service cars, not escalators (6.1)
 		var floor_number: int = spot[0]
 		var column: int = spot[1]
-		var upper := RoomsScript.floor_above(floor_number)
+		var upper := grid.lot.above(floor_number)
 		node_esc.append(esc)
 		node_esc.append(esc)
 		node_floor.append(floor_number)
@@ -243,12 +244,12 @@ static func _static_graph(floors: FloorsScript, rooms: RoomsScript, grid: GridSc
 		var j := group_start
 		while j < count and node_shaft[j] == node_shaft[i]:
 			if j != i:
-				var rise := absi(GridScript.floor_to_index(node_floor[i]) - GridScript.floor_to_index(node_floor[j]))
+				var rise := absi(LotScript.level_of(node_floor[i]) - LotScript.level_of(node_floor[j]))
 				edges[i].append([j, ELEVATOR_COST_PER_FLOOR * rise, 2, floors.is_lobby_floor(node_floor[j])])
 			j += 1
 	var node_index: Array[int] = []  # each node's floor as a storage index, for the heuristic; nodes 0 and 1 are the query's
 	for i in count:
-		node_index.append(GridScript.floor_to_index(node_floor[i]))
+		node_index.append(LotScript.level_of(node_floor[i]))
 	var walk_rows: Array = []  # per node, the same edges flat: [to, cost, kind, resets (0 or 1)] repeated, walking and stairs first
 	var ride_rows: Array = []  # and its elevator edges, kept apart so a search can skip them
 	for i in count:
@@ -290,7 +291,7 @@ static func _static_graph(floors: FloorsScript, rooms: RoomsScript, grid: GridSc
 ## state does not depend on its cost, so this agrees with a find per target.
 static func reach_map(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, from_floor: int, from_x: int) -> Dictionary:
 	var map: Dictionary = {}
-	if not GridScript.is_valid_floor(from_floor) or not floors.has_floor(from_floor, from_x):
+	if not floors.is_floor(from_floor) or not floors.has_floor(from_floor, from_x):
 		return map
 	var cache := _static_graph(floors, rooms, grid, false)
 	var node_floor: Array[int] = cache["floor"]
@@ -357,7 +358,7 @@ static func reach_map(floors: FloorsScript, rooms: RoomsScript, grid: GridScript
 ## True when a find to (to_floor, to_x) would say OK given reach_map's map: the cell is built and a reached column on
 ## its floor can walk to it.
 static func map_reaches(floors: FloorsScript, map: Dictionary, to_floor: int, to_x: int) -> bool:
-	if not GridScript.is_valid_floor(to_floor) or not floors.has_floor(to_floor, to_x) or not map.has(to_floor):
+	if not floors.is_floor(to_floor) or not floors.has_floor(to_floor, to_x) or not map.has(to_floor):
 		return false
 	var counts := floors.span_counts(to_floor)
 	var unbuilt: PackedInt32Array = counts[0]
@@ -383,9 +384,9 @@ static func _stair_spots(rooms: RoomsScript, grid: GridScript) -> Array:
 		if not RoomsScript.is_stair_kind(kind):
 			continue
 		var run := rooms.run_of(grid, id)
-		if run.is_empty() or RoomsScript.floor_above(run[0]) == 0:
+		if run.is_empty() or grid.lot.above(run[0]) == 0:
 			continue
-		keyed[GridScript.floor_to_index(run[0]) * GridScript.WIDTH_UNITS + run[1]] = [run[0], run[1], kind == "escalator"]
+		keyed[LotScript.level_of(run[0]) * (LotScript.MAX_WIDTH + 1) + run[1]] = [run[0], run[1], kind == "escalator"]
 	var keys: Array = keyed.keys()
 	keys.sort()
 	var spots: Array = []
@@ -405,7 +406,7 @@ static func _heuristic(cache: Dictionary, to_floor: int, to_x: int) -> PackedInt
 	var node_x: Array[int] = cache["x"]
 	var estimate := PackedInt32Array()
 	estimate.resize(node_index.size())
-	var goal_index := GridScript.floor_to_index(to_floor)
+	var goal_index := LotScript.level_of(to_floor)
 	for n in range(2, node_index.size()):  # nodes 0 and 1 are the query's; 1, the goal, stays 0
 		var rise := absi(node_index[n] - goal_index)
 		estimate[n] = absi(node_x[n] - to_x) + (rise + 1 if rise > 0 else 0)

@@ -76,8 +76,8 @@ static func broken_ids(rooms: Rooms, grid: GridScript) -> Array[int]:
 static func touching_cells(rooms: Rooms, grid: GridScript, floor_number: int, x_left: int, width: int, skip: int) -> Array[int]:
 	var found: Array[int] = []
 	var cells: Array[Vector2i] = [Vector2i(floor_number, x_left - 1), Vector2i(floor_number, x_left + width)]
-	var above := Rooms.floor_above(floor_number)
-	var below := Rooms.floor_below(floor_number)
+	var above := grid.lot.above(floor_number)
+	var below := grid.lot.below(floor_number)
 	for column in range(x_left, x_left + width):
 		if above != 0:
 			cells.append(Vector2i(above, column))
@@ -113,7 +113,7 @@ static func check_ramp(rooms: Rooms, grid: GridScript, floors: FloorsScript, flo
 		if span.is_empty() or x_left < span[0] or x_left + width - 1 > span[1]:
 			return Rooms.RAMP_NOT_UNDER_LOBBY
 		return Rooms.OK
-	var above := grid.cell_at(Rooms.floor_above(floor_number), x_left)
+	var above := grid.cell_at(grid.lot.above(floor_number), x_left)
 	if above == GridScript.EMPTY or rooms.kind_of(above) != RAMP_KIND:
 		return Rooms.RAMP_NOT_BELOW_RAMP
 	return Rooms.OK

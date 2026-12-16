@@ -155,6 +155,7 @@ func _ready() -> void:
 			_item_buttons[id] = item
 	TransportLook.load_setting()
 	ViewSettings.load_settings()
+	ColourVision.load_setting()
 	_auto_fill = CheckButton.new()
 	_auto_fill.name = "AutoFill"
 	_auto_fill.text = "Auto-fill floor"

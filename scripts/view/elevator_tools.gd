@@ -51,7 +51,7 @@ static func floor_label(floor_number: int) -> String:
 ## a hover at 2,000 people (tools/bench.gd) and no verdict depends on them.
 ## with_map false skips grid and floors, for commands that take neither (a stop, a car).
 static func _trial(t: TowerSim, with_map: bool = true) -> TowerSim:
-	var copy := TowerSim.new(0)
+	var copy := TowerSim.new(0, TowerSim.LedgerScript.DEFAULT_STARTING_FUNDS, TowerSim.DifficultyScript.DEFAULT, t.lot.id)  # the same lot (#621)
 	copy.tick = t.tick
 	copy.stars = t.stars
 	copy.ledger.load_ints(t.ledger.state_ints())
@@ -137,9 +137,9 @@ static func shaft_cap_at(t: TowerSim, floor_number: int, column: int) -> Diction
 	for shaft: Dictionary in ElevatorView.shafts(t):
 		if column < shaft["x"] or column >= shaft["x"] + shaft["width"]:
 			continue
-		if floor_number == RoomsScript.floor_above(shaft["top"]):
+		if floor_number == t.lot.above(shaft["top"]):
 			return {"shaft": shaft, "end": "top"}
-		if shaft["bottom"] != 1 and floor_number == RoomsScript.floor_below(shaft["bottom"]):
+		if shaft["bottom"] != 1 and floor_number == t.lot.below(shaft["bottom"]):
 			return {"shaft": shaft, "end": "bottom"}
 	return {}
 
@@ -153,7 +153,7 @@ static func _evaluate_place(t: TowerSim, tool_id: String, floor_number: int, sta
 	out["floor"] = bottom
 	out["top"] = top
 	var checked := t.rooms.check_place_shaft(t.grid, t.floors, tool_id, bottom, top, out["x"])
-	out["machines"] = RoomsScript.machine_floors(bottom, top)
+	out["machines"] = RoomsScript.machine_floors(t.lot, bottom, top)
 	out["cost"] = checked["cost"]
 	out["code"] = checked["reason"]
 	if CatalogueScript.star(tool_id) > star_rating:
@@ -190,9 +190,9 @@ static func _evaluate_resize(t: TowerSim, shaft: Dictionary, floor_number: int, 
 	out["top"] = top
 	var above := GridScript.floor_to_index(floor_number) > GridScript.floor_to_index(start_floor)
 	if cap == "top":  ## The machine room rides one floor above the top stop.
-		top = RoomsScript.floor_below(floor_number)
+		top = t.lot.below(floor_number)
 	elif cap == "bottom":
-		bottom = RoomsScript.floor_above(floor_number)
+		bottom = t.lot.above(floor_number)
 	elif start_floor == top and (above or start_floor != bottom):
 		top = floor_number
 	elif start_floor == bottom:
@@ -202,7 +202,7 @@ static func _evaluate_resize(t: TowerSim, shaft: Dictionary, floor_number: int, 
 		return out
 	out["floor"] = bottom
 	out["top"] = top
-	out["machines"] = RoomsScript.machine_floors(bottom, top)
+	out["machines"] = RoomsScript.machine_floors(t.lot, bottom, top)
 	var trial := _trial(t)
 	var before: int = trial.ledger.balance
 	out["code"] = trial.rooms.resize_shaft(trial.grid, trial.floors, trial.ledger, trial.tick, shaft["id"], bottom, top)

@@ -1245,7 +1245,7 @@ func _scan_floor(floor_number: int) -> Array:
 				continue
 			links_seen[link] = true
 			var link_run := layer.run_of(link)
-			var top := VC.floor_to_row(Tower.RoomsScript.floor_above(floor_number)) * VC.CELL_H
+			var top := VC.floor_to_row(tower.lot.above(floor_number)) * VC.CELL_H
 			links.append([tower.rooms.kind_of(link), Rect2i(link_run[1] * VC.CELL_W, top, link_run[2] * VC.CELL_W, 2 * VC.CELL_H)])
 			column += maxi(link_run[2], 1)
 	return [rects, rooms, links]
@@ -1361,7 +1361,7 @@ func _paint_lobby_slice(canvas: CanvasItem, slice: Rect2i) -> void:
 ## [floor, whole run rect], so each slice paints its share of the one picture.
 func _want_sky_lobbies(wanted: Dictionary) -> void:
 	var key: Array = []
-	for floor_number: int in tower.floors.SKY_LOBBY_FLOORS:
+	for floor_number: int in tower.lot.sky_floors:
 		key.append(tower.floors.row_flags(floor_number))
 	key.append(LobbyContent.bits)  # what the halls show of the tower (#560)
 	if key != _sky_key:  # the scan walks every cell of six floors: redone only when one of them changed (#349)
@@ -1372,7 +1372,7 @@ func _want_sky_lobbies(wanted: Dictionary) -> void:
 
 
 func _scan_sky_lobbies(wanted: Dictionary) -> void:
-	for floor_number: int in tower.floors.SKY_LOBBY_FLOORS:
+	for floor_number: int in tower.lot.sky_floors:
 		var row_y := VC.floor_to_row(floor_number) * VC.CELL_H
 		var column := 0
 		while column < Tower.Grid.WIDTH_UNITS:
@@ -1566,7 +1566,7 @@ func _draw_shafts(canvas: CanvasItem) -> void:
 		var bottom_row := VC.floor_to_row(shaft["bottom"])
 		var rect := Rect2i((shaft["x"] as int) * VC.CELL_W, top_row * VC.CELL_H, (shaft["width"] as int) * VC.CELL_W, (bottom_row - top_row + 1) * VC.CELL_H)
 		var caps: Array[Rect2i] = []
-		for machine: int in Tower.RoomsScript.machine_floors(shaft["bottom"], shaft["top"]):  # the machine-room caps (#228)
+		for machine: int in Tower.RoomsScript.machine_floors(tower.lot, shaft["bottom"], shaft["top"]):  # the machine-room caps (#228)
 			caps.append(Rect2i(rect.position.x, VC.floor_to_row(machine) * VC.CELL_H, rect.size.x, VC.CELL_H - VC.SLAB_H))
 		var door_rows: Array[int] = []
 		for floor_number: int in shaft["stops"]:
