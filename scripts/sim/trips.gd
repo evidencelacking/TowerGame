@@ -6,6 +6,7 @@ extends RefCounted
 ## seam for elevator queues) and starts at the next. Derived from People, so nothing is saved.
 ## Every value below is a guess, tunable.
 
+const DifficultyScript := preload("res://scripts/sim/difficulty.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
@@ -143,6 +144,7 @@ static func segment(legs: Array, first: int) -> Array:
 	return out
 
 
+var queue_pct: int = 100  ## Elevator patience (#639): percent of the queue time before riders give up. Set by Tower, not saved.
 var rush_report: RefCounted = null  ## The rush report card (#582), set by Tower: told when a queued rider's stress rises.
 
 
@@ -161,7 +163,7 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 	for id: int in rooms.queued_ids():  # waiting in an elevator hall queue (#94)
 		var queued: int = people.index_of(id)
 		if queued != -1:
-			people.add_stress(queued, STRESS_PER_QUEUE_MINUTE + RushScript.waiting_extra(period, passenger_shafts, int(crowd.get(id, 0))))
+			people.add_stress(queued, DifficultyScript.queue_stress(STRESS_PER_QUEUE_MINUTE + RushScript.waiting_extra(period, passenger_shafts, int(crowd.get(id, 0))), queue_pct))
 			if counting:
 				rush_report.on_stress(id, people.stress_of(queued))
 	if not floors.has_lobby():

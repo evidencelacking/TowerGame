@@ -111,10 +111,15 @@ func _line_text() -> String:
 	return "%s: lost, playing on freely" % ScenarioTable.title(s.id)
 
 
+## " (Custom)" for a tower that is not a plain preset (#639): such a result never counts for scenario completion.
+func _mode_text() -> String:
+	return " (%s, not counted)" % tower.mode_label() if tower.mode_label() != "" else ""
+
+
 func _show_card() -> void:
 	var s := tower.scenario
 	var won := s.status == ScenarioScript.WON
-	card_title.text = "%s: %s" % [ScenarioTable.title(s.id), "goal reached" if won else "failed"]
+	card_title.text = "%s: %s%s" % [ScenarioTable.title(s.id), "goal reached" if won else "failed", _mode_text()]
 	var when := ScenarioScript.date_text(s.ended_days)
 	if won:
 		card_body.text = "%s (day %d of %d)\nScore: %d\nFunds: %s" % [when, s.ended_days, int(ScenarioTable.field(s.id, "quarters")) * ScenarioScript.DAYS_PER_QUARTER, s.score, HudScript.format_money(s.ended_balance)]
