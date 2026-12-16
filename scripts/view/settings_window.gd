@@ -15,6 +15,9 @@ var _tabs: TabContainer
 var _keys_list: VBoxContainer
 var _key_buttons: Dictionary = {}  ## action id -> Button
 var _key_status: Label
+var _pad_buttons: Dictionary = {}  ## pad action id -> Button
+var _dead_zone: HSlider
+var _pad_capturing: String = ""  ## Pad action waiting for a button; empty when not rebinding.
 var _capturing: String = ""  ## Action waiting for a key press; empty when not rebinding.
 var _running_note: Label
 var tower: Tower = null  ## The running tower, set by main; only read, to show its difficulty (#380).
@@ -50,6 +53,7 @@ func _ready() -> void:
 	_build_display()
 	_build_sound()
 	_build_keys()
+	_build_pad()
 	_build_game()
 	var close := Button.new()
 	close.name = "Close"
@@ -81,16 +85,27 @@ func open() -> void:
 
 func close_window() -> void:
 	_stop_capture()
+	_stop_pad_capture()
 	panel.visible = false
 	get_tree().call_group("key_labels", "refresh_key_labels")
 
 
 ## F10 opens or closes; Esc closes (and cancels a key capture first).
 func _input(event: InputEvent) -> void:
+	if _pad_capturing != "" and (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		var code := KeyBindings.pad_code_of(event)
+		if code != KeyBindings.PAD_NONE:
+			_finish_pad_capture(code)
+		get_viewport().set_input_as_handled()
+		return
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if _capturing != "":
+	if _pad_capturing != "":
+		if key.keycode == KEY_ESCAPE:
+			_stop_pad_capture()
+			get_viewport().set_input_as_handled()
+	elif _capturing != "":
 		_finish_capture(key)
 		get_viewport().set_input_as_handled()
 	elif key.keycode == KEY_F10:
@@ -276,6 +291,77 @@ func _finish_capture(key: InputEventKey) -> void:
 func reset_keys() -> void:
 	KeyBindings.reset_and_save()
 	_stop_capture()
+
+
+# --- Pad (#628) ---
+
+func _build_pad() -> void:
+	var box := _tab("Pad")
+	var hint := Label.new()
+	hint.text = "Click a button, then press the new one on the pad (a button or a trigger). Esc cancels. The sticks are fixed: left moves the cursor, right pans."
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	var zone := HSlider.new()
+	zone.name = "DeadZone"
+	zone.min_value = 0
+	zone.max_value = 90
+	zone.step = 5
+	zone.value = float(KeyBindings.pad_dead_zone)
+	zone.custom_minimum_size = Vector2(220, 0)
+	zone.value_changed.connect(func(v: float) -> void: KeyBindings.set_dead_zone(int(v)))
+	_dead_zone = zone
+	_row(box, "Stick dead zone (%)").add_child(zone)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.custom_minimum_size = Vector2(0, 240)
+	box.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	for row: Array in KeyBindings.PAD_ACTIONS:
+		var id: String = row[0] as String
+		var button := Button.new()
+		button.name = "Pad_" + id
+		button.custom_minimum_size = Vector2(150, 0)
+		button.pressed.connect(_begin_pad_capture.bind(id))
+		_row(list, row[1] as String).add_child(button)
+		_pad_buttons[id] = button
+	var reset := Button.new()
+	reset.name = "ResetPad"
+	reset.text = "Reset pad to defaults"
+	reset.pressed.connect(reset_pad)
+	box.add_child(reset)
+	_refresh_pad()
+
+
+func _refresh_pad() -> void:
+	for id: String in _pad_buttons:
+		var button: Button = _pad_buttons[id]
+		button.text = "Press a button..." if id == _pad_capturing else KeyBindings.pad_name(id)
+
+
+func _begin_pad_capture(id: String) -> void:
+	_pad_capturing = id
+	KeyBindings.pad_capturing = true
+	_refresh_pad()
+
+
+func _stop_pad_capture() -> void:
+	_pad_capturing = ""
+	KeyBindings.pad_capturing = false
+	_refresh_pad()
+
+
+## Binds the pressed pad code to the action being rebound.
+func _finish_pad_capture(code: int) -> void:
+	KeyBindings.set_pad_binding(_pad_capturing, code)
+	_stop_pad_capture()
+
+
+func reset_pad() -> void:
+	KeyBindings.reset_pad_and_save()
+	_stop_pad_capture()
+	_dead_zone.set_value_no_signal(float(KeyBindings.pad_dead_zone))
 
 
 # --- New game ---

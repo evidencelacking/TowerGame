@@ -162,6 +162,10 @@ func _ready() -> void:
 	build_keys.name = "BuildKeys"
 	add_child(build_keys)
 	build_keys.bind($PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera)
+	var pad_controls := PadControls.new()  # the same cursor from a gamepad (#628)
+	pad_controls.name = "PadControls"
+	add_child(pad_controls)
+	pad_controls.bind(build_keys, $PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera, $Hud/SimDriver as SimDriver, hover_tip)
 	var stars: Label = $Hud.get_node("%StarsLabel")
 	stars.mouse_filter = Control.MOUSE_FILTER_STOP
 	stars.tooltip_text = "Click (or press G) for goals: next star, demands and events."
