@@ -21,6 +21,7 @@ const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const StoryFeed := preload("res://scripts/view/story_feed.gd")
 
 var tower: TowerSim = null
 var ghost: Ghost = null  ## Read for the active build tool.
@@ -336,6 +337,7 @@ func _refresh() -> void:
 	_shown_tick = tower.tick
 	var info := RoomInfo.describe(tower, room_id)
 	var lines := RoomInfo.lines_for(info)
+	lines.append_array(StoryFeed.room_lines(tower, room_id))
 	var charred: bool = tower.rooms.is_charred(room_id)
 	if charred:
 		lines.append("Burned out: empty and earning nothing until repaired (or bulldozed)")

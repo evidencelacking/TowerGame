@@ -56,6 +56,10 @@ func _ready() -> void:
 	thoughts.name = "ThoughtLayer"
 	add_child(thoughts)
 	thoughts.bind(_tower, renderer)
+	var story_markers := StoryMarkers.new()  # a glyph over the cast of an open tenant story, zoomed in (#632)
+	story_markers.name = "StoryMarkers"
+	add_child(story_markers)
+	story_markers.bind(_tower, renderer, $TowerCamera as Camera2D)
 	($PlacementGhost as PlacementGhost).set_tower(_tower)
 	($MessageLog as MessageLog).set_tower(_tower)
 	($Toolbar as Toolbar).bind($PlacementGhost as PlacementGhost)
