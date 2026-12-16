@@ -86,7 +86,9 @@ static func step(t: Tower, mark: Callable) -> void:
 		var running := RunningCostsScript.charge(t.rooms, t.floors, t.ledger, t.tick, t.clock.quarter())
 		if rent_income > 0 or running > 0:
 			t.messages.add(t.tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
+		t.solar.settle(t.rooms, t.grid, t.ledger, t.tick, t.clock.quarter(), running)
 		mark.call("quarter")
+	t.solar.tick(t.clock, t.weather.is_raining(t.clock))
 	t.trips.tick(t.clock, t.floors, t.rooms, t.grid, t.people)
 	mark.call("trips")
 	if t.trips.blocked_transfers > 0:

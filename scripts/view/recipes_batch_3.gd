@@ -238,6 +238,18 @@ static func build() -> Dictionary:
 		],
 		"spots": [],
 	}
+	# Solar roof (#609): open sky over a rail, with rows of tilted blue panels on posts, each with a light cell grid.
+	out["solar_roof"] = {
+		"hue": "office", "look": "full",
+		"fixed": [
+			[2, 1, 0, 17, "window"], [2, 18, 0, 1, "furn"], [2, 27, 0, 3, "furn"],
+		],
+		"repeats": [{"pad": 4, "every": 34, "lo": 0, "hi": 26, "reserve": 14, "shapes": [
+			[0, 12, 26, 9, "accent"], [8, 12, 1, 9, "white"], [17, 12, 1, 9, "white"], [0, 16, 26, 1, "white"],
+			[12, 21, 2, 7, "furn"], [4, 26, 18, 2, "furn"]],
+			"spots": []}],
+		"spots": [],
+	}
 	# Parcel room (#606): pigeonhole shelves of boxes on the left, a counter with a parcel on it and a lamp on the right.
 	out["parcel_room"] = {
 		"hue": "shop", "look": "full",

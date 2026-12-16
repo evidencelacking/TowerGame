@@ -58,7 +58,7 @@ static func _catalogue(check: Callable) -> void:
 	for category: Array in ToolbarScript.CATEGORIES:
 		if category[0] == "Outdoors":
 			in_menu = (category[1] as Array).size()
-	check.call(in_menu == 4, "outdoors: all four are in the Outdoors menu")
+	check.call(in_menu == 5, "outdoors: the four spaces and the solar roof are in the Outdoors menu")
 	check.call(Catalogue.display_name("garden") == "Terrace Garden" and Catalogue.display_name("roof_deck") == "Roof Deck", "outdoors: the garden is named the Terrace Garden")
 	check.call(Ghost.ROOM_TEXT.has(Rooms.NOT_OPEN_SKY) and Rooms.NOT_OPEN_SKY != Rooms.NOT_TOP and Rooms.NOT_OPEN_SKY != Rooms.NEEDS_STARS, "outdoors: the ghost words the open-sky refusal, its code is its own")
 

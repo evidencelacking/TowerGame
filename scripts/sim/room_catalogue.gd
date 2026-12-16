@@ -85,7 +85,7 @@ const IDS: Array[String] = [
 	"roof_deck", "garden", "pool_deck", "playground",
 	"condo_double", "condo_triple",
 	"parcel_room",
-	"data_centre", "parking_ev",
+	"data_centre", "parking_ev", "solar_roof",
 ]
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
@@ -307,6 +307,11 @@ const _ROWS: Dictionary = {
 	"data_centre": {"upkeep": 20000, "upkeep_summer": 8000, "staff": 2, "width": 24, "height": 1, "cost": 400000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_ANYWHERE, "limit": 0,
 		"limit_group": "", "limit_scope": "tower", "needs": [["service_shaft", NEEDS_NEAR, 3]]},
+	# The solar roof (#609, our own design, solar.gd): $2,000 a unit of width (16 wide), star 2, on an open roof, so it
+	# competes with the roof deck, garden and pool deck for the same space. It has no upkeep: it saves running costs.
+	"solar_roof": {"width": 16, "height": 1, "cost": 32000, "per_unit": false, "star": 2,
+		"removable": true, "placement": PLACE_ABOVE_GROUND, "limit": 0,
+		"limit_group": "", "limit_scope": "tower"},
 	"parking_ev": {"upkeep": 1000, "width": 4, "height": 1, "cost": 30000, "per_unit": false, "star": 3,
 		"removable": true, "placement": PLACE_CHAIN, "limit": 512,
 		"limit_group": "parking_shops", "limit_scope": "tower"},
@@ -359,7 +364,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"roof_deck": "Roof Deck", "garden": "Terrace Garden", "pool_deck": "Pool Deck",  # #320
 	"parcel_room": "Parcel Room",  # #606
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
-	"data_centre": "Data Centre", "parking_ev": "EV Charging Bay",  # #607, #608
+	"data_centre": "Data Centre", "parking_ev": "EV Charging Bay", "solar_roof": "Solar Roof",  # #607, #608, #609
 }
 
 

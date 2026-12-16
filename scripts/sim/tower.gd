@@ -51,6 +51,7 @@ const HospitalScript := preload("res://scripts/sim/hospital.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const LifeScript := preload("res://scripts/sim/life.gd")
+const SolarScript := preload("res://scripts/sim/solar.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const PipeScript := preload("res://scripts/sim/pipe.gd")
 const StallScript := preload("res://scripts/sim/stall.gd")
@@ -120,7 +121,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 70  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 71  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -168,6 +169,7 @@ var evaluation := EvaluationScript.new()
 var word_of_mouth := WordOfMouthScript.new()
 ## Rent level per room and quarterly rent collection (see Rent). Saved: the non-default levels.
 var rent := RentScript.new(rooms)
+var solar := SolarScript.new()  ## The solar roofs' rain share of the quarter (#609). Saved.
 var tenant_requests := TenantRequestsScript.new()  ## Tenant requests (#584): a long-standing tenant asks for a cafe, quiet, a parking space; its own seeded stream. Saved.
 var rush_report := RushReportScript.new(people, messages)  ## The rush-hour report card (#582): per-shaft counters of the rush under way and the last of each kind. Saved.
 var looks := LooksScript.new()  ## The look the player chose per room (#516). Saved; the view reads it.
@@ -793,6 +795,8 @@ func _run_systems() -> void:
 		var running := RunningCostsScript.charge(rooms, floors, ledger, tick, clock.quarter())
 		if rent_income > 0 or running > 0:
 			messages.add(tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
+		solar.settle(rooms, grid, ledger, tick, clock.quarter(), running)  # solar roofs cut the running costs (#609)
+	solar.tick(clock, weather.is_raining(clock))
 	trips.tick(clock, floors, rooms, grid, people)
 	if trips.blocked_transfers > 0:  # a trip that needs a second transfer has no route: warn once a day
 		if not messages.recent(MessagesScript.TRIP_UNREACHABLE, tick - TripsScript.WARN_EVERY_TICKS + 1):
@@ -1032,6 +1036,7 @@ func _state_ints() -> Array[int]:
 	ints.append_array(theatre.hash_ints())  # empty until a theatre has a film
 	ints.append_array(parcels.hash_ints())  # empty until a parcel room has served someone (#606)
 	ints.append_array(districts.hash_ints())  # empty until a district has been announced (#295)
+	ints.append_array(solar.hash_ints(rooms))  # empty while no solar roof stands (#609)
 	ints.append_array(tenant_requests.hash_ints())  # empty until the first roll (#584)
 	ints.append_array(rush_report.hash_ints())  # empty until a rush has had riders or give-ups (#582)
 	ints.append_array(looks.hash_ints())  # empty until a look is chosen (#516)
@@ -1093,7 +1098,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1153,8 +1158,11 @@ func load_state(data: Dictionary) -> bool:
 	var looks_ints: Variant = data.get("looks")
 	var rush_report_ints: Variant = data.get("rush_report")
 	var tenant_requests_ints: Variant = data.get("tenant_requests")
+	var solar_ints: Variant = data.get("solar")
 	var districts_ints: Variant = data.get("districts")
 	var scenario_ints: Variant = data.get("scenario")
+	if not (solar_ints is Array and SolarScript.valid_ints(solar_ints)):
+		return false
 	if not (scenario_ints is Array and ScenarioScript.valid_ints(scenario_ints)):
 		return false
 	var queue_data: Variant = data.get("queue")
@@ -1229,6 +1237,7 @@ func load_state(data: Dictionary) -> bool:
 	looks.load_ints(looks_ints, rooms)
 	rush_report.load_ints(rush_report_ints)
 	tenant_requests.load_ints(tenant_requests_ints)
+	solar.load_ints(solar_ints)
 	districts.load_ints(districts_ints)
 	theatre.rebuild_audience(people)
 	parcels.rebuild_members(people)
