@@ -16,7 +16,7 @@ const MARGIN_GROUND := 20
 ## The world rectangle (native px) a photo of the tower shows: every room, a margin of sky and the ground line.
 static func region_of(tower: Object) -> Rect2i:
 	var world := Rect2i(VC.world_rect())
-	var ground_y: int = VC.GridScript.FLOOR_MAX * VC.CELL_H
+	var ground_y: int = VC.ground_y()
 	var found := false
 	var box := Rect2i()
 	for id: int in tower.rooms.room_ids():

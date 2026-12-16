@@ -4,6 +4,7 @@ extends RefCounted
 ## and the refusal code are exactly what the sim would say. View only: reads the real tower,
 ## never writes it. The ghost (placement_ghost.gd) words the refusal codes and sends the command.
 
+const ViewConsts := preload("res://scripts/view/view_consts.gd")
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
@@ -65,10 +66,10 @@ static func _trial(t: TowerSim, with_map: bool = true) -> TowerSim:
 
 ## The shaft (as ElevatorView.shafts describes it) covering a cell, or {}.
 static func shaft_at(t: TowerSim, floor_number: int, column: int) -> Dictionary:
-	var index := GridScript.floor_to_index(floor_number)
+	var index := ViewConsts.floor_to_index(floor_number)
 	for shaft: Dictionary in ElevatorView.shafts(t):
 		if column >= shaft["x"] and column < shaft["x"] + shaft["width"] \
-				and index >= GridScript.floor_to_index(shaft["bottom"]) and index <= GridScript.floor_to_index(shaft["top"]):
+				and index >= ViewConsts.floor_to_index(shaft["bottom"]) and index <= ViewConsts.floor_to_index(shaft["top"]):
 			return shaft
 	return {}
 
@@ -78,7 +79,7 @@ static func nearest_stop(stops: Array[int], floor_number: int) -> int:
 	var best := floor_number
 	var best_gap := 1 << 30
 	for stop in stops:
-		var gap := absi(GridScript.floor_to_index(stop) - GridScript.floor_to_index(floor_number))
+		var gap := absi(ViewConsts.floor_to_index(stop) - ViewConsts.floor_to_index(floor_number))
 		if gap < best_gap:
 			best = stop
 			best_gap = gap
@@ -146,8 +147,8 @@ static func shaft_cap_at(t: TowerSim, floor_number: int, column: int) -> Diction
 
 
 static func _evaluate_place(t: TowerSim, tool_id: String, floor_number: int, start_floor: int, out: Dictionary, star_rating: int) -> Dictionary:
-	var a := GridScript.floor_to_index(start_floor)
-	var b := GridScript.floor_to_index(floor_number)
+	var a := ViewConsts.floor_to_index(start_floor)
+	var b := ViewConsts.floor_to_index(floor_number)
 	var bottom := start_floor if a <= b else floor_number
 	var top := floor_number if a <= b else start_floor
 	out["mode"] = "place"
@@ -189,7 +190,7 @@ static func _evaluate_resize(t: TowerSim, shaft: Dictionary, floor_number: int, 
 	out["mode"] = "resize"
 	out["floor"] = bottom
 	out["top"] = top
-	var above := GridScript.floor_to_index(floor_number) > GridScript.floor_to_index(start_floor)
+	var above := ViewConsts.floor_to_index(floor_number) > ViewConsts.floor_to_index(start_floor)
 	if cap == "top":  ## The machine room rides one floor above the top stop.
 		top = t.lot.below(floor_number)
 	elif cap == "bottom":

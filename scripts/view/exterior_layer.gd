@@ -31,7 +31,7 @@ func follow(camera_x: float) -> void:
 
 func _draw() -> void:
 	var world_w := int(VC.world_rect().size.x)
-	var ground_y := VC.GridScript.FLOOR_MAX * VC.CELL_H
+	var ground_y := VC.ground_y()
 	var style := GraphicsStyle.current()
 	if depth == STREET:
 		style.street(self, daylight, world_w, ground_y, built)

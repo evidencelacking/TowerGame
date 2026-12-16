@@ -107,10 +107,10 @@ static func describe(t: Object, id: int) -> Dictionary:
 		for car: Array in t.rooms.cars_of(id):
 			homes.append(car[CarsScript.HOME])
 		var rows: Array[Dictionary] = []
-		var first: int = GridScript.floor_to_index(shaft["bottom"])
-		var last: int = GridScript.floor_to_index(shaft["top"])
+		var first: int = VC.floor_to_index(shaft["bottom"])
+		var last: int = VC.floor_to_index(shaft["top"])
 		for index in range(last, first - 1, -1):  # last >= first, so this ends
-			var floor_number: int = GridScript.index_to_floor(index)
+			var floor_number: int = VC.index_to_floor(index)
 			var marks: Array[bool] = []
 			for home: int in homes:
 				marks.append(home == floor_number)
@@ -151,7 +151,7 @@ const MODE_TEXT: Array[String] = [
 static func preview_text(info: Dictionary) -> String:
 	if info.is_empty():
 		return ""
-	var spanned: int = GridScript.floor_to_index(info["top"]) - GridScript.floor_to_index(info["bottom"])
+	var spanned: int = VC.floor_to_index(info["top"]) - VC.floor_to_index(info["bottom"])
 	var ticks := round_trip_ticks(spanned, info["stop_count"], info["express"])
 	var minutes: int = ticks * CarsScript.SECONDS_PER_TICK / 60
 	var states: Array[String] = ["waiting", "moving", "opening its doors", "loading", "closing its doors"]

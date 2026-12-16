@@ -17,8 +17,8 @@ var engaged: bool = false  ## True while the keyboard, not the mouse, places the
 
 
 func set_cell(floor_value: int, column_value: int) -> void:
-	floor_number = floor_value if GridScript.is_valid_floor(floor_value) else 1
-	column = clampi(column_value, 0, GridScript.WIDTH_UNITS - 1)
+	floor_number = floor_value if VC.lot.is_floor(floor_value) else 1
+	column = clampi(column_value, 0, VC.columns() - 1)
 	extent = 0
 
 
@@ -26,27 +26,27 @@ func set_cell(floor_value: int, column_value: int) -> void:
 ## big moves BIG_STEP at a time. The stretch stays as it is, clamped at read.
 func move(floors: int, columns: int, big: bool = false) -> void:
 	var step := BIG_STEP if big else 1
-	var index := clampi(GridScript.floor_to_index(floor_number) + floors * step, 0, GridScript.FLOOR_COUNT - 1)
-	floor_number = GridScript.index_to_floor(index)
-	column = clampi(column + columns * step, 0, GridScript.WIDTH_UNITS - 1)
+	var index := clampi(VC.floor_to_index(floor_number) + floors * step, 0, VC.floor_count() - 1)
+	floor_number = VC.index_to_floor(index)
+	column = clampi(column + columns * step, 0, VC.columns() - 1)
 
 
 ## Stretches the gesture by delta units along the tool's axis (vertical for shafts, else sideways).
 func stretch(delta: int, vertical: bool) -> void:
 	if vertical:
-		var index := GridScript.floor_to_index(floor_number)
-		var end := clampi(index + extent + delta, 0, GridScript.FLOOR_COUNT - 1)
+		var index := VC.floor_to_index(floor_number)
+		var end := clampi(index + extent + delta, 0, VC.floor_count() - 1)
 		extent = end - index
 	else:
-		extent = clampi(column + extent + delta, 0, GridScript.WIDTH_UNITS - 1) - column
+		extent = clampi(column + extent + delta, 0, VC.columns() - 1) - column
 
 
 ## The cell where the gesture ends: the cell itself with no stretch.
 func end_cell(vertical: bool) -> Vector2i:
 	if vertical:
-		var index := clampi(GridScript.floor_to_index(floor_number) + extent, 0, GridScript.FLOOR_COUNT - 1)
-		return Vector2i(GridScript.index_to_floor(index), column)
-	return Vector2i(floor_number, clampi(column + extent, 0, GridScript.WIDTH_UNITS - 1))
+		var index := clampi(VC.floor_to_index(floor_number) + extent, 0, VC.floor_count() - 1)
+		return Vector2i(VC.index_to_floor(index), column)
+	return Vector2i(floor_number, clampi(column + extent, 0, VC.columns() - 1))
 
 
 ## World-space pixels of the cell and the stretch, for the camera and the label.
@@ -59,6 +59,6 @@ func world_rect(vertical: bool) -> Rect2:
 
 ## The cell under a world point, as (floor number, column), clamped to the tower.
 static func cell_at_world(world: Vector2) -> Vector2i:
-	var row := clampi(floori(world.y / VC.CELL_H), 0, GridScript.FLOOR_COUNT - 1)
-	return Vector2i(GridScript.index_to_floor(GridScript.FLOOR_COUNT - 1 - row),
-		clampi(floori(world.x / VC.CELL_W), 0, GridScript.WIDTH_UNITS - 1))
+	var row := clampi(floori(world.y / VC.CELL_H), 0, VC.floor_count() - 1)
+	return Vector2i(VC.index_to_floor(VC.floor_count() - 1 - row),
+		clampi(floori(world.x / VC.CELL_W), 0, VC.columns() - 1))
