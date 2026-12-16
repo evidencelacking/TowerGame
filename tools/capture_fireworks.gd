@@ -12,6 +12,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 const Layer := preload("res://scripts/view/celebration_layer.gd")
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 
 const LEFT := 100  ## First column of the capture tower.
 const COLUMNS := 64
@@ -29,6 +30,7 @@ var _zoom: int = 1
 var _out: String = "docs/shots/fireworks_detailed"
 var _classic: bool = false
 var _cost: bool = false
+var _offscreen: bool = false
 var _failed: bool = false
 var _frames: int = 0
 var _style_set: bool = false
@@ -60,6 +62,11 @@ func _initialize() -> void:
 			_out = arg.get_slice("=", 1)
 		elif arg == "classic=1":
 			_classic = true
+		elif arg == "reduced=1":  # "Reduce flashing and motion" (#614), for this run only: nothing is saved
+			MotionSettings.enabled = true
+			MotionSettings._loaded = true
+		elif arg == "offscreen=1":  # parked far off screen, windowed, so a capture never covers the owner's desktop
+			_offscreen = true
 		elif arg == "cost=1":
 			_cost = true
 		elif arg.begins_with("zoom="):
@@ -119,6 +126,10 @@ func _process(_delta: float) -> bool:
 	if _frames == 0 and not _style_set:  # the renderer reads the saved settings in its _ready, so set the style after it
 		_style_set = true
 		ViewSettings.detailed_graphics = not _classic
+		if _offscreen:  # the saved full-screen mode is applied at start: override it
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+			DisplayServer.window_set_size(Vector2i(1920, 1080))
+			DisplayServer.window_set_position(Vector2i(-20000, -20000))
 	if _cost:
 		return _measure_step()
 	if _step >= _plan.size():
