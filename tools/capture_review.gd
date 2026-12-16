@@ -52,9 +52,7 @@ func _run() -> void:
 	UiSkin.apply(ViewSettingsScript.detailed_graphics)
 	await _frames(2)
 	# Keep the window off the owner's screen: DisplaySettings has applied the saved full-screen mode by now.
-	get_root().mode = Window.MODE_WINDOWED
-	get_root().size = Vector2i(1920, 1080)
-	get_root().position = Vector2i(-20000, -20000)
+	CaptureWindow.offscreen(get_root())
 	await _frames(3)
 	_driver = _main.get_node("Hud/SimDriver")
 	_camera = _main.get_node("TowerCamera")

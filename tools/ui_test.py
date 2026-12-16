@@ -15,9 +15,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
-from check import ensure_imported, find_game_exe, find_godot, kill_tree  # noqa: E402
+from check import DEV_ARGS, SILENT_ARGS, ensure_imported, find_game_exe, find_godot, kill_tree  # noqa: E402
 
 TIMEOUT_SECONDS = 600
+
+
+def launch_command(godot, window, out, shots):
+    """Silent always (--audio-driver Dummy), and off-screen when a window is opened (#640)."""
+    cmd = [godot, *(DEV_ARGS if window else ["--headless", *SILENT_ARGS])]
+    return cmd + ["--path", str(ROOT), "--script", "res://tools/ui_test.gd", "--", f"out={out}", f"shots={shots}"]
 
 
 def run(window=False, out=None, shots=None):
@@ -30,10 +36,7 @@ def run(window=False, out=None, shots=None):
         return 1, "\n".join(problems)
     out = out or str(Path(tempfile.gettempdir()) / "tower_ui_test_report.txt")
     shots = shots or str(Path(tempfile.gettempdir()) / "tower_ui_test_shots")
-    cmd = [godot]
-    if not window:
-        cmd.append("--headless")
-    cmd += ["--path", str(ROOT), "--script", "res://tools/ui_test.gd", "--", f"out={out}", f"shots={shots}"]
+    cmd = launch_command(godot, window, out, shots)
     # Output goes to a file, not a pipe (see check.run_game_tests).
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as log:
         process = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT)
