@@ -118,7 +118,7 @@ static func run(check: Callable) -> void:
 
 	# Save and load, exactly.
 	var saved := wild.save()
-	check.call(saved["version"] == 73 and saved["custom"] == wild.custom and saved["sandbox"] == 0 and saved["difficulty"] == Difficulty.CUSTOM, "new game: the save holds the Custom values and the sandbox mark at version 73")
+	check.call(saved["version"] == TowerSim.SAVE_VERSION and saved["custom"] == wild.custom and saved["sandbox"] == 0 and saved["difficulty"] == Difficulty.CUSTOM, "new game: the save holds the Custom values and the sandbox mark at the current version")
 	var loaded := TowerSim.new()
 	check.call(loaded.load_state(saved) and loaded.custom == wild.custom and loaded.difficulty == Difficulty.CUSTOM and not loaded.sandbox and loaded.state_hash() == wild.state_hash(), "new game: Custom reloads exactly and hashes the same")
 	check.call(loaded.ledger.income_pct == 150 and loaded.rooms.build_pct == 100 and loaded.fire.chance_pct == 200, "new game: a loaded Custom tower applies its knobs")

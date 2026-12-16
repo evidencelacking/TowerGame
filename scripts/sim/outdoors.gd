@@ -13,7 +13,7 @@ extends RefCounted
 const GridScript := preload("res://scripts/sim/grid.gd")
 const FloorsScript := preload("res://scripts/sim/floors.gd")
 
-const KINDS: Array[String] = ["roof_deck", "garden", "pool_deck", "playground"]
+const KINDS: Array[String] = ["roof_deck", "garden", "pool_deck", "playground", "solar_roof"]  ## The solar roof (#609) shares the roof space; solar.gd holds its saving.
 
 ## The quarters (1 to 4, Clock.quarter) in which a kind is too cold to open. Q4 is winter (the fly-past quarter); a
 ## pool also stays shut in the cold early spring of Q1.
@@ -22,6 +22,7 @@ const COLD_QUARTERS: Dictionary = {
 	"garden": [4],
 	"pool_deck": [1, 4],
 	"playground": [4],
+	"solar_roof": [],
 }
 
 
@@ -47,7 +48,7 @@ static func covered(grid: GridScript, run: Array) -> bool:
 
 ## True when `kind` is shut by the weather: any rain, or a quarter listed for it.
 static func is_shut(kind: String, raining: bool, quarter: int) -> bool:
-	if not is_outdoor(kind):
+	if not is_outdoor(kind) or kind == "solar_roof":  # the solar roof is never shut: rain and winter cut its saving (solar.gd)
 		return false
 	if raining:
 		return true

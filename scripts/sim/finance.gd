@@ -10,7 +10,7 @@ const LedgerScript := preload("res://scripts/sim/ledger.gd")
 
 ## Display order of the line kinds. Covers every Ledger kind once (a test checks).
 const KINDS: Array[int] = [
-	LedgerScript.OPENING, LedgerScript.INCOME, LedgerScript.HOTEL, LedgerScript.SALE, LedgerScript.SHOP, LedgerScript.WINDFALL, LedgerScript.CONTRACT, LedgerScript.CHARGING, LedgerScript.REFUND,
+	LedgerScript.OPENING, LedgerScript.INCOME, LedgerScript.HOTEL, LedgerScript.SALE, LedgerScript.SHOP, LedgerScript.WINDFALL, LedgerScript.CONTRACT, LedgerScript.CHARGING, LedgerScript.SAVING, LedgerScript.REFUND,
 	LedgerScript.CHARGE, LedgerScript.PAYOUT, LedgerScript.COST,
 ]
 const LABELS: Dictionary = {
@@ -22,6 +22,7 @@ const LABELS: Dictionary = {
 	LedgerScript.WINDFALL: "Windfall",
 	LedgerScript.CONTRACT: "Data centre contracts",
 	LedgerScript.CHARGING: "EV charging",
+	LedgerScript.SAVING: "Solar savings",
 	LedgerScript.REFUND: "Adjustments",
 	LedgerScript.CHARGE: "Construction",
 	LedgerScript.PAYOUT: "Bulldoze payouts",

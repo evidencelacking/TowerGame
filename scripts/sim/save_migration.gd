@@ -50,6 +50,7 @@ extends RefCounted
 ##   70 -> 71  adds "lot" 0: Classic, the 400-wide lot from B10 to 100 every older tower was built on (#621)
 ##   71 -> 72  adds "story_arcs" at rest: no tenant story rolled or open  (#631)
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
+##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -61,6 +62,7 @@ const ParadeScript := preload("res://scripts/sim/parade.gd")
 const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
+const SolarScript := preload("res://scripts/sim/solar.gd")
 const ParcelsScript := preload("res://scripts/sim/parcels.gd")
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
@@ -186,6 +188,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 				out["custom"] = []  # no Custom values: a preset game (#639)
 			if not out.has("sandbox"):
 				out["sandbox"] = 0  # not a sandbox tower (#639)
+		73:
+			if not out.has("solar"):  # idempotent: a save that already has it keeps it
+				out["solar"] = SolarScript.rest_ints()  # no periods counted yet (#609)
 		_:
 			return {}
 	out["version"] = version + 1

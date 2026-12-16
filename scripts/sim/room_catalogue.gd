@@ -105,7 +105,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"roof_deck": "Roof Deck", "garden": "Terrace Garden", "pool_deck": "Pool Deck",  # #320
 	"parcel_room": "Parcel Room",  # #606
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
-	"data_centre": "Data Centre", "parking_ev": "EV Charging Bay",  # #607, #608
+	"data_centre": "Data Centre", "parking_ev": "EV Charging Bay", "solar_roof": "Solar Roof",  # #607, #608, #609
 }
 
 
