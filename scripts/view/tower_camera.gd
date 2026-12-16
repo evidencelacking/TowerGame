@@ -89,6 +89,12 @@ func _ready() -> void:
 	_apply()
 
 
+## Back to the lobby at the middle of the lot: the tower's lot changed shape (#622).
+func recentre() -> void:
+	_focus = start_focus()
+	_apply()
+
+
 func zoom_in() -> void:
 	set_zoom_index(_zoom_index + 1)
 

@@ -269,7 +269,7 @@ func _platform_walkers(out: Array[Dictionary], m: Dictionary, cores: PackedInt32
 
 func _car_scene(out: Array[Dictionary], dt: int, day: int, area: Rect2) -> void:
 	var now := dt / CAR_SLOT
-	var street_feet := GridScript.FLOOR_MAX * VC.CELL_H - 1
+	var street_feet := VC.ground_y() - 1
 	for slot: int in range(now - CAR_BACK + 1, now + 1):
 		if slot < 0:
 			continue

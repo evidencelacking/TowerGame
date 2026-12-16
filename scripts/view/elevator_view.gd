@@ -5,6 +5,7 @@ extends RefCounted
 ## floors. Cars move about 11 floors a tick, so the view keeps the last two sim positions of each
 ## car and slides between them each frame.
 
+const ViewConsts := preload("res://scripts/view/view_consts.gd")
 const CarsScript := preload("res://scripts/sim/cars.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 
@@ -42,7 +43,7 @@ static func lerp_level(from: int, to: int, t: float) -> float:
 
 ## Pixel row (top edge, world space) of a one-cell-high car at a level.
 static func level_to_y(level: float, cell: int) -> float:
-	return (GridScript.FLOOR_MAX - level) * cell
+	return (ViewConsts.lot.top - level) * cell
 
 
 ## Shafts: [{"id", "x", "width", "bottom", "top", "stops": [floors], "disabled": [floors]}],
@@ -52,14 +53,14 @@ static func shafts(tower: Object) -> Array[Dictionary]:
 	for id: int in tower.rooms.shaft_ids():
 		var x: int = tower.rooms.shaft_x(id)
 		var span: Array[int] = []
-		for index: int in GridScript.FLOOR_COUNT:
-			var floor_number: int = GridScript.index_to_floor(index)
+		for index: int in ViewConsts.floor_count():
+			var floor_number: int = ViewConsts.index_to_floor(index)
 			if tower.rooms._shaft_base(tower.rooms.link_at(floor_number, x)) == id:
 				span.append(floor_number)
 		if span.is_empty():
 			continue
 		var width := 1
-		while x + width < GridScript.WIDTH_UNITS and tower.rooms._shaft_base(tower.rooms.link_at(span[0], x + width)) == id:
+		while x + width < ViewConsts.columns() and tower.rooms._shaft_base(tower.rooms.link_at(span[0], x + width)) == id:
 			width += 1
 		var stops: Array[int] = tower.rooms.stops_of(id)
 		var disabled: Array[int] = []

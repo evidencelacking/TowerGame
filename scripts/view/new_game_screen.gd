@@ -5,13 +5,21 @@ extends RefCounted
 ## knobs (50 to 200 percent and four toggles, each with a tooltip) and a separate Sandbox switch. Every choice goes
 ## straight to NewGameSettings, which main.gd hands to Tower.new(). View only: the sim never reads the settings.
 
+const LotScript := preload("res://scripts/sim/lot.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const DIM_ALPHA := 1.0  ## opaque: the start menu behind must not show through the rows
 const STEP := 5
+## One line each of what a lot means (#622), by Lot preset.
+const LOT_LINES: Array[String] = [
+	"The original game's lot: a classic climb.",
+	"Wider floors: room to sprawl, the same height to climb.",
+	"30 more floors: more sky lobbies and a higher landmark.",
+	"Wide and tall: the biggest lot, for a tower that fills the skyline.",
+]
 
 
 ## Builds the panel. on_start runs for Start, on_back for Back. Node names: Preset, StartingFunds, Summary, CustomBox,
-## Knob_<knob> (a slider or a check box), LotSlot (empty: the lot size choice of #622 goes here), Sandbox, Start, Back.
+## Knob_<knob> (a slider or a check box), LotSlot (Lot, LotLine), Sandbox, Start, Back.
 static func build(on_start: Callable, on_back: Callable) -> Control:
 	var root := Control.new()
 	root.name = "NewGameScreen"
@@ -50,9 +58,20 @@ static func build(on_start: Callable, on_back: Callable) -> Control:
 	funds.selected = NewGameSettings.preset_index()
 	funds.tooltip_text = "The money you start with. Easy, Hard and Custom scale it."
 	_row(column, "Starting funds").add_child(funds)
-	var lot_slot := HBoxContainer.new()  # Reserved for the lot size choice (#622); it adds its row here and reads Tower's lot_id.
+	var lot_slot := VBoxContainer.new()  # The lot picker (#622): Classic, Wide, Tall or Grand, with one line on each.
 	lot_slot.name = "LotSlot"
 	column.add_child(lot_slot)
+	var lot := OptionButton.new()
+	lot.name = "Lot"
+	for i in LotScript.NAMES.size():
+		lot.add_item("%s: %d wide, %d floors" % [LotScript.NAMES[i], LotScript.WIDTHS[i], LotScript.BASEMENTS + LotScript.TOPS[i]], i)
+	lot.selected = NewGameSettings.lot()
+	lot.tooltip_text = "How wide the tower may grow and how high it may climb. Floors run from B10 to the top of the lot."
+	_row(lot_slot, "Lot").add_child(lot)
+	var lot_line := Label.new()
+	lot_line.name = "LotLine"
+	lot_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lot_slot.add_child(lot_line)
 	column.add_child(summary)
 
 	var custom_box := VBoxContainer.new()
@@ -60,6 +79,7 @@ static func build(on_start: Callable, on_back: Callable) -> Control:
 	column.add_child(custom_box)
 	var refresh := func() -> void:
 		summary.text = NewGameSettings.summary()
+		lot_line.text = LOT_LINES[NewGameSettings.lot()]
 		custom_box.visible = NewGameSettings.difficulty() == Difficulty.CUSTOM
 	for knob in Difficulty.PERCENT_KNOBS:
 		var slider := HSlider.new()
@@ -102,6 +122,9 @@ static func build(on_start: Callable, on_back: Callable) -> Control:
 
 	preset.item_selected.connect(func(index: int) -> void:
 		NewGameSettings.set_difficulty(index)
+		refresh.call())
+	lot.item_selected.connect(func(index: int) -> void:
+		NewGameSettings.set_lot(index)
 		refresh.call())
 	funds.item_selected.connect(func(index: int) -> void:
 		NewGameSettings.set_preset(index)

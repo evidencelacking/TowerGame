@@ -54,12 +54,17 @@ class Probe extends Node2D:
 		costs.append(Time.get_ticks_usec() - t0)
 
 
+var _lot: int = 0
+
+
 func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("samples="):
 			_samples = int(arg.get_slice("=", 1))
 		elif arg.begins_with("frames="):
 			_frames = int(arg.get_slice("=", 1))
+		elif arg.begins_with("lot="):  # a Lot preset (#622): the same tower on a bigger lot shows what the lot alone costs
+			_lot = int(arg.get_slice("=", 1))
 		elif arg.begins_with("warmup="):
 			_warmup = int(arg.get_slice("=", 1))
 	_tower = _build()
@@ -88,7 +93,7 @@ func _initialize() -> void:
 
 
 func _build() -> TowerSim:
-	var t := TowerSim.new(42, 2000000000)
+	var t := TowerSim.new(42, 2000000000, Difficulty.NORMAL, _lot)
 	t.stars = 5
 	t.floors.build_lobby(t.ledger, 0, 1, 0, 399, 2)
 	for f in range(3, TOP + 1):
