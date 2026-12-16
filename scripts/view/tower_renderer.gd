@@ -34,6 +34,7 @@ const ParadeLayer := preload("res://scripts/view/parade_layer.gd")
 ## numbers, so a native pixel is always a whole number of screen pixels. Sky and ground are flat
 ## rectangles drawn directly. Reads the Tower read-only; never mutates sim state.
 
+const BRIDGE_ROOF_H := 4  ## Pixels of roof beam on a sky bridge (#624).
 const GAP_LAWN_H: int = 6  ## Pixels of lawn on the ground line in the open gap between two buildings (#623).
 const GAP_POST_H: int = 8  ## ...and of the fence posts standing on it.
 const MARGIN: int = 4000  ## Sky and ground extend this far past the tower, in pixels.
@@ -1399,6 +1400,25 @@ func _draw_floors(canvas: CanvasItem) -> void:
 	for rect: Rect2i in _floor_rects:
 		canvas.draw_rect(Rect2i(rect.position.x, rect.end.y - VC.SLAB_H, rect.size.x, VC.SLAB_H), slab)
 		canvas.draw_rect(Rect2i(rect.position.x, rect.end.y - VC.SLAB_H, rect.size.x, 1), highlight)  # 1 px lit edge
+	_draw_bridges(canvas, slab, highlight)
+
+
+## Each sky bridge (#624): a glass corridor across the gap, a roof beam, a mullion every few cells, over the floor slab.
+func _draw_bridges(canvas: CanvasItem, slab: Color, highlight: Color) -> void:
+	var gap := tower.floors.gap_range()
+	if gap.is_empty():
+		return
+	var glass := (Palette.get_palette()["sky"] as Color).lightened(0.25) if Palette.get_palette().has("sky") else highlight
+	glass.a = 0.55
+	for floor_number: int in tower.floors.bridge_floors():
+		var row := Rect2i(gap[0] * VC.CELL_W, VC.floor_to_row(floor_number) * VC.CELL_H, (gap[1] - gap[0] + 1) * VC.CELL_W, VC.CELL_H)
+		canvas.draw_rect(Rect2i(row.position.x, row.position.y + BRIDGE_ROOF_H, row.size.x, row.size.y - BRIDGE_ROOF_H - VC.SLAB_H), glass)
+		canvas.draw_rect(Rect2i(row.position.x, row.position.y + 2, row.size.x, BRIDGE_ROOF_H), slab)
+		canvas.draw_rect(Rect2i(row.position.x, row.position.y + 2, row.size.x, 1), highlight)
+		var post := row.position.x + 3 * VC.CELL_W
+		while post < row.end.x:
+			canvas.draw_rect(Rect2i(post, row.position.y + BRIDGE_ROOF_H, 1, row.size.y - BRIDGE_ROOF_H - VC.SLAB_H), highlight)
+			post += 3 * VC.CELL_W
 
 
 ## The ground lobby over floors 1 to its height, with the lobby recipe on its bottom floor.

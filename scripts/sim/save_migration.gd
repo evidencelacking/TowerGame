@@ -51,6 +51,7 @@ extends RefCounted
 ##   71 -> 72  adds "story_arcs" at rest: no tenant story rolled or open  (#631)
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
+##   76 -> 77  no layout change: floor cells may carry flag 8 (a sky bridge) and the catalogue appends sky_bridge (#624)
 ##   75 -> 76  story_arcs: the day each template last started (12 ints, after the 7 header ints) and an aux int on each open story  (#633)
 ##   74 -> 75  adds "mods" (none), "mod_fingerprint" 0 and "mod_kinds" (none): the built-in catalogue every older tower ran on (#627)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
@@ -211,6 +212,8 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 					upgraded.append_array(old.slice(7 + n * 9, 16 + n * 9))
 					upgraded.append(0)  # the aux int: no ask baseline yet (#633)
 				out["story_arcs"] = upgraded
+		76:
+			pass  # sky bridges (#624): a floor flag and a catalogue row at the end; an older save has none and loads unchanged
 		_:
 			return {}
 	out["version"] = version + 1

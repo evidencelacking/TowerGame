@@ -48,7 +48,7 @@ const RESCUE_COST := 500000  ## Fire rescue, dollars (decided 2026-11-10).
 
 ## Kinds whose upkeep is a guess: only the $10,000 per elevator (local shaft) is in the reference.
 const UPKEEP_UNVERIFIED: Array[String] = [
-	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "data_centre", "parking_ev",
+	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "data_centre", "parking_ev", "sky_bridge",
 ]
 
 const PLACE_ANYWHERE := 0  ## Above or below ground.

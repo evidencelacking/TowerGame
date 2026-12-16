@@ -19,7 +19,7 @@ const SoundControlsScript := preload("res://scripts/view/sound/sound_controls.gd
 ## Category -> item ids, in display order. Catalogue ids here cover CatalogueScript.IDS exactly
 ## once (a test checks); bulldoze and replace are player tools, not catalogue rows.
 const CATEGORIES: Array = [
-	["Structure", ["lobby", "floor", "stairs", "escalator"]],
+	["Structure", ["lobby", "floor", "stairs", "escalator", "sky_bridge"]],
 	["Elevators", ["local_shaft", "local_car", "service_shaft", "service_car", "express_shaft", "express_car"]],
 	["Rooms", ["office", "coworking", "studio", "condo", "penthouse", "apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]],
 	["Dining", ["fast_food", "restaurant", "cafe", "pizza", "sushi", "deli", "fine_dining", "bar"]],
@@ -38,6 +38,7 @@ const SHAFT_TIP := "Drag up or down over built floors to place a shaft. Drag a s
 const CAR_TIP := "Click a shaft to add a car, homed at the nearest stop."
 const TOOL_TIPS: Dictionary = {
 	"lobby": "Drag sideways to build the ground lobby. Before it exists, PageUp or PageDown picks 1 to 3 floors tall.",
+	"sky_bridge": "Sky Bridge: click a sky-lobby floor (15, 30, ...) where both buildings have a sky lobby. Spans the whole gap, $10,000 a unit, $10,000 a quarter to run, from 4 stars, three a lot. People walk across as on a lobby floor; a trip may still change cars only once, so ride to the sky lobby, cross, ride on.",
 	Ghost.BULLDOZE: "Remove a room (B). Stairs, escalators and shafts go first; click again for the room behind. Permanent rooms cannot be removed.",
 	Ghost.REPLACE: "Replace the room under the cursor with the last room tool you chose (R).",
 	"local_shaft": SHAFT_TIP + " Hotkey E.",

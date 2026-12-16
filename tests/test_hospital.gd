@@ -72,8 +72,8 @@ static func run(check: Callable) -> void:
 	var ids := Catalogue.IDS
 	var tail_ok := true
 	for k in KINDS.size():
-		tail_ok = tail_ok and ids[ids.size() - KINDS.size() - 12 + k] == KINDS[k]  # the bowling alley and arcade (#324) and the outdoor spaces (#320) and the parcel room (#606) come after
-	check.call(tail_ok and ids.find("assisted") == ids.size() - KINDS.size() - 13, "ids: the hospital kinds are appended last, after assisted living")
+		tail_ok = tail_ok and ids[ids.size() - KINDS.size() - 13 + k] == KINDS[k]  # the bowling alley and arcade (#324) and the outdoor spaces (#320) and the parcel room (#606) come after
+	check.call(tail_ok and ids.find("assisted") == ids.size() - KINDS.size() - 14, "ids: the hospital kinds are appended last, after assisted living")
 	var placeable_tail := Rooms.PLACEABLE.slice(Rooms.PLACEABLE.size() - KINDS.size() - 3, Rooms.PLACEABLE.size() - 3)
 	check.call(placeable_tail == KINDS, "placeable: the hospital kinds are appended last")
 	for kind: String in KINDS:

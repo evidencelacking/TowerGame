@@ -42,15 +42,27 @@ const GAP_TOO_NARROW := 26  ## The lobby would leave less than TOWER_GAP clear g
 const BUILDING_TOO_NARROW := 27  ## A building would be narrower than MIN_BUILDING_WIDTH at its lobby (#623).
 const GAP_NOT_OPEN := 28  ## Something stands on floor 1 between where the two lobbies would be (#623).
 const IN_GAP := 29  ## The span is in the open ground between two buildings: nothing goes there on floor 1 or above (#623).
+const BRIDGE_NEEDS_STARS := 30  ## A sky bridge unlocks at the star rating in its catalogue row (#624).
+const BRIDGE_NEEDS_TWO_TOWERS := 31  ## A sky bridge joins two buildings, so it needs two ground lobbies (#624).
+const BRIDGE_BAD_FLOOR := 32  ## A sky bridge goes on a sky-lobby floor (15, 30, ...), never floor 1 (#624).
+const BRIDGE_NEEDS_SKY_LOBBIES := 33  ## Both buildings need a sky lobby on that floor (#624).
+const BRIDGE_NEEDS_ENDS := 34  ## Both buildings need a built floor right at the gap's edge on that floor (#624).
+const BRIDGE_LIMIT := 35  ## A lot holds MAX_BRIDGES sky bridges at most (#624).
+const BRIDGE_EXISTS := 36  ## There is a bridge on that floor already (#624).
+const BRIDGE_ABOVE := 37  ## A ground lobby may not grow into the gap while a sky bridge stands over it (#624).
+const NO_BRIDGE := 38  ## No sky bridge there to remove (#624).
 
 ## Two towers on one lot (#623, our own design; the original had one). All tunables.
 const TOWER_GAP := 24  ## Clear columns between two buildings' lobbies, at least.
 const MIN_BUILDING_WIDTH := 100  ## Columns a building's lobby is at least wide, for a second building to be allowed.
 const MAX_BUILDINGS := 2  ## Ground lobbies on one lot.
+## Sky bridges (#624, our own design). Price, upkeep, star and the cap are the "sky_bridge" catalogue row; MAX_BRIDGES is its limit.
+const BRIDGE_KIND := "sky_bridge"
 
 const BUILT := 1  # cell flag bits
 const SHAFT := 2
 const LOBBY := 4  # the ground lobby occupies the cell (it is also BUILT)
+const BRIDGE := 8  # a sky bridge occupies the cell of the open gap (it is also BUILT) (#624)
 const LOBBY_MAX_HEIGHT := 3
 ## The floors a sky lobby may go on (8.1) are the lot's sky_floors: every 15 from 15 (Lot). Floor 1 is the ground lobby.
 
@@ -187,7 +199,7 @@ func has_lobby_at(floor_number: int, column: int) -> bool:
 	return _has(floor_number, column, LOBBY)
 
 
-## Running counts along a floor: [unbuilt, lobby], each lot.width + 1 long, entry c counting the
+## Running counts along a floor: [unbuilt, lobby (a ground or sky lobby cell, or a sky bridge cell: walking over any resets the stairs count, #624)], each lot.width + 1 long, entry c counting the
 ## cells before column c. "Is every cell from a to b built" and "is any a lobby" are then two
 ## subtractions (route finding asks this for many pairs). Cached until the floors next change.
 func span_counts(floor_number: int) -> Array:
@@ -201,7 +213,7 @@ func span_counts(floor_number: int) -> Array:
 		lobbies.resize(_width + 1)
 		for column in _width:
 			unbuilt[column + 1] = unbuilt[column] + (0 if has_floor(floor_number, column) else 1)
-			lobbies[column + 1] = lobbies[column] + (1 if has_lobby_at(floor_number, column) else 0)
+			lobbies[column + 1] = lobbies[column] + (1 if _has(floor_number, column, LOBBY | BRIDGE) else 0)
 		_counts[floor_number] = [unbuilt, lobbies]
 	return _counts[floor_number]
 
@@ -283,6 +295,95 @@ func gap_overlaps(x_start: int, x_end: int) -> bool:
 	return not gap.is_empty() and x_start <= gap[1] and x_end >= gap[0]
 
 
+## The floors that carry a sky bridge, lowest first (#624). Read from the cells: a bridge is the gap's columns on one floor
+## flagged BRIDGE, so nothing about it is saved apart from the floors themselves.
+func bridge_floors() -> Array[int]:
+	var out: Array[int] = []
+	var gap := gap_range()
+	if gap.is_empty():
+		return out
+	for sky: int in lot.sky_floors:
+		if _has(sky, gap[0], BRIDGE):
+			out.append(sky)
+	return out
+
+
+func bridge_count() -> int:
+	return bridge_floors().size()
+
+
+## True when a sky bridge occupies this cell.
+func has_bridge_at(floor_number: int, column: int) -> bool:
+	return _has(floor_number, column, BRIDGE)
+
+
+## Checks a sky bridge on floor_number without changing anything: it fills the whole gap on that floor, from one building to the
+## other (#624). Returns {"reason", "cost", "x_start", "x_end"}. stars is the rating that gates it. Needs two buildings, a sky
+## floor, a sky lobby in each building on it, a built floor at both edges of the gap, no bridge there yet and fewer than the
+## catalogue limit on the lot. Needs no support below. Not a room: no population, no rent.
+func check_bridge(floor_number: int, stars: int = 5) -> Dictionary:
+	var result := {"reason": OK, "cost": 0, "x_start": 0, "x_end": 0}
+	var gap := gap_range()
+	if not gap.is_empty():
+		result["x_start"] = gap[0]
+		result["x_end"] = gap[1]
+	if stars < CatalogueScript.star(BRIDGE_KIND):
+		result["reason"] = BRIDGE_NEEDS_STARS
+	elif gap.is_empty():
+		result["reason"] = BRIDGE_NEEDS_TWO_TOWERS
+	elif not is_sky_floor(floor_number):
+		result["reason"] = BRIDGE_BAD_FLOOR
+	elif _has(floor_number, gap[0], BRIDGE):
+		result["reason"] = BRIDGE_EXISTS
+	elif bridge_count() >= int(CatalogueScript.row(BRIDGE_KIND)["limit"]):
+		result["reason"] = BRIDGE_LIMIT
+	elif not (_building_has_sky_lobby(floor_number, 0) and _building_has_sky_lobby(floor_number, 1)):
+		result["reason"] = BRIDGE_NEEDS_SKY_LOBBIES
+	elif not (has_floor(floor_number, gap[0] - 1) and has_floor(floor_number, gap[1] + 1)):
+		result["reason"] = BRIDGE_NEEDS_ENDS
+	if result["reason"] == OK:
+		result["cost"] = (gap[1] - gap[0] + 1) * CatalogueScript.cost(BRIDGE_KIND) * build_pct / 100
+	return result
+
+
+## True when the building (0 first, 1 second) has a sky lobby cell on the floor.
+func _building_has_sky_lobby(floor_number: int, building: int) -> bool:
+	var spans := lobby_spans()
+	if building >= spans.size():
+		return false
+	for column in range(spans[building][0], spans[building][1] + 1):
+		if has_lobby_at(floor_number, column):
+			return true
+	return false
+
+
+## Builds a sky bridge across the gap on floor_number, charging its price. Returns OK or a reason code, changing nothing on a refusal.
+func build_bridge(ledger: LedgerScript, at_tick: int, floor_number: int, stars: int = 5) -> int:
+	var checked := check_bridge(floor_number, stars)
+	if checked["reason"] != OK:
+		return checked["reason"]
+	if ledger.charge(at_tick, checked["cost"], CatalogueScript.IDS.find(BRIDGE_KIND)) != LedgerScript.OK:
+		return SHORT_OF_FUNDS
+	for column in range(checked["x_start"], checked["x_end"] + 1):
+		var index := _cell_index(floor_number, column)
+		_flags[index] = _flags[index] | BUILT | BRIDGE
+	revision += 1
+	return OK
+
+
+## Takes the sky bridge on this cell's floor away, free and with no refund; the cells go back to open ground. People already
+## walking over it finish their stored walk; every new trip is found again without it (#624).
+func remove_bridge(floor_number: int, column: int) -> int:
+	if not has_bridge_at(floor_number, column):
+		return NO_BRIDGE
+	var gap := gap_range()
+	for each in range(gap[0], gap[1] + 1):
+		var index := _cell_index(floor_number, each)
+		_flags[index] = _flags[index] & ~(BUILT | BRIDGE)
+	revision += 1
+	return OK
+
+
 ## Which building a column belongs to: 0 for the first, 1 for the second. The gap splits at its middle; with one
 ## lobby (or none) every column is building 0.
 func building_of(column: int) -> int:
@@ -335,6 +436,9 @@ func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid:
 		return result
 	if not existing.is_empty():
 		height = existing[2]
+		if bridge_count() > 0 and gap_overlaps(x_start, x_end):
+			result["reason"] = BRIDGE_ABOVE
+			return result
 		var refused := _lobby_placement_reason(x_start, x_end, grid)
 		if refused != OK:
 			result["reason"] = refused
@@ -495,7 +599,7 @@ func _has(floor_number: int, column: int, flag: int) -> bool:
 
 
 ## Flat ints for hashing and saving: run count then runs (floor, flag, start, length) in
-## floor, then column order, one flag value per run (bits: 1 built, 2 shaft, 4 lobby).
+## floor, then column order, one flag value per run (bits: 1 built, 2 shaft, 4 lobby, 8 sky bridge).
 func state_ints() -> Array[int]:
 	var runs: Array[int] = []
 	for row in lot.count:
@@ -546,7 +650,7 @@ static func _valid_shape(ints: Array, for_lot: LotScript) -> bool:
 		var flag: int = ints[base + 1]
 		var start: int = ints[base + 2]
 		var length: int = ints[base + 3]
-		if for_lot.row(ints[base]) < 0 or flag < 1 or flag > 7:
+		if for_lot.row(ints[base]) < 0 or flag < 1 or flag > 15:
 			return false
 		if start < 0 or length < 1 or start + length > for_lot.width:
 			return false
