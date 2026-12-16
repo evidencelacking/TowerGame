@@ -47,6 +47,7 @@ extends RefCounted
 ##   67 -> 68  adds "scenario" at rest: no scenario, a free game                  (#583)
 ##   68 -> 69  no layout change: a worker housed in a condo is an ordinary home and work pair; Housing.update re-derives who is housed each day (#83)
 ##   69 -> 70  adds "parcels" at rest: no parcel room has served anyone, no courier yet (#606)
+##   70 -> 71  adds "lot" 0: Classic, the 400-wide lot from B10 to 100 every older tower was built on (#621)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
 const ClockScript := preload("res://scripts/sim/clock.gd")
@@ -171,6 +172,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		69:
 			if not out.has("parcels"):  # idempotent: a save that already has it keeps it
 				out["parcels"] = ParcelsScript.rest_ints()  # no parcel room has served, no courier sent (#606)
+		70:
+			if not out.has("lot"):  # idempotent: a save that already has it keeps it
+				out["lot"] = 0  # Lot.CLASSIC: every tower before #621 stood on the Classic lot
 		_:
 			return {}
 	out["version"] = version + 1

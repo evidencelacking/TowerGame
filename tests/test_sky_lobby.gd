@@ -36,7 +36,7 @@ static func run(check: Callable) -> void:
 	for f: int in [14, 16, 2, 29, 31, 91, 100]:
 		check.call(_lobby(t, f, 100, 109) == FloorsScript.LOBBY_BAD_FLOOR, "floor %d takes no lobby" % f)
 	var funds := t.ledger.balance
-	for f: int in FloorsScript.SKY_LOBBY_FLOORS:
+	for f: int in t.lot.sky_floors:
 		if f > 95:
 			continue
 		check.call(_lobby(t, f, 100, 109) == FloorsScript.OK, "floor %d takes a sky lobby" % f)
