@@ -10,6 +10,7 @@ const GridScript := preload("res://scripts/sim/grid.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const Palette := preload("res://scripts/view/palette.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 
 const FIRE_FIELDS := 3  ## Ints per burning room in Fire.state_ints: room, periods burned, guards arrive tick.
 const FIRE_HEADER := 5  ## Ints before the burning rooms in Fire.state_ints; the fifth is how many rooms burn.
@@ -40,6 +41,12 @@ static func room_rects(tower: Object, room: int) -> Array[Rect2i]:
 	return out
 
 
+## The tick that drives a light's blink, pulse or flicker: frozen at 0 with "Reduce flashing and motion" (#614), so those
+## lights stay steady at every game speed (the sim runs up to 90 ticks a second, which would strobe them).
+static func _pace(tick: int) -> int:
+	return 0 if MotionSettings.is_reduced() else tick
+
+
 ## Fire and smoke in every burning room: flame tongues along the floor that flicker from the tick and grow
 ## the longer the room burns, a scorch over the room, and puffs of smoke rising past its ceiling.
 static func draw_fire(canvas: Object, tower: Object, tick: int) -> void:
@@ -54,7 +61,7 @@ static func draw_fire(canvas: Object, tower: Object, tick: int) -> void:
 			var x := r.position.x + 2
 			var n := 0
 			while x + 3 <= r.end.x - 1:  # x grows by 5 each pass, so this ends
-				var flick := (tick / FRAME_TICKS + n * 3 + (fire["room"] as int)) % 4
+				var flick := (_pace(tick) / FRAME_TICKS + n * 3 + (fire["room"] as int)) % 4
 				var h := height - flick * 2
 				canvas.draw_rect(Rect2i(x, floor_y - h, 3, h), p["red"])
 				canvas.draw_rect(Rect2i(x + 1, floor_y - h + 3, 2, maxi(h - 3, 1)), Color("f08030"))
@@ -175,7 +182,7 @@ static func draw_search(canvas: Object, tower: Object, tick: int) -> void:
 		_guard(canvas, run[1] * VC.CELL_W + 4, now_row + VC.CELL_H - 3, Palette.hue("security"), p)
 	if tower.threat.found(tower.grid, tick):
 		var device_row := VC.floor_to_row(tower.threat.device_floor()) * VC.CELL_H
-		var blink: bool = (tick / 3) % 2 == 0
+		var blink: bool = (_pace(tick) / 3) % 2 == 0
 		canvas.draw_rect(Rect2i(world_w / 2 - 4, device_row + VC.CELL_H - VC.SLAB_H - 9, 9, 7), p["ink"])
 		canvas.draw_rect(Rect2i(world_w / 2 - 2, device_row + VC.CELL_H - VC.SLAB_H - 7, 5, 3), p["red"] if blink else p["gold"])
 
@@ -206,7 +213,7 @@ static func draw_water(canvas: Object, tower: Object, tick: int) -> void:
 	var next: int = tower.pipe.next_floor(tower.grid)
 	var cols: Array[int] = tower.pipe.columns()
 	if next != 0 and not cols.is_empty():
-		var pulse := 0.35 + 0.25 * float((tick / 6) % 2)
+		var pulse := 0.35 + 0.25 * float((_pace(tick) / 6) % 2)
 		var row := VC.floor_to_row(next) * VC.CELL_H
 		var rect := Rect2i(cols[0] * VC.CELL_W, row, (cols[1] - cols[0] + 1) * VC.CELL_W, VC.CELL_H - VC.SLAB_H)
 		canvas.draw_rect(rect, Color(0.35, 0.65, 1.0, pulse * 0.4))
@@ -222,7 +229,7 @@ static func draw_stall(canvas: Object, tower: Object, tick: int) -> void:
 	var kind: String = tower.rooms.kind_of(stalled[0])
 	var width: int = CatalogueScript.field(kind, "width")
 	var rect := Rect2i(tower.rooms.shaft_x(stalled[0]) * VC.CELL_W, VC.floor_to_row(stalled[1]) * VC.CELL_H, width * VC.CELL_W, VC.CELL_H - VC.SLAB_H)
-	var lit: bool = (tick / 4) % 2 == 0
+	var lit: bool = (_pace(tick) / 4) % 2 == 0
 	var colour := Color(1.0, 0.75, 0.1, 0.95) if lit else Color(0.8, 0.2, 0.1, 0.95)
 	canvas.draw_rect(Rect2i(rect.position.x, rect.position.y, rect.size.x, 1), colour)
 	canvas.draw_rect(Rect2i(rect.position.x, rect.end.y - 1, rect.size.x, 1), colour)

@@ -8,6 +8,7 @@ extends CanvasLayer
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const LotScript := preload("res://scripts/sim/lot.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
+const StoryArcsScript := preload("res://scripts/sim/story_arcs.gd")
 const NamesScript := preload("res://scripts/sim/names.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
@@ -196,6 +197,7 @@ static func _floor_name(floor_number: int) -> String:
 static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 	match code:
 		Msg.TENANT_ASKED, Msg.TENANT_MET, Msg.TENANT_MISSED: return tenant_text(code, a, b, name_seed)
+		Msg.STORY_STEP, Msg.STORY_ASKED, Msg.STORY_STALLED, Msg.STORY_ENDED: return StoryArcsScript.text(code, a, b, name_seed)
 		Msg.PURCHASE_REFUSED, Msg.FLOOR_REFUSED, Msg.LOBBY_REFUSED:
 			return "Refused: " + Ghost.reason_text("floors", a)
 		Msg.ROOM_REFUSED, Msg.REPLACE_REFUSED, Msg.STAIRS_REFUSED:
