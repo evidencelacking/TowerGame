@@ -28,14 +28,16 @@ func _ready() -> void:
 		Tutorial.pending = false
 		NewGameSettings.applied = NewGameSettings.DEFAULT_FUNDS if tutorial else NewGameSettings.funds()
 		NewGameSettings.applied_difficulty = Difficulty.DEFAULT if tutorial else NewGameSettings.difficulty()
+		NewGameSettings.applied_custom = [] if tutorial else NewGameSettings.custom_for_build()
+		NewGameSettings.applied_sandbox = false if tutorial else NewGameSettings.sandbox()
 		NewGameSettings.applied_scenario = 0 if tutorial else NewGameSettings.pending_scenario  # a scenario (#583) is picked on the start menu
 		NewGameSettings.pending_scenario = 0
 		var scenario_id := NewGameSettings.applied_scenario
 		if scenario_id != 0:
 			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id)
 			_tower = $Hud/SimDriver.tower
-		elif tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT:
-			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty)
+		elif tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox:
+			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty, NewGameSettings.applied_custom, NewGameSettings.applied_sandbox)
 			_tower = $Hud/SimDriver.tower
 		# Demo content until building commands exist (refs #6).
 		for i in range(0 if tutorial or scenario_id != 0 else 20):

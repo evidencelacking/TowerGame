@@ -12,6 +12,7 @@ var driver: Driver = null
 var save_menu: SaveMenu = null
 var continue_button: Button
 var _scenario_panel: Control = null
+var _setup_panel: Control = null  ## The New Game screen (#639), rebuilt on each open so it shows the saved choices.
 
 
 func _init() -> void:
@@ -57,8 +58,12 @@ func _add(column: VBoxContainer, node_name: String, text: String, action: Callab
 	return button
 
 
+## New game opens the setup screen (#639); its Start builds the tower with the choices made there.
 func new_game() -> void:
-	_start(false)
+	if _setup_panel != null:
+		_setup_panel.queue_free()
+	_setup_panel = NewGameScreen.build(func() -> void: _start(false), func() -> void: _setup_panel.visible = false)
+	add_child(_setup_panel)
 
 
 ## The scenario list (#583): one button per scenario with its goal, time limit and limits. A pick rebuilds the scene
@@ -92,7 +97,7 @@ func new_demo() -> void:
 func _start(want_demo: bool) -> void:
 	# A new game takes the starting funds chosen in Settings (#248); the tower is built with them at scene
 	# start, so a changed setting rebuilds the scene (the mode stays).
-	var funds_moved: bool = not want_demo and (NewGameSettings.funds() != NewGameSettings.applied or NewGameSettings.difficulty() != NewGameSettings.applied_difficulty or NewGameSettings.applied_scenario != 0)
+	var funds_moved: bool = not want_demo and (NewGameSettings.funds() != NewGameSettings.applied or NewGameSettings.difficulty() != NewGameSettings.applied_difficulty or NewGameSettings.custom_for_build() != NewGameSettings.applied_custom or NewGameSettings.sandbox() != NewGameSettings.applied_sandbox or NewGameSettings.applied_scenario != 0)
 	if want_demo != DemoMode.active() or funds_moved:
 		DemoMode.forced = want_demo
 		get_tree().reload_current_scene()

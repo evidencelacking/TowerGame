@@ -107,6 +107,9 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
+		71:
+			out.erase("custom")  # #639
+			out.erase("sandbox")
 		70:
 			out.erase("parcels")  # #606
 		68:

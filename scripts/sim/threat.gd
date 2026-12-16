@@ -43,6 +43,7 @@ const BLAST_FLOORS := 2  ## Floors destroyed above and below the device's floor.
 
 var population: int = 0  ## People in the tower, set by Tower on each Events roll tick (derived, not saved).
 var started: bool = false  ## True for the tick a threat notice came (derived, not saved): Tower notes the mood shock then.
+var enabled: bool = true  ## Custom toggle (#639): off, no threat arrives. Set by Tower, not saved.
 var chance_pct: int = 100  ## Difficulty (#380): percent of the threat chance. Set by Tower, not saved.
 var cost_pct: int = 100  ## Difficulty (#380): percent of the ransom. Set by Tower, not saved.
 var _rooms: Rooms
@@ -81,7 +82,7 @@ func kind() -> Dictionary:
 
 
 func _gate() -> int:
-	return chance(_rooms, population, _active != 0) * chance_pct / 100
+	return chance(_rooms, population, _active != 0) * chance_pct / 100 if enabled else 0
 
 
 ## The chance per morning roll: none under 3,000 people, without an office or while a threat runs;

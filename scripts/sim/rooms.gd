@@ -171,6 +171,8 @@ var _queue_ids: Dictionary = {}  # person id -> true for everyone in _queue (a p
 var alighted: Array = []  # [person id, floor] of recent alighters until #95 takes them with take_alighted()
 ## Set by Tower so an express shaft can tell which floors are lobbies (its only stops above ground).
 var floors: FloorsScript = null
+## Percent of every build price (difficulty, #639). Not saved: Tower sets it.
+var build_pct: int = 100
 ## The running scenario (#583), set by Tower: its limits refuse placements. Null in a bare Rooms (tests), which means no limits.
 var scenario: ScenarioScript = null
 var _schedules: Dictionary = {}  # shaft id -> SCHEDULE_INTS ints (slot * SCHEDULE_FIELDS + MODE, RESPONSE, WAIT); absent = all defaults
@@ -224,6 +226,11 @@ func kind_of(id: int) -> String:
 ## Checks a placement without changing anything. Returns {"reason", "cost", "floor_units"}:
 ## cost is the room price plus the missing floor units; floor_units is how many it would build.
 ## The placement ghost (#13) uses this. kind is a catalogue id such as "office".
+## A build price at the difficulty percent (#639). Exact at 100.
+func _built(amount: int) -> int:
+	return amount * build_pct / 100
+
+
 func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5, skip_id: int = -1) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
 	if not PLACEABLE.has(kind):
@@ -327,7 +334,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	elif supported < new_units:
 		result["reason"] = OVERHANG
 	result["floor_units"] = new_units
-	result["cost"] = CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = _built(CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	return result
 
 
@@ -472,7 +479,7 @@ func _check_place_tall(grid: GridScript, floors: FloorsScript, kind: String, flo
 			elif not underground and floors.has_floor(floor_number - 1, column):
 				lower_supported += 1  # above ground the lower floor rests on the floor below it
 	result["floor_units"] = new_units
-	result["cost"] = CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = _built(CatalogueScript.cost(kind) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	if underground:
 		if upper_new > 0 and upper_supported == 0:
 			result["reason"] = NOTHING_BELOW
@@ -817,7 +824,7 @@ func _check_place_link(grid: GridScript, floors: FloorsScript, kind: String, flo
 	if _stairs_and_escalators() >= int(CatalogueScript.field(kind, "limit")):
 		result["reason"] = STAIRS_LIMIT
 		return result
-	result["cost"] = CatalogueScript.cost(kind)
+	result["cost"] = _built(CatalogueScript.cost(kind))
 	return result
 
 
@@ -999,7 +1006,7 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 				result["reason"] = NO_FLOOR_FOR_SHAFT
 				return result
 	result["floor_units"] = new_units
-	result["cost"] = (CatalogueScript.cost(kind) if priced else 0) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = _built((CatalogueScript.cost(kind) if priced else 0) + new_units * CatalogueScript.FLOOR_COST_PER_UNIT)
 	return result
 
 
@@ -1209,7 +1216,7 @@ func add_car(ledger: LedgerScript, at_tick: int, stars: int, shaft_id: int, home
 	if not is_stop(shaft_id, home):
 		return BAD_HOME_FLOOR
 	var car_index: int = CatalogueScript.IDS.find(shaft_kind.replace("_shaft", "_car"))
-	if ledger.charge(at_tick, int(CatalogueScript.field(CatalogueScript.IDS[car_index], "cost")), car_index) != LedgerScript.OK:
+	if ledger.charge(at_tick, _built(int(CatalogueScript.field(CatalogueScript.IDS[car_index], "cost"))), car_index) != LedgerScript.OK:
 		return SHORT_OF_FUNDS
 	_cars.append([shaft_id, home, home, 0, 0, 0, 0, 0, 0])
 	_riders.append([])

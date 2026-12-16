@@ -45,6 +45,8 @@ const LOBBY_MAX_HEIGHT := 3
 const SKY_LOBBY_FLOORS: Array[int] = [15, 30, 45, 60, 75, 90]
 
 ## Bumps on every change, so the view knows when to redraw. Not saved or hashed.
+## Percent of every build price (difficulty, #639). Not saved: Tower sets it.
+var build_pct: int = 100
 var revision: int = 0
 var _flags := PackedByteArray()  # FLOOR_COUNT * WIDTH_UNITS flag bytes
 var _counts: Dictionary = {}  # floor -> span_counts, valid while _counts_revision == revision
@@ -116,7 +118,7 @@ func check_span(floor_number: int, x_start: int, x_end: int) -> Dictionary:
 	elif supported < new_units:
 		result["reason"] = WIDER_THAN_BELOW
 	result["new_units"] = new_units
-	result["cost"] = new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = new_units * CatalogueScript.FLOOR_COST_PER_UNIT * build_pct / 100
 	return result
 
 
@@ -272,7 +274,7 @@ func check_lobby(floor_number: int, x_start: int, x_end: int, height: int, grid:
 		result["reason"] = ALREADY_BUILT
 		return result
 	result["new_units"] = new_units
-	result["cost"] = CatalogueScript.cost("lobby") * new_columns * height + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+	result["cost"] = (CatalogueScript.cost("lobby") * new_columns * height + new_units * CatalogueScript.FLOOR_COST_PER_UNIT) * build_pct / 100
 	return result
 
 
@@ -328,7 +330,7 @@ func _check_sky_lobby(floor_number: int, x_start: int, x_end: int, grid: GridScr
 		result["reason"] = NOTHING_BELOW if supported == 0 else WIDER_THAN_BELOW
 	result["new_units"] = new_units
 	if result["reason"] == OK:
-		result["cost"] = CatalogueScript.cost("lobby") * new_columns + new_units * CatalogueScript.FLOOR_COST_PER_UNIT
+		result["cost"] = (CatalogueScript.cost("lobby") * new_columns + new_units * CatalogueScript.FLOOR_COST_PER_UNIT) * build_pct / 100
 	return result
 
 

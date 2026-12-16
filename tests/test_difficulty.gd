@@ -27,7 +27,7 @@ static func run(check: Callable) -> void:
 		check.call(Difficulty.percent(Difficulty.NORMAL, knob) == 100, "difficulty: Normal leaves %s at 100 percent" % knob)
 	check.call(Difficulty.DEFAULT == Difficulty.NORMAL and TowerSim.new().difficulty == Difficulty.NORMAL, "difficulty: a tower built without a preset is Normal")
 	check.call(Difficulty.scale(1000, Difficulty.EASY, Difficulty.INCOME) == 1200 and Difficulty.scale(1000, Difficulty.HARD, Difficulty.INCOME) == 900, "difficulty: scale is value * percent / 100 in whole numbers")
-	check.call(not Difficulty.is_valid(3) and not Difficulty.is_valid(-1) and not Difficulty.is_valid("1") and Difficulty.is_valid(0), "difficulty: only 0 to 2 are presets")
+	check.call(not Difficulty.is_valid(4) and not Difficulty.is_valid(-1) and not Difficulty.is_valid("1") and Difficulty.is_valid(0), "difficulty: only 0 to 3 are presets")
 
 	var easy := _tower(Difficulty.EASY)
 	var normal := _tower(Difficulty.NORMAL)
@@ -54,7 +54,7 @@ static func run(check: Callable) -> void:
 
 	# Save and load.
 	var saved := hard.save()
-	check.call(saved["version"] == TowerSim.SAVE_VERSION and saved["version"] == 70 and saved["difficulty"] == Difficulty.HARD, "difficulty: the save holds the preset at version 70")
+	check.call(saved["version"] == TowerSim.SAVE_VERSION and saved["version"] == 71 and saved["difficulty"] == Difficulty.HARD, "difficulty: the save holds the preset at version 71")
 	var loaded := TowerSim.new()
 	check.call(loaded.load_state(saved) and loaded.difficulty == Difficulty.HARD, "difficulty: a Hard save loads as Hard")
 	check.call(loaded.fire.cost_pct == 125 and loaded.ledger.income_pct == 90 and loaded.state_hash() == hard.state_hash(), "difficulty: a loaded Hard tower applies its knobs and hashes the same")

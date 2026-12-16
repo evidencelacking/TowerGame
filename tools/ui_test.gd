@@ -354,11 +354,13 @@ func _settings_cases() -> void:
 		(window.find_child("ResetKeys", true, false) as Button).pressed.emit()
 		await _frames(2)
 		reset_ok = KeyBindings.keycode("tool_office") == KEY_O
-		var funds := window.find_child("StartingFunds", true, false) as OptionButton
+		window.close_window()
+		var screen := NewGameScreen.build(func() -> void: pass, func() -> void: pass)  # the starting funds moved here (#639)
+		var funds := screen.find_child("StartingFunds", true, false) as OptionButton
 		funds.select(1)
 		funds.item_selected.emit(1)
 		funds_ok = NewGameSettings.funds() == (NewGameSettings.PRESETS[1] as Array)[1]
-		window.close_window()
+		screen.free()
 	NewGameSettings.set_preset(NewGameSettings.PRESETS.find_custom(func(p: Array) -> bool: return p[1] == was_funds))
 	KeyBindings.reset_and_save()
 	_record("settings.open", "settings", "F10 opens the Settings window and Esc closes it", "-", opened and closed,
