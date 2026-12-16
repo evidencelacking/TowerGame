@@ -32,6 +32,7 @@ const STORE_KINDS: Array[String] = ["retail", "grocery", "fast_food", "restauran
 
 static var bits: int = 0  ## The parts of the tower that exist, as the flags above.
 static var ground_left: int = 0  ## World x of the ground lobby's left edge.
+static var lefts: Array[int] = []  ## World x of every ground lobby's left edge, left to right (#623).
 static var ground_top: int = -1  ## World y of the top of floor 1, or -1 with no lobby.
 static var _held: Array = []
 
@@ -39,7 +40,7 @@ static var _held: Array = []
 ## Rescans the tower when its rooms or lobby changed; returns the flags. Each pass ends: it walks the room ids once.
 static func scan(tower: Tower) -> int:
 	var span := tower.floors.lobby_span()
-	var key: Array = [tower.rooms.layout_revision, tower.rooms.room_count(), span]
+	var key: Array = [tower.rooms.layout_revision, tower.rooms.room_count(), tower.floors.lobby_spans().duplicate(true)]
 	if key == _held:
 		return bits
 	_held = key
@@ -50,8 +51,20 @@ static func scan(tower: Tower) -> int:
 		ground_top = -1
 	else:
 		ground_left = span[0] * VC.CELL_W
+		lefts.clear()
+		for each: Array in tower.floors.lobby_spans():
+			lefts.append(each[0] * VC.CELL_W)
 		ground_top = VC.floor_to_row(1) * VC.CELL_H
 	return bits
+
+
+## World x of the left edge of the lobby a storefront at world x belongs to: the last lobby starting at or before it.
+static func left_for(world_x: int) -> int:
+	var left := ground_left
+	for each: int in lefts:
+		if each <= world_x:
+			left = each
+	return left
 
 
 static func has(flag: int) -> bool:

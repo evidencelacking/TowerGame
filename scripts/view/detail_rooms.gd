@@ -92,7 +92,7 @@ static func draw(canvas: Object, kind: String, rect: Rect2i, hue: Color, lit: bo
 			else:
 				Shops.draw(pen, kind, w, y0, seats, lit, night, id, variant, upper, pal)
 			if Content.is_storefront(kind, rect.position.y):  # a floor-1 shop or eatery is part of the lobby (#560)
-				Lobby.storefront(pen, kind, w, y0, float((Content.ground_left - rect.position.x) * SUB), hue, id)
+				Lobby.storefront(pen, kind, w, y0, float((Content.left_for(rect.position.x) - rect.position.x) * SUB), hue, id)
 
 
 ## Where people stand or sit in a kind's recipe, as the centre of the figure in mock-up pixels from the room's

@@ -82,5 +82,5 @@ func _reachable(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, id: 
 	var run := grid.run_of(id)
 	if run.is_empty():
 		return false
-	var route := RoutesScript.find(floors, rooms, grid, GROUND_FLOOR, entry_x, run[0], run[1])
+	var route := RoutesScript.find(floors, rooms, grid, GROUND_FLOOR, floors.entry_x_for(run[1]), run[0], run[1])  # its own building's lobby (#623); entry_x is the first's
 	return route["reason"] == RoutesScript.OK

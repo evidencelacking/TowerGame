@@ -51,6 +51,11 @@ const FLOOR_TEXT: Dictionary = {
 	FloorsScript.LOBBY_BAD_HEIGHT: "Lobby must be 1 to 3 floors tall",
 	FloorsScript.LOBBY_EXISTS: "The lobby is already built",
 	FloorsScript.LOBBY_GAPPED: "Must touch the existing lobby",
+	FloorsScript.TOO_MANY_BUILDINGS: "A lot holds two buildings at most",
+	FloorsScript.GAP_TOO_NARROW: "Leave at least 24 clear units between the buildings",
+	FloorsScript.BUILDING_TOO_NARROW: "Each building needs a lobby at least 100 units wide",
+	FloorsScript.GAP_NOT_OPEN: "The ground between the buildings must be clear",
+	FloorsScript.IN_GAP: "The ground between the buildings stays open",
 	FloorsScript.SHORT_OF_FUNDS: "Not enough money",
 }
 const ROOM_TEXT: Dictionary = {
@@ -92,6 +97,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.OFF_TOWER: "Runs off the tower's edge",
 	RoomsScript.OVERLAPS_ROOM: "Overlaps another room",
 	RoomsScript.OVERLAPS_LOBBY: "Overlaps the lobby",
+	RoomsScript.IN_GAP: "The ground between the buildings stays open",
 	RoomsScript.OVER_SHAFT: "Over a shaft",
 	RoomsScript.NOTHING_BELOW: "Nothing below to rest on",
 	RoomsScript.OVERHANG: "Too wide for the floor below",

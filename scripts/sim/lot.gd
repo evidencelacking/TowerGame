@@ -38,6 +38,11 @@ func _init(lot_id: int = CLASSIC) -> void:
 		level += SKY_LOBBY_EVERY
 
 
+## True on a lot wide enough for a second building (#623): Wide and Grand.
+func has_two_towers() -> bool:
+	return id == WIDE or id == GRAND
+
+
 static func is_valid(lot_id: Variant) -> bool:
 	return typeof(lot_id) == TYPE_INT and lot_id >= CLASSIC and lot_id <= GRAND
 

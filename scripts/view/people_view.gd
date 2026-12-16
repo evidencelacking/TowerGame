@@ -847,7 +847,8 @@ func _moving_spot(tower: Object, i: int) -> Dictionary:
 	var span: Array = tower.floors.lobby_span()
 	if span.is_empty():
 		return {}
-	var entry: Array[int] = [TripsScript.GROUND_FLOOR, span[0]]
+	var first: Array[int] = [TripsScript.GROUND_FLOOR, span[0]]
+	var entry := TripsScript.entry_near(tower.floors, tower.grid, first, people.trip_from(i), people.goal_room(i))  # its own building's lobby (#623)
 	var from := _spot(tower, people.trip_from(i), entry)
 	var to := _spot(tower, people.goal_room(i), entry)
 	# The trip's own route (#636): which shaft it took hung on the cars waiting when it started, which a route found

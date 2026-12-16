@@ -35,6 +35,7 @@ const STRANDS_SHOPS := 99  ## Removing this floor-1 shop would leave shops besid
 const OFF_TOWER := 23  ## The room runs off the tower's width.
 const OVERLAPS_ROOM := 24  ## Another room is in the way.
 const OVERLAPS_LOBBY := 25  ## The ground lobby is in the way.
+const IN_GAP := 102  ## The open ground between two buildings (#623): no room, stairs, escalator or shaft on floor 1 or above.
 const OVER_SHAFT := 26  ## A shaft is in the way.
 const NOTHING_BELOW := 27  ## No new floor unit has a floor to rest on.
 const OVERHANG := 28  ## Some units rest on a floor, others hang past it.
@@ -334,6 +335,9 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
+	if floor_number > 0 and floors.gap_overlaps(x_left, x_left + width - 1):
+		result["reason"] = IN_GAP
+		return result
 	if kind == Parking.RAMP_KIND:
 		result["reason"] = Parking.check_ramp(self, grid, floors, floor_number, x_left, width)
 	elif Parking.is_space(kind):
@@ -355,7 +359,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		if floors.has_floor(floor_number, column) or kind == "metro":  # the station carries its own floor (#361)
 			continue
 		new_units += 1
-		if floor_number == 1 or floors.has_floor(lot.above(floor_number) if floor_number < 0 else floor_number - 1, column):  # floor 1 rests on the ground; basements rest on the floor above
+		if floor_number == 1 or floors.has_floor(lot.above(floor_number) if floor_number < 0 else floor_number - 1, column) or (floor_number == -1 and floors.gap_overlaps(column, column)):  # floor 1 rests on the ground; basements rest on the floor above
 			supported += 1
 	if floor_number == 1 and not _touches_lobby(grid, floors, x_left, width, skip_id):
 		result["reason"] = NOT_ON_LOBBY
@@ -369,22 +373,26 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 	return result
 
 
-## The columns [left, right] the lobby and the chain of floor-1 shops touching it cover, ignoring room skip_id.
-## Empty when there is no lobby. A floor-1 shop is reached only inside this run (#561).
-func _ground_run(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Array[int] = []) -> Array[int]:
-	var span := floors.lobby_span()
-	var run: Array[int] = []
-	if span.is_empty():
-		return run
-	var left: int = span[0]
-	var right: int = span[1]
-	while right + 1 < lot.width and _is_ground_shop(grid, right + 1, skip_id, extra):
-		right += 1
-	while left > 0 and _is_ground_shop(grid, left - 1, skip_id, extra):
-		left -= 1
-	run.append(left)
-	run.append(right)
-	return run
+## The column runs [left, right], one per building, that a ground lobby and the chain of floor-1 shops touching it cover,
+## ignoring room skip_id. Empty when there is no lobby. A floor-1 shop is reached only inside its run (#561, #623).
+func _ground_runs(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Array[int] = []) -> Array:
+	var runs: Array = []
+	for span: Array in floors.lobby_spans():
+		var left: int = span[0]
+		var right: int = span[1]
+		while right + 1 < lot.width and _is_ground_shop(grid, right + 1, skip_id, extra):
+			right += 1
+		while left > 0 and _is_ground_shop(grid, left - 1, skip_id, extra):
+			left -= 1
+		runs.append([left, right])
+	return runs
+
+
+func _in_runs(runs: Array, column: int) -> bool:
+	for run: Array in runs:
+		if column >= run[0] and column <= run[1]:
+			return true
+	return false
 
 
 func _is_ground_shop(grid: GridScript, column: int, skip_id: int, extra: Array[int] = []) -> bool:
@@ -394,24 +402,26 @@ func _is_ground_shop(grid: GridScript, column: int, skip_id: int, extra: Array[i
 	return id != GridScript.EMPTY and id != skip_id and _kind_of.has(id) and GROUND_KINDS.has(kind_of(id))
 
 
-## True when a floor-1 room at [x_left, x_left + width) touches the lobby or its chain of shops.
+## True when a floor-1 room at [x_left, x_left + width) touches a lobby or its chain of shops.
 func _touches_lobby(grid: GridScript, floors: FloorsScript, x_left: int, width: int, skip_id: int) -> bool:
-	var run := _ground_run(grid, floors, skip_id)
-	return not run.is_empty() and (x_left == run[1] + 1 or x_left + width == run[0])
+	for run: Array in _ground_runs(grid, floors, skip_id):
+		if x_left == run[1] + 1 or x_left + width == run[0]:
+			return true
+	return false
 
 
-## True when taking room `id` away would leave another floor-1 shop outside the lobby's run (#561).
+## True when taking room `id` away would leave another floor-1 shop outside the lobbies' runs (#561).
 func _would_strand(grid: GridScript, floors: FloorsScript, id: int) -> bool:
 	if not _kind_of.has(id) or not GROUND_KINDS.has(kind_of(id)):
 		return false
 	return _strands(grid, floors, id)
 
 
-## True when, with room skip_id gone and a ground shop over `extra` ([x_left, x_left + width), or none), a floor-1 shop lies outside the lobby's run.
+## True when, with room skip_id gone and a ground shop over `extra` ([x_left, x_left + width), or none), a floor-1 shop lies outside every lobby's run.
 func _strands(grid: GridScript, floors: FloorsScript, skip_id: int, extra: Array[int] = []) -> bool:
-	var run := _ground_run(grid, floors, skip_id, extra)
+	var runs := _ground_runs(grid, floors, skip_id, extra)
 	for column in lot.width:
-		if _is_ground_shop(grid, column, skip_id, extra) and (run.is_empty() or column < run[0] or column > run[1]):
+		if _is_ground_shop(grid, column, skip_id, extra) and not _in_runs(runs, column):
 			return true
 	return false
 
@@ -484,6 +494,9 @@ func _check_place_tall(grid: GridScript, floors: FloorsScript, kind: String, flo
 	var width: int = width_of(kind)
 	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
+		return result
+	if maxi(floor_number, upper) > 0 and floors.gap_overlaps(x_left, x_left + width - 1):
+		result["reason"] = IN_GAP
 		return result
 	if _blocked_by_escalator(kind, floor_number, x_left, width) or _blocked_by_escalator(kind, upper, x_left, width):
 		result["reason"] = ESCALATOR_FLOOR
@@ -827,6 +840,9 @@ func _check_place_link(grid: GridScript, floors: FloorsScript, kind: String, flo
 	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
+	if maxi(floor_number, upper) > 0 and floors.gap_overlaps(x_left, x_left + width - 1):
+		result["reason"] = IN_GAP  # stairs and escalators belong to one building: none across the gap (#623)
+		return result
 	for column in range(x_left, x_left + width):
 		for level: int in [floor_number, upper]:
 			if floors.has_shaft(level, column):
@@ -996,6 +1012,9 @@ func check_place_shaft(grid: GridScript, floors: FloorsScript, kind: String, bot
 	var width: int = width_of(kind)
 	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
+		return result
+	if maxi(bottom, top) > 0 and floors.gap_overlaps(x_left, x_left + width - 1):
+		result["reason"] = IN_GAP  # a shaft belongs to one building: none in the gap (#623)
 		return result
 	var stops: Array[int] = []
 	var level := bottom

@@ -543,12 +543,13 @@ func refresh_reach() -> void:
 		for id: int in was_cut_off:
 			rooms.note_changed(id)
 		return
-	var entry_x := floors.lobby_span()[0]
-	var map := RoutesScript.reach_map(floors, rooms, grid, TenancyScript.GROUND_FLOOR, entry_x)  # one search for every room (#415)
+	var maps: Array = []  # one search per building's lobby, for every room (#415, #623)
+	for span: Array in floors.lobby_spans():
+		maps.append(RoutesScript.reach_map(floors, rooms, grid, TenancyScript.GROUND_FLOOR, span[0]))
 	for id in rooms.room_ids():
 		if RoomsScript.needs_route(rooms.kind_of(id)) and not rooms.is_charred(id):
 			var run := grid.run_of(id)
-			if run.is_empty() or not RoutesScript.map_reaches(floors, map, run[0], run[1]):
+			if run.is_empty() or not RoutesScript.map_reaches(floors, maps[mini(floors.building_of(run[1]), maps.size() - 1)], run[0], run[1]):
 				rooms.cut_off[id] = true
 	for id: int in was_cut_off:  # a room that was cut off and is not now, or the other way round, looks different (#529)
 		if not rooms.cut_off.has(id):

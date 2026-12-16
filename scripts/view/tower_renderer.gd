@@ -34,6 +34,8 @@ const ParadeLayer := preload("res://scripts/view/parade_layer.gd")
 ## numbers, so a native pixel is always a whole number of screen pixels. Sky and ground are flat
 ## rectangles drawn directly. Reads the Tower read-only; never mutates sim state.
 
+const GAP_LAWN_H: int = 6  ## Pixels of lawn on the ground line in the open gap between two buildings (#623).
+const GAP_POST_H: int = 8  ## ...and of the fence posts standing on it.
 const MARGIN: int = 4000  ## Sky and ground extend this far past the tower, in pixels.
 const IN_USE_CHECK_TICKS: int = 6  ## How often the set of rooms in use is compared; a change redraws the static layer.
 const STATIC_REFRESH_TICKS: int = 60  ## Redraw even when nothing moved, so sim state (dirty, vacant) shows within this.
@@ -144,6 +146,7 @@ var _frame_pieces: Array[Piece] = []
 var _room_pieces: Dictionary = {}  ## Key -> Piece, for the rooms and suites in the layout.
 var _next_uid: int = 1
 var _repair_frame: int = 0
+var _gap_seen: Array[int] = []  ## The gap the lawn was last drawn for (#623).
 var _synced_once: bool = false  ## False until the first layout is in: loading a tower is background work, not the player's action.
 var _urgent_rects: Array[Rect2i] = []  ## Where the layout just changed (floors, links, shafts); the frame pieces' tiles there are urgent.
 var _seen_floors: Dictionary = {}  ## The floors, links and shafts as they were at the last layout change, to find what changed.
@@ -452,8 +455,7 @@ func _sync_pieces(layout: bool = false) -> void:
 		_apply_wanted(index, _floor_specs(list), list, tenants_now)
 	var extra: Dictionary = {}
 	var content := LobbyContent.scan(tower)  # what the lobbies show of the tower (#560): a change remakes their pieces
-	var span := tower.floors.lobby_span()
-	if not span.is_empty():  # the lobby: one piece, or in Detailed slices side by side (#346)
+	for span: Array in tower.floors.lobby_spans():  # each building's lobby: one piece, or in Detailed slices side by side (#346, #623)
 		var lobby := Rect2i(span[0] * VC.CELL_W, VC.floor_to_row(span[2]) * VC.CELL_H, (span[1] - span[0] + 1) * VC.CELL_W, span[2] * VC.CELL_H)
 		var slice := LOBBY_SLICE if GraphicsStyle.current().density() > 1 else lobby.size.x
 		var from := lobby.position.x
@@ -461,6 +463,10 @@ func _sync_pieces(layout: bool = false) -> void:
 			var to := mini(from + slice, lobby.end.x)
 			extra["lobby_%d_%d_%d_%d_%d" % [from, to, lobby.position.y, lobby.size.y, content]] = [Rect2i(from, lobby.position.y, to - from, lobby.size.y), [], "lobby"]
 			from = to
+	var gap := tower.floors.gap_range()
+	if gap != _gap_seen:  # the open ground between two buildings is drawn by _draw (#623)
+		_gap_seen = gap
+		queue_redraw()
 	if GraphicsStyle.current().density() > 1:  # sky lobbies (#357): Detailed only, each run of lobby cells in slices
 		_want_sky_lobbies(extra)
 	_apply_wanted(-1, extra, [], 0)
@@ -1354,6 +1360,24 @@ func _draw() -> void:
 	GraphicsStyle.current().sky(self, p, minute, left, world.position.y - MARGIN, width, ground_y, world.size.x)
 	draw_rect(Rect2i(left, ground_y, width, world.size.y - ground_y + MARGIN), p["earth"])
 	draw_rect(Rect2i(left, ground_y, width, 3), p["ground"])
+	_draw_gap_ground(p, ground_y)
+
+
+## The open ground between two buildings (#623): a lawn on the ground line with a low fence post at every few cells, so
+## it reads as land kept clear (a sky bridge, #624, will one day cross it).
+func _draw_gap_ground(p: Dictionary, ground_y: int) -> void:
+	var gap := tower.floors.gap_range() if tower != null else ([] as Array[int])
+	if gap.is_empty():
+		return
+	var lawn: Color = (p["ground"] as Color).lightened(0.15)
+	var x0 := gap[0] * VC.CELL_W
+	var x1 := (gap[1] + 1) * VC.CELL_W
+	draw_rect(Rect2i(x0, ground_y - GAP_LAWN_H, x1 - x0, GAP_LAWN_H), lawn)
+	draw_rect(Rect2i(x0, ground_y - GAP_LAWN_H, x1 - x0, 1), (p["ground"] as Color).lightened(0.35))
+	var post := x0 + VC.CELL_W
+	while post < x1:
+		draw_rect(Rect2i(post, ground_y - GAP_LAWN_H - GAP_POST_H, 2, GAP_POST_H + GAP_LAWN_H), (p["wall"] as Color).lightened(0.2))
+		post += 4 * VC.CELL_W
 
 
 ## A dim wall behind every built floor unit, so an empty floor reads as an empty box in the cutaway.
@@ -1379,23 +1403,22 @@ func _draw_floors(canvas: CanvasItem) -> void:
 
 ## The ground lobby over floors 1 to its height, with the lobby recipe on its bottom floor.
 func _draw_lobby(canvas: CanvasItem) -> void:
-	var span := tower.floors.lobby_span()
-	if span.is_empty():
-		return
-	var rect := Rect2i(span[0] * VC.CELL_W, VC.floor_to_row(span[2]) * VC.CELL_H, (span[1] - span[0] + 1) * VC.CELL_W, span[2] * VC.CELL_H)
-	GraphicsStyle.current().recipe(canvas, "lobby", rect, Palette.hue("lobby"), true)
+	for span: Array in tower.floors.lobby_spans():
+		var rect := Rect2i(span[0] * VC.CELL_W, VC.floor_to_row(span[2]) * VC.CELL_H, (span[1] - span[0] + 1) * VC.CELL_W, span[2] * VC.CELL_H)
+		GraphicsStyle.current().recipe(canvas, "lobby", rect, Palette.hue("lobby"), true)
 
 
 ## One slice of the lobby: the whole lobby recipe confined to the slice's x range, so slices side by side are
 ## the one picture, and a slice costs only its share.
 func _paint_lobby_slice(canvas: CanvasItem, slice: Rect2i) -> void:
-	var span := tower.floors.lobby_span()
-	if span.is_empty():
+	for span: Array in tower.floors.lobby_spans():  # the building the slice belongs to (#623)
+		var rect := Rect2i(span[0] * VC.CELL_W, VC.floor_to_row(span[2]) * VC.CELL_H, (span[1] - span[0] + 1) * VC.CELL_W, span[2] * VC.CELL_H)
+		if slice.position.x < rect.position.x or slice.end.x > rect.end.x:
+			continue
+		DetailRooms.window = Vector2i(slice.position.x, slice.end.x) if slice.size.x < rect.size.x else Vector2i.ZERO
+		GraphicsStyle.current().recipe(canvas, "lobby", rect, Palette.hue("lobby"), true)
+		DetailRooms.window = Vector2i.ZERO
 		return
-	var rect := Rect2i(span[0] * VC.CELL_W, VC.floor_to_row(span[2]) * VC.CELL_H, (span[1] - span[0] + 1) * VC.CELL_W, span[2] * VC.CELL_H)
-	DetailRooms.window = Vector2i(slice.position.x, slice.end.x) if slice.size.x < rect.size.x else Vector2i.ZERO
-	GraphicsStyle.current().recipe(canvas, "lobby", rect, Palette.hue("lobby"), true)
-	DetailRooms.window = Vector2i.ZERO
 
 
 ## Adds a slice piece to `wanted` for every run of lobby cells on every sky lobby floor. A piece's runs hold
