@@ -63,7 +63,8 @@ func bind(ghost: PlacementGhost, camera: TowerCamera, tip: HoverTip) -> void:
 	_cancel.custom_minimum_size = Vector2(96, 48)
 	_cancel.pressed.connect(cancel)
 	_box.add_child(_cancel)
-	get_tree().node_added.connect(TouchSettings.apply)
+	if not get_tree().node_added.is_connected(TouchSettings.apply):  # a second main scene in one process must not connect twice
+		get_tree().node_added.connect(TouchSettings.apply)
 	TouchSettings.apply_tree(get_tree().root)
 
 
