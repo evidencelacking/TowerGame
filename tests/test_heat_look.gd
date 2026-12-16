@@ -53,7 +53,7 @@ static func run(check: Callable) -> void:
 	check.call(legend.visible and legend.get_node("Swatches").visible and not legend.get_node("Bar").visible and chips.size() == 6, "heat: the grade legend is three swatches with their letters")
 	check.call((chips[1] as Label).text == "A" and (chips[3] as Label).text == "B" and (chips[5] as Label).text == "C", "heat: the grade swatches read A, B, C")
 	Look.refresh_legend(legend, Look.HOTEL)
-	check.call(legend.get_node("Swatches").get_child_count() == 8 and (legend.get_node("Swatches").get_child(7) as Label).text == "Pests", "heat: the hotel legend names occupied, vacant, dirty and pests")
+	check.call(legend.get_node("Swatches").get_child_count() == 8 and (legend.get_node("Swatches").get_child(7) as Label).text == "P Pests", "heat: the hotel legend names occupied, vacant, dirty and pests")
 	Look.refresh_legend(legend, Look.RENT)
 	check.call(legend.get_node("Swatches").get_child_count() == 8, "heat: the rent legend has four swatches")
 	Look.refresh_legend(legend, Look.INCOME)
@@ -79,7 +79,7 @@ static func _colours(check: Callable) -> void:
 	check.call(Look.grade_colour(GradesScript.GRADE_NONE).a == 0.0, "heat: an ungraded room has no colour")
 	check.call(Look.rent_colour(0).b > Look.rent_colour(0).r and Look.rent_colour(3).r > Look.rent_colour(3).b, "heat: the lowest rent is blue and the highest red")
 	check.call(Look.rent_colour(-5).is_equal_approx(Look.rent_colour(0)) and Look.rent_colour(9).is_equal_approx(Look.rent_colour(3)), "heat: rent levels out of range are clamped")
-	for set_colours: Array in [Look.RENT_COLOURS, Look.GRADE_COLOURS, Look.HOTEL_COLOURS]:
+	for set_colours: Array in [Look.CV.PALETTES[0]["rent"], Look.CV.PALETTES[0]["grade"], Look.CV.PALETTES[0]["hotel"]]:
 		var distinct := true
 		for i: int in set_colours.size():
 			for j: int in range(i + 1, set_colours.size()):
