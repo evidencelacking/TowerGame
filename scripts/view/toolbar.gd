@@ -74,6 +74,8 @@ const HOTKEYS: Dictionary = {"lobby": "tool_lobby", "floor": "tool_floor", "stai
 	"office": "tool_office", "condo": "tool_condo", "local_shaft": "tool_shaft", "local_car": "tool_car",
 	Ghost.BULLDOZE: "tool_bulldoze", Ghost.REPLACE: "tool_replace"}
 
+var _categories: Array = CATEGORIES.duplicate()  ## CATEGORIES, plus the Mods category once mods add kinds (#627).
+var _row_box: Control = null
 var ghost: PlacementGhost = null
 var _bar: PanelContainer
 var _submenu: PanelContainer
@@ -110,6 +112,40 @@ func refresh_key_labels() -> void:
 	_shown_tool = "?"  # forces _refresh() on the next frame, which rewrites the item labels
 
 
+
+## Builds the button and item list of category c (an index into _categories).
+func _add_category(c: int) -> void:
+	var button := Button.new()
+	button.text = _categories[c][0]
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(_on_category_pressed.bind(c))
+	_row_box.add_child(button)
+	_category_buttons.append(button)
+	var list := VBoxContainer.new()
+	list.visible = false
+	_submenu.add_child(list)
+	_category_lists.append(list)
+	for id: String in _categories[c][1]:
+		var item := Button.new()
+		item.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		item.focus_mode = Control.FOCUS_NONE
+		item.pressed.connect(select.bind(id))
+		list.add_child(item)
+		_item_buttons[id] = item
+
+
+## Adds a Mods category holding the kinds user mods added (#627). main.gd calls it after the mods are active, which is
+## after this node's _ready; it does nothing when no mod added a kind or the category exists.
+func add_mod_category() -> void:
+	var kinds: Array[String] = CatalogueScript.mod_kinds()
+	if kinds.is_empty() or _row_box == null or _categories.size() > CATEGORIES.size():
+		return
+	_categories.append(["Mods", kinds.duplicate()])
+	_add_category(_categories.size() - 1)
+	_shown_tool = "?"  # forces _refresh() on the next frame, which labels the new items
+
+
 func _ready() -> void:
 	layer = 6  # above the room and elevator windows (5): a taller, wrapped bar lifts its menus into their way (#653)
 	add_to_group("key_labels")
@@ -138,25 +174,9 @@ func _ready() -> void:
 	_look_row = HBoxContainer.new()
 	_look_row.add_theme_constant_override("separation", 4)
 	_look_strip.add_child(_look_row)
-	for c in CATEGORIES.size():
-		var button := Button.new()
-		button.text = CATEGORIES[c][0]
-		button.toggle_mode = true
-		button.focus_mode = Control.FOCUS_NONE
-		button.pressed.connect(_on_category_pressed.bind(c))
-		row.add_child(button)
-		_category_buttons.append(button)
-		var list := VBoxContainer.new()
-		list.visible = false
-		_submenu.add_child(list)
-		_category_lists.append(list)
-		for id: String in CATEGORIES[c][1]:
-			var item := Button.new()
-			item.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			item.focus_mode = Control.FOCUS_NONE
-			item.pressed.connect(select.bind(id))
-			list.add_child(item)
-			_item_buttons[id] = item
+	_row_box = row
+	for c in _categories.size():
+		_add_category(c)
 	TransportLook.load_setting()
 	ViewSettings.load_settings()
 	ColourVision.load_setting()
@@ -361,11 +381,11 @@ func open_category() -> int:
 ## Keyboard (#613): opens the menu on the next (step 1) or previous (step -1) category, wrapping. From
 ## closed it starts at the active tool's category, or the first (last going back).
 func cycle_category(step: int) -> void:
-	var count := CATEGORIES.size()
+	var count := _categories.size()
 	if _open_category < 0:
 		var current := -1
 		for c in count:
-			if ghost != null and (CATEGORIES[c][1] as Array).has(ghost.tool):
+			if ghost != null and (_categories[c][1] as Array).has(ghost.tool):
 				current = c
 		_open_category = current if current >= 0 else (0 if step > 0 else count - 1)
 	else:
@@ -395,7 +415,7 @@ func set_pad_slot(slot: int) -> void:
 func pick_in_open(index: int) -> bool:
 	if ghost == null or _open_category < 0:
 		return false
-	var items: Array = CATEGORIES[_open_category][1]
+	var items: Array = _categories[_open_category][1]
 	if index < 0 or index >= items.size():
 		return false
 	var id: String = items[index]
@@ -416,17 +436,17 @@ func _refresh() -> void:
 	var star_rating: int = ghost.stars if ghost != null else TowerSim.START_STARS
 	_shown_stars = star_rating
 	_shown_tool = ghost.tool if ghost != null else ""
-	for c in CATEGORIES.size():
+	for c in _categories.size():
 		_category_buttons[c].set_pressed_no_signal(c == _open_category)
 		var has_new := false
-		for id: String in CATEGORIES[c][1]:
+		for id: String in _categories[c][1]:
 			has_new = has_new or _new_items.has(id)
-		_category_buttons[c].text = CATEGORIES[c][0] + (" *" if has_new else "")
+		_category_buttons[c].text = _categories[c][0] + (" *" if has_new else "")
 		_category_lists[c].visible = c == _open_category
-		for id: String in CATEGORIES[c][1]:
+		for id: String in _categories[c][1]:
 			var item: Button = _item_buttons[id]
 			var state := item_state(id, star_rating)
-			var slot: int = (CATEGORIES[c][1] as Array).find(id)
+			var slot: int = (_categories[c][1] as Array).find(id)
 			var number := ("%s  " % KeyBindings.key_name("build_pick_%d" % (slot + 1)) if c == _open_category and slot < KeyBindings.PICK_COUNT else "")
 			item.text = ("> " if c == _open_category and slot == pad_slot else "") + number + state["text"] + ("  NEW" if _new_items.has(id) else "")
 			item.disabled = not state["enabled"]

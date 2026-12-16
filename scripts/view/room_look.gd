@@ -178,7 +178,8 @@ static func describe(tower: Tower, room_id: int, broken: Variant = null, workers
 			color = IDLE_TINT
 		BROKEN, DEGRADED:
 			color = color.darkened(0.35)
-	var out := {"kind": kind, "state": state, "color": color, "fill": facts[1], "empty": facts[2], "cut_off": facts[3]}
+	# "kind" is the kind it was built as, so a mod kind (#627) draws its own recipe; every rule above used its base kind.
+	var out := {"kind": tower.rooms.own_kind_of(id), "state": state, "color": color, "fill": facts[1], "empty": facts[2], "cut_off": facts[3]}
 	if kind == PoolLifeScript.KIND:
 		out.merge(_pool_life(tower, id))
 	return out

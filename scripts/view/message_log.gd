@@ -248,7 +248,7 @@ static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 		Msg.WEDDING_SET: return "The cathedral is ready: a wedding is set for quarter %d of year %d, at midday on the weekend" % [a, b]
 		Msg.WEDDING_CALLED_OFF: return "The wedding was called off (%s). It will be tried again next weekend" % ("a fire in the tower" if a == 0 else "the cathedral is cut off or burned")
 		Msg.WEDDING_FAILED: return "Only %d of the %d guests needed made it to the wedding. Clear the lobby and the lifts to the top; it will be tried again next weekend" % [a, b]
-		Msg.WEDDING_DONE: return "The cathedral bells ring: %d guests saw the wedding. Your tower has reached the top rank%s%s" % [a, _lot_label(b >> 1), " (cheats were used)" if b & 1 == 1 else ""]
+		Msg.WEDDING_DONE: return "The cathedral bells ring: %d guests saw the wedding. Your tower has reached the top rank%s%s" % [a, _lot_label((b >> 1) & 511), (" (cheats were used)" if b & 1 == 1 else "") + (" (modded)" if b & 1024 != 0 else "")]
 		Msg.DISTRICT_FORMED: return "A district has formed: %s, %d rooms that lift each other" % [DistrictsScript.name_of(a), b]
 		Msg.DISTRICT_BROKEN: return "%s has broken up: its rooms no longer hold together" % DistrictsScript.name_of(a)
 		Msg.NYE_SKIPPED: return "No New Year's crowd: the city wants %s" % _nye_wants(a, b)

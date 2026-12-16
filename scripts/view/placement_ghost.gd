@@ -156,7 +156,7 @@ func set_tower(value: TowerSim) -> void:
 func set_tool(value: String) -> void:
 	tool = value
 	_drag = DragScript.new(DragScript.Axis.HORIZONTAL if is_span_tool(value) else DragScript.Axis.VERTICAL)
-	if value in RoomsScript.PLACEABLE:
+	if RoomsScript.is_placeable(value):
 		last_room = value
 	build_cursor.extent = 0
 	_last_key = []
@@ -164,7 +164,7 @@ func set_tool(value: String) -> void:
 
 ## True for every tool the sim can build today (the rest show in the toolbar but cannot be picked).
 static func is_buildable(tool_id: String) -> bool:
-	return tool_id in [BULLDOZE, REPLACE, STAIRS, ESCALATOR, "lobby", "floor"] or tool_id in RoomsScript.PLACEABLE \
+	return tool_id in [BULLDOZE, REPLACE, STAIRS, ESCALATOR, "lobby", "floor"] or RoomsScript.is_placeable(tool_id) \
 		or ElevatorTools.handles(tool_id)
 
 
@@ -269,7 +269,7 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 			AutoFill.apply(t, out, levels, x_left, out["width"])
 			if not out["valid"]:
 				out["text"] = reason_text("rooms", RoomsScript.SHORT_OF_FUNDS)
-			elif RoomsScript.PLACEABLE.has(tool_id):  ## Synergies (#293): what the neighbours gain or lose.
+			elif RoomsScript.is_placeable(tool_id):  ## Synergies (#293): what the neighbours gain or lose.
 				var effects: Array[String] = []
 				for entry: Dictionary in SynergyScript.preview_at(t.grid, t.rooms, tool_id, floor_number, x_left):
 					effects.append(SynergyScript.text_of(entry))

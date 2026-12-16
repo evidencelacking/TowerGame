@@ -66,7 +66,7 @@ func level_of(room: int) -> int:
 
 ## Dollars per quarter at the room's level, or 0 if the room is not rentable.
 func rent_of(rooms: RoomsScript, room: int) -> int:
-	var rents: Array = CatalogueScript.row(rooms.kind_of(room)).get("rent", [])
+	var rents: Array = CatalogueScript.row(rooms.own_kind_of(room)).get("rent", [])
 	if rents.is_empty():
 		return 0
 	return rents[level_of(room)]

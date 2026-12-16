@@ -83,8 +83,9 @@ static func load_text(text: String, label: String = "text") -> Dictionary:
 	return result
 
 
-static func parse(cfg: ConfigFile, path: String) -> Dictionary:
-	var errors: Array[String] = []
+## The sections of a parsed file as {"ids": Array[String], "rows": Dictionary}, rows still in file form (names, not the
+## mapped integers). Mods (#627) merge into these before the whole catalogue is checked.
+static func raw(cfg: ConfigFile) -> Dictionary:
 	var ids: Array[String] = []
 	var rows: Dictionary = {}
 	for section: String in cfg.get_sections():
@@ -93,6 +94,26 @@ static func parse(cfg: ConfigFile, path: String) -> Dictionary:
 		for key: String in cfg.get_section_keys(section):
 			row[key] = cfg.get_value(section, key)
 		rows[section] = row
+	return {"ids": ids, "rows": rows}
+
+
+## Checks and maps raw rows (see raw): returns the same shape as parse. Also the entry point for a modded catalogue.
+static func check_raw(ids: Array[String], rows: Dictionary, path: String) -> Dictionary:
+	var errors: Array[String] = []
+	for id: String in ids:
+		_check_row(path, id, rows[id], ids, errors)
+	var mapped: Dictionary = {}
+	if errors.is_empty():
+		for id: String in ids:
+			mapped[id] = _mapped(rows[id])
+	return {"ids": ids, "rows": mapped if errors.is_empty() else rows, "errors": errors}
+
+
+static func parse(cfg: ConfigFile, path: String) -> Dictionary:
+	var errors: Array[String] = []
+	var found := raw(cfg)
+	var ids: Array[String] = found["ids"]
+	var rows: Dictionary = found["rows"]
 	for id: String in ids:
 		_check_row(path, id, rows[id], ids, errors)
 	if errors.is_empty():

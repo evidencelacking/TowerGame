@@ -4,6 +4,7 @@ extends Node
 const ViewSettingsScript := preload("res://scripts/view/view_settings.gd")
 const LotScript := preload("res://scripts/sim/lot.gd")
 const SKY := Color(0.53, 0.78, 0.95)
+const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
 ## The tower the HUD's SimDriver steps: the view must draw this one, not a copy.
 @onready var _tower: Tower = $Hud/SimDriver.tower
@@ -14,6 +15,12 @@ func _ready() -> void:
 	UiSkin.apply(ViewSettingsScript.detailed_graphics)  # the toolbar's _ready has loaded the saved setting
 	var demo := DemoMode.active()
 	var tutorial := false
+	# User mods (#627) become the active catalogue before any tower is built; the demo and the tutorial stay built-in.
+	ModSettings.live = NewGameSettings.persist  # false in tests and captures, which never read the player's mods
+	if demo or Tutorial.pending:
+		ModSettings.restore({})
+	else:
+		ModSettings.activate()
 	if demo:
 		# Demo mode (#262): a fresh tower with a huge balance, the top rating, everything unlocked.
 		# The driver and HUD read the driver's tower, so swap it in before anything binds to it.
@@ -38,7 +45,7 @@ func _ready() -> void:
 		if scenario_id != 0:
 			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id)
 			_tower = $Hud/SimDriver.tower
-		elif tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox or NewGameSettings.applied_lot != LotScript.CLASSIC:
+		elif tutorial or CatalogueScript.is_modded() or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox or NewGameSettings.applied_lot != LotScript.CLASSIC:
 			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty, NewGameSettings.applied_lot, NewGameSettings.applied_custom, NewGameSettings.applied_sandbox)
 			_tower = $Hud/SimDriver.tower
 		# Demo content until building commands exist (refs #6).
@@ -65,6 +72,7 @@ func _ready() -> void:
 	($PlacementGhost as PlacementGhost).set_tower(_tower)
 	($MessageLog as MessageLog).set_tower(_tower)
 	($Toolbar as Toolbar).bind($PlacementGhost as PlacementGhost)
+	($Toolbar as Toolbar).add_mod_category()  # kinds user mods added (#627)
 	var banner := CanvasLayer.new()
 	banner.set_script(preload("res://scripts/view/promotion_banner.gd"))
 	banner.name = "PromotionBanner"

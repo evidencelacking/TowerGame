@@ -74,7 +74,9 @@ const HOSPITAL_REACH := 6  ## Floors within which a hospital room finds the room
 
 ## Room id order, for stable iteration: the section order of data/rooms.cfg. Saves store indices into it, so new kinds
 ## are appended last. Loaded once, on first use.
-static var IDS: Array[String] = Data.ids()
+## User mods (#627) append their kinds after the built-ins, in mod-name order, so no built-in index ever moves.
+static var IDS: Array[String] = Data.ids().duplicate()
+static var _builtin_count: int = IDS.size()
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
 ## specially (sale, refund, mood, grocery, synergy, families) asks is_condo, so every size gets the same rules.
@@ -92,6 +94,92 @@ const PENTHOUSE_MIN_FLOOR := 21
 ## The rows, by id, from data/rooms.cfg (catalogue_data.gd loads and validates them). placement and the scopes of a
 ## needs entry are the PLACE_* and NEEDS_* integers above; the file spells them as names.
 static var _ROWS: Dictionary = Data.rows()
+
+## The active user mods (#627): set by apply_mods before a tower is built or loaded, never during a run. The catalogue a
+## tower runs on is part of its input, so the sim only reads these; the files are read by the mod loader.
+static var _mod_names: Array[String] = []  ## Enabled mod names, in load order. Empty: the built-in catalogue.
+static var _mod_kinds: Array[String] = []  ## The kind ids the mods appended, in index order.
+static var _behaves: Dictionary = {}  ## Mod kind -> the built-in kind whose sim behaviour it takes.
+static var _mod_display: Dictionary = {}  ## Mod kind -> its player-facing name.
+static var _fingerprint: int = 0  ## Integer hash of the canonical loaded rows and recipes; 0 for the built-in catalogue.
+
+
+## Makes the mods' catalogue the active one. rows are already validated and mapped (ModLoader). Any earlier mods are
+## dropped first, so the result depends only on the arguments.
+static func apply_mods(mod_names: Array[String], rows: Dictionary, new_kinds: Array[String], behaves: Dictionary, display: Dictionary, fingerprint: int) -> void:
+	reset()
+	_ROWS = rows
+	IDS.append_array(new_kinds)
+	_mod_kinds.assign(new_kinds)
+	_mod_names.assign(mod_names)
+	_behaves = behaves.duplicate()
+	_mod_display = display.duplicate()
+	_fingerprint = fingerprint
+
+
+## Back to the built-in catalogue.
+static func reset() -> void:
+	IDS.resize(_builtin_count)
+	_ROWS = Data.rows()
+	_mod_names.clear()
+	_mod_kinds.clear()
+	_behaves = {}
+	_mod_display = {}
+	_fingerprint = 0
+
+
+## Names of the mods the active catalogue was built from; empty for the built-in one.
+static func mod_names() -> Array[String]:
+	return _mod_names
+
+
+## The kinds the mods appended, in index order.
+static func mod_kinds() -> Array[String]:
+	return _mod_kinds
+
+
+static func fingerprint() -> int:
+	return _fingerprint
+
+
+static func is_modded() -> bool:
+	return _fingerprint != 0
+
+
+static func is_mod_kind(room_id: String) -> bool:
+	return _behaves.has(room_id)
+
+
+## The built-in kind whose sim behaviour a kind takes: a mod kind's behaves_like, else the kind itself. The sim keys its
+## rules on kind names, so Rooms.kind_of answers this; the kind's own numbers come from row(own_kind).
+static func base_kind(room_id: String) -> String:
+	return _behaves.get(room_id, room_id)
+
+
+## Why a save cannot be loaded on the active catalogue, naming the mods it needs; "" when it fits. A save from before
+## #627 has no mod keys and counts as built-in.
+static func save_problem(data: Dictionary) -> String:
+	return problem_against(data, _mod_names, _fingerprint)
+
+
+## save_problem for a catalogue that is not active yet: the mod names and fingerprint it would have (the view checks a
+## save against the mods Settings has on before switching to them).
+static func problem_against(data: Dictionary, have: Array[String], fingerprint_now: int) -> String:
+	var saved_fp: Variant = data.get("mod_fingerprint", 0)
+	var saved_mods: Variant = data.get("mods", [])
+	if typeof(saved_fp) != TYPE_INT or not (saved_mods is Array):
+		return "Save has bad mod data"
+	var saved_kinds: Variant = data.get("mod_kinds", [])
+	if not (saved_kinds is Array) or (saved_fp == fingerprint_now and (saved_kinds as Array) != _mod_kinds and fingerprint_now == _fingerprint):
+		return "Save has bad mod data"
+	if saved_fp == fingerprint_now and (saved_mods as Array) == have:
+		return ""
+	if (saved_mods as Array).is_empty():
+		return "This save was made without mods. Turn the mods off in Settings, Mods, then load it again."
+	var names: Array[String] = []
+	for entry: Variant in saved_mods:
+		names.append(str(entry))
+	return "This save needs the mods %s with the same data. Enable exactly those in Settings, Mods, then load it again." % ", ".join(names)
 
 
 ## Words for ids that read badly when capitalised; the shafts and cars are elevators to the player.
@@ -117,11 +205,13 @@ const LOOKS: Dictionary = {"office": 5, "restaurant": 4, "fast_food": 4, "retail
 
 ## How many looks a kind can be given; 1 for a kind with no choice.
 static func look_count(room_id: String) -> int:
-	return LOOKS.get(room_id, 1)
+	return LOOKS.get(base_kind(room_id), 1)
 
 
 ## The player-facing name of a room or tool id, e.g. "Local elevator" for "local_shaft".
 static func display_name(room_id: String) -> String:
+	if _mod_display.has(room_id):
+		return _mod_display[room_id]
 	return DISPLAY_NAMES.get(room_id, room_id.replace("_", " ").capitalize())
 
 
