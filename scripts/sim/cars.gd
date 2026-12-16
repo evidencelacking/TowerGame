@@ -14,6 +14,8 @@ extends RefCounted
 ## reaches without stopping; the call goes back to unassigned for another car or a later pass.
 ## After the doors close a car goes to the nearest pending stop in its heading, then the nearest
 ## the other way, and idles when none is left.
+## Rooms indexes the hall queues by shaft, floor and direction (#638), so a stop reads only its own
+## hall; the order is the same as a scan of the whole queue would give.
 ##
 ## Time (#103): the clock runs 2.5 ticks per sim minute, so a full-height ride must fit in about
 ## 10 ticks (4 sim minutes). A tick is TICK_UNITS time units. Motion and doors cost units, and a
@@ -225,8 +227,11 @@ static func _count_idle(rooms: RefCounted, n: int) -> void:
 	var car: Array = rooms._cars[n]
 	var park := park_floor(rooms, n)
 	var busy: bool = car[FLOOR] == park or car[LOAD] != 0 or not rooms._riders[n].is_empty() or not rooms._stops[n].is_empty()
-	for call: Array in rooms._calls:
-		busy = busy or call[CALL_CAR] == n
+	if not busy:
+		for call: Array in rooms._calls:
+			if call[CALL_CAR] == n:
+				busy = true
+				break
 	if busy:
 		car[TICKS] = 0
 		return
@@ -264,10 +269,7 @@ static func _board_while_held(rooms: RefCounted, n: int) -> void:
 		var call: Array = rooms._calls[c]
 		if call[CALL_SHAFT] != car[SHAFT] or call[CALL_FLOOR] != car[FLOOR] or call[CALL_CAR] != -1:
 			continue
-		var wanted := false
-		for entry: Array in rooms._queue:
-			wanted = wanted or (entry[1] == car[SHAFT] and entry[2] == car[FLOOR] and dir_to(car[FLOOR], entry[3]) == call[CALL_DIR])
-		if not wanted:
+		if rooms.hall(car[SHAFT], car[FLOOR], call[CALL_DIR]).is_empty():
 			rooms._calls.remove_at(c)
 
 
@@ -298,29 +300,31 @@ static func _exchange(rooms: RefCounted, n: int) -> void:
 	for c in range(rooms._calls.size() - 1, -1, -1):
 		if rooms._calls[c][CALL_CAR] == n and rooms._calls[c][CALL_FLOOR] == floor_number:
 			rooms._calls.remove_at(c)
+	var shaft: int = car[SHAFT]
 	var riders: Array = rooms._riders[n]
 	if not riders.is_empty():
 		dir = dir_to(floor_number, riders[0][1])
-	for entry: Array in rooms._queue:
-		if dir == 0 and entry[1] == car[SHAFT] and entry[2] == floor_number:
-			dir = dir_to(floor_number, entry[3])
+	if dir == 0:
+		dir = rooms.first_queued_dir(shaft, floor_number)
 	rooms._heading[n] = dir
-	var q := 0
-	while q < rooms._queue.size() and riders.size() < rooms.car_capacity(car[SHAFT]):
-		var entry: Array = rooms._queue[q]
-		if entry[1] == car[SHAFT] and entry[2] == floor_number and dir_to(floor_number, entry[3]) == dir:
+	var capacity: int = rooms.car_capacity(shaft)
+	if dir != 0:  # the hall index (#638): only this stop's own riders, in arrival order
+		var waiting: Array = rooms.hall(shaft, floor_number, dir)
+		var taken := 0
+		while taken < waiting.size() and riders.size() < capacity:
+			var entry: Array = waiting[taken]
 			riders.append([entry[0], entry[3]])
 			rooms.add_car_stop(n, entry[3])
-			rooms._queue_ids.erase(entry[0])
 			if rooms.rush_report != null:
 				rooms.rush_report.on_board(entry[0])
-			rooms._queue.remove_at(q)
-		else:
-			q += 1
+			taken += 1
+		rooms.take_from_hall(shaft, floor_number, dir, taken)
 	car[LOAD] = riders.size()
-	for entry: Array in rooms._queue:
-		if entry[1] == car[SHAFT] and entry[2] == floor_number:
-			rooms.place_call(entry[1], floor_number, dir_to(floor_number, entry[3]))
+	var first: int = rooms.first_queued_dir(shaft, floor_number)  # those left behind call again, first arrival's way first
+	if first != 0:
+		rooms.place_call(shaft, floor_number, first)
+		if not rooms.hall(shaft, floor_number, -first).is_empty():
+			rooms.place_call(shaft, floor_number, -first)
 
 
 ## Riders of car n whose destination is its floor get off, and that floor stops being a stop.

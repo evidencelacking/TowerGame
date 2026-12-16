@@ -165,9 +165,16 @@ var _cars: Array = []  # a car is SHAFT..NEXT in cars.gd (9 ints), oldest first
 var _riders: Array = []  # per car: its riders, each [person id, destination floor], boarding order
 var _stops: Array = []  # per car: floors it still has to stop at for its riders
 var _heading: Array[int] = []  # per car: the direction it is serving (UP, DOWN or 0)
-var _queue: Array = []  # people waiting for a car: [person id, shaft id, floor, destination], arrival order
+## People waiting for a car: person id -> [person id, shaft id, floor, destination], in arrival order (a
+## Dictionary keeps insertion order, and a person is queued once). Iterate .values() for the entries.
+var _queue: Dictionary = {}
 var rush_report: RefCounted = null  # the rush report card (#582), set by Tower; null in a bare Rooms
-var _queue_ids: Dictionary = {}  # person id -> true for everyone in _queue (a person is queued once), so join_queue does not scan it
+## The hall index (#638), derived from _queue and never saved: hall key (_hall_key: shaft, floor, direction)
+## -> that hall's entries (the same arrays as in _queue) in arrival order, so a car stop touches only its own
+## riders. _queue_serial numbers each queued person by arrival (person id -> int), to order two halls' heads.
+var _halls: Dictionary = {}
+var _queue_serial: Dictionary = {}
+var _next_serial: int = 0
 var alighted: Array = []  # [person id, floor] of recent alighters until #95 takes them with take_alighted()
 ## Set by Tower so an express shaft can tell which floors are lobbies (its only stops above ground).
 var floors: FloorsScript = null
@@ -1147,11 +1154,7 @@ func resize_shaft(grid: GridScript, floors: FloorsScript, ledger: LedgerScript, 
 			_riders[n] = []
 			_stops[n] = []
 			CarsScript.idle(car)
-	for n in range(_queue.size() - 1, -1, -1):
-		if _queue[n][1] == id and not is_stop(id, _queue[n][2]):
-			_queue_ids.erase(_queue[n][0])
-			_left_queue(_queue[n][0])
-			_queue.remove_at(n)
+	_drop_queued(id, func(entry: Array) -> bool: return not is_stop(id, entry[2]))
 	for n in range(_calls.size() - 1, -1, -1):
 		if _calls[n][CarsScript.CALL_SHAFT] == id:
 			_calls[n][CarsScript.CALL_CAR] = -1
@@ -1311,11 +1314,7 @@ func set_shaft_stop(id: int, floor_number: int, on: bool) -> int:
 		for n in range(_calls.size() - 1, -1, -1):
 			if _calls[n][CarsScript.CALL_SHAFT] == id and _calls[n][CarsScript.CALL_FLOOR] == floor_number:
 				_calls.remove_at(n)
-		for n in range(_queue.size() - 1, -1, -1):
-			if _queue[n][1] == id and _queue[n][2] == floor_number:
-				_queue_ids.erase(_queue[n][0])
-				_left_queue(_queue[n][0])
-				_queue.remove_at(n)
+		_drop_queued(id, func(entry: Array) -> bool: return entry[2] == floor_number)
 	return OK
 
 
@@ -1349,14 +1348,26 @@ func _drop_car(n: int) -> void:
 func place_call(shaft_id: int, floor_number: int, dir: int) -> int:
 	if not is_stop(shaft_id, floor_number):
 		return NOT_A_STOP
-	var stops := stops_of(shaft_id)
-	if (dir != CarsScript.UP and dir != CarsScript.DOWN) or (dir == CarsScript.UP and floor_number == stops[-1]) or (dir == CarsScript.DOWN and floor_number == stops[0]):
+	if (dir != CarsScript.UP and dir != CarsScript.DOWN) or not _stop_beyond(shaft_id, floor_number, dir):
 		return BAD_CALL
 	for call: Array in _calls:
 		if call[CarsScript.CALL_SHAFT] == shaft_id and call[CarsScript.CALL_FLOOR] == floor_number and call[CarsScript.CALL_DIR] == dir:
 			return OK
 	_calls.append([shaft_id, floor_number, dir, -1])
 	return OK
+
+
+## True when a shaft stops somewhere past floor_number going dir (UP or DOWN): place_call's test for the top and
+## bottom stops, without building stops_of for every call (#638).
+func _stop_beyond(id: int, floor_number: int, dir: int) -> bool:
+	var level := floor_number
+	for _i in int(_shafts[id][0]):
+		level = floor_above(level) if dir == CarsScript.UP else floor_below(level)
+		if level == 0 or not _in_shaft_span(_shafts[id], level):
+			return false
+		if is_stop(id, level):
+			return true
+	return false
 
 
 ## Puts a person in the hall queue of a shaft at a floor, bound for dest_floor (a person counts
@@ -1368,12 +1379,13 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 		return NOT_A_STOP
 	if floor_number == dest_floor:
 		return BAD_CALL
-	if _queue_ids.has(person_id):
+	if _queue.has(person_id):
 		return BAD_CALL
 	var result := place_call(shaft_id, floor_number, CarsScript.dir_to(floor_number, dest_floor))
 	if result == OK:
-		_queue.append([person_id, shaft_id, floor_number, dest_floor])
-		_queue_ids[person_id] = true
+		var entry: Array = [person_id, shaft_id, floor_number, dest_floor]
+		_queue[person_id] = entry
+		_index_entry(entry)
 		if rush_report != null:
 			rush_report.on_join(person_id, shaft_id)
 	return result
@@ -1383,6 +1395,77 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 func _left_queue(person_id: int) -> void:
 	if rush_report != null:
 		rush_report.on_leave(person_id)
+
+
+## Drops the queued people of a shaft for whom drop(entry) is true, latest arrival first, then rebuilds the
+## hall index. Only layout edits drop people this way, so a full pass is fine.
+func _drop_queued(shaft_id: int, drop: Callable) -> void:
+	var entries: Array = _queue.values()
+	var dropped := false
+	for n in range(entries.size() - 1, -1, -1):
+		var entry: Array = entries[n]
+		if entry[1] == shaft_id and drop.call(entry):
+			_queue.erase(entry[0])
+			_left_queue(entry[0])
+			dropped = true
+	if dropped:
+		_reindex_queue()
+
+
+## Key of the hall queue of a shaft at a floor in one direction (UP or DOWN) in _halls.
+static func _hall_key(shaft_id: int, floor_number: int, dir: int) -> int:
+	return (shaft_id * 1000 + floor_number + 500) * 2 + (1 if dir > 0 else 0)
+
+
+## Adds a queue entry, the latest arrival, to the hall index.
+func _index_entry(entry: Array) -> void:
+	var key := _hall_key(entry[1], entry[2], CarsScript.dir_to(entry[2], entry[3]))
+	if not _halls.has(key):
+		_halls[key] = []
+	_halls[key].append(entry)
+	_queue_serial[entry[0]] = _next_serial
+	_next_serial += 1
+
+
+## Rebuilds the hall index from _queue (after a load or a layout edit).
+func _reindex_queue() -> void:
+	_halls = {}
+	_queue_serial = {}
+	_next_serial = 0
+	for entry: Array in _queue.values():
+		_index_entry(entry)
+
+
+## The people queued at a shaft's floor going one way (UP or DOWN), in arrival order: the index's own array,
+## so read it, don't change it (take_from_hall boards from it).
+func hall(shaft_id: int, floor_number: int, dir: int) -> Array:
+	return _halls.get(_hall_key(shaft_id, floor_number, dir), [])
+
+
+## The direction of the first person to arrive of those queued at a shaft's floor, or 0 when none is.
+func first_queued_dir(shaft_id: int, floor_number: int) -> int:
+	var up := hall(shaft_id, floor_number, CarsScript.UP)
+	var down := hall(shaft_id, floor_number, CarsScript.DOWN)
+	if up.is_empty():
+		return 0 if down.is_empty() else CarsScript.DOWN
+	if down.is_empty():
+		return CarsScript.UP
+	return CarsScript.UP if int(_queue_serial[up[0][0]]) < int(_queue_serial[down[0][0]]) else CarsScript.DOWN
+
+
+## Takes the first count people (they boarded) off a shaft's hall queue going one way.
+func take_from_hall(shaft_id: int, floor_number: int, dir: int, count: int) -> void:
+	if count <= 0:
+		return
+	var key := _hall_key(shaft_id, floor_number, dir)
+	var waiting: Array = _halls[key]
+	for i in count:
+		_queue.erase(waiting[i][0])
+		_queue_serial.erase(waiting[i][0])
+	if count >= waiting.size():
+		_halls.erase(key)
+	else:
+		_halls[key] = waiting.slice(count)
 
 
 ## Makes a floor a stop for car n's riders (no duplicates). Refuses a bad car or a non-stop.
@@ -1413,19 +1496,18 @@ func take_alighted() -> Array:
 ## Ids of people waiting in hall queues, in arrival order.
 func queued_ids() -> Array[int]:
 	var ids: Array[int] = []
-	for entry: Array in _queue:
-		ids.append(entry[0])
+	ids.assign(_queue.keys())
 	return ids
 
 
 ## Length of the hall queue each queued person stands in (same shaft and floor), as {person id: length} (#191).
 func queue_lengths() -> Dictionary:
 	var per_hall: Dictionary = {}
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		var key: int = int(entry[1]) * 1000 + int(entry[2]) + 500  # the offset keeps keys unique across basement floors
 		per_hall[key] = int(per_hall.get(key, 0)) + 1
 	var out: Dictionary = {}
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		out[entry[0]] = per_hall[int(entry[1]) * 1000 + int(entry[2]) + 500]
 	return out
 
@@ -1442,7 +1524,7 @@ func passenger_shaft_count() -> int:
 ## People waiting at a shaft's floor, in arrival order.
 func queue_at(shaft_id: int, floor_number: int) -> Array[int]:
 	var ids: Array[int] = []
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		if entry[1] == shaft_id and entry[2] == floor_number:
 			ids.append(entry[0])
 	return ids
@@ -1466,7 +1548,7 @@ func eject_riders(car_index: int) -> Array[int]:
 ## People waiting in a hall queue on a floor, any shaft, in arrival order.
 func queued_on_floor(floor_number: int) -> Array[int]:
 	var ids: Array[int] = []
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		if entry[2] == floor_number:
 			ids.append(entry[0])
 	return ids
@@ -1556,12 +1638,13 @@ func waiting_keys() -> Array[int]:
 
 ## True when the person is queued for a car or riding one.
 func in_elevator(person_id: int) -> bool:
-	return _queue_ids.has(person_id) or car_floor_of(person_id) != 0
+	return _queue.has(person_id) or car_floor_of(person_id) != 0
 
 
-## Everyone queued for a car or riding one, as person id -> true: in_elevator for many people at the cost of one pass.
+## Everyone queued for a car or riding one, as a Dictionary keyed by person id (test it with has()): in_elevator for
+## many people at the cost of one pass. A queued person's value is their queue entry, a rider's true.
 func elevator_people() -> Dictionary:
-	var out: Dictionary = _queue_ids.duplicate()
+	var out: Dictionary = _queue.duplicate()
 	for riders: Array in _riders:
 		for rider: Array in riders:
 			out[rider[0]] = true
@@ -1613,11 +1696,7 @@ func _remove_occupants(grid: GridScript, floors: FloorsScript, id: int) -> void:
 		for n in range(_calls.size() - 1, -1, -1):
 			if _calls[n][CarsScript.CALL_SHAFT] == id:
 				_calls.remove_at(n)
-		for n in range(_queue.size() - 1, -1, -1):
-			if _queue[n][1] == id:
-				_queue_ids.erase(_queue[n][0])
-				_left_queue(_queue[n][0])
-				_queue.remove_at(n)
+		_drop_queued(id, func(_entry: Array) -> bool: return true)
 		for i in int(info[0]):
 			for column in range(info[2], info[2] + width):
 				floors.mark_shaft(level, column, false)
@@ -2015,7 +2094,7 @@ func state_ints() -> Array[int]:
 	for call: Array in _calls:
 		ints.append_array(call as Array[int])
 	ints.append(_queue.size())
-	for entry: Array in _queue:
+	for entry: Array in _queue.values():
 		ints.append_array(entry as Array[int])
 	for n in _cars.size():
 		ints.append_array([_heading[n], _stops[n].size()] as Array[int])
@@ -2067,12 +2146,12 @@ func load_ints(ints: Array) -> bool:
 	for i in range(ints[at]):
 		_calls.append(ints.slice(at + 1 + 4 * i, at + 5 + 4 * i))
 	at += 1 + 4 * _calls.size()
-	_queue = []
-	_queue_ids = {}
+	_queue = {}
 	for i in range(ints[at]):
-		_queue.append(ints.slice(at + 1 + 4 * i, at + 5 + 4 * i))
-		_queue_ids[_queue[-1][0]] = true
-	at += 1 + 4 * _queue.size()
+		var entry: Array = ints.slice(at + 1 + 4 * i, at + 5 + 4 * i)
+		_queue[entry[0]] = entry
+	at += 1 + 4 * ints[at]
+	_reindex_queue()
 	_riders = []
 	_stops = []
 	_heading = []

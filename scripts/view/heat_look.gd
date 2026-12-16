@@ -130,7 +130,7 @@ static func hotel_state(tower: Object, room: int) -> int:
 static func traffic_stops(tower: Object) -> Array[Dictionary]:
 	var stops: Dictionary = {}
 	var found: Array[Dictionary] = []
-	for entry: Array in tower.rooms._queue:
+	for entry: Array in tower.rooms._queue.values():
 		var key: int = int(entry[1]) * 1000 + int(entry[2]) + 100
 		if not stops.has(key):
 			var x: int = tower.rooms.shaft_x(entry[1])
