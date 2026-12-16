@@ -8,6 +8,7 @@ extends Node2D
 
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 const Hotel := preload("res://scripts/sim/hotel.gd")
 
 const LIGHTS_FROM := 1020  ## 17:00: the lights come on.
@@ -168,10 +169,24 @@ func _process(delta: float) -> void:
 	if visible != dressed:
 		visible = dressed
 	if dressed:
-		var step: int = int(_t * REDRAW_HZ)  # the twinkle needs a dozen pictures a second, not one per frame
+		var step: int = int(_anim() * REDRAW_HZ)  # the twinkle needs a dozen pictures a second, not one per frame
 		if step != _redraw_step:
 			_redraw_step = step
 			queue_redraw()
+
+
+## The clock the bulbs, banner and party hats animate by: frozen with "Reduce flashing and motion" (#614), so they stay steady.
+func _anim() -> float:
+	return 0.0 if MotionSettings.is_reduced() else _t
+
+
+## The confetti's flutter clock: still with the option on, and the pieces fall at half speed (#614).
+func _flip_clock() -> float:
+	return 0.0 if MotionSettings.is_reduced() else _confetti_t
+
+
+func _fall() -> float:
+	return 0.5 if MotionSettings.is_reduced() else 1.0
 
 
 func _refresh_rects() -> void:
@@ -284,7 +299,7 @@ func _swag(x0: float, x1: float, y: float, span: float, sag: float, phase: int, 
 		while bx < x + w:
 			var u2: float = (bx - x) / maxf(span, 1.0)
 			var by: float = y + sag * 4.0 * u2 * (1.0 - u2) + 1.0
-			var lit: bool = (int(_t * 3.0) + n * 2 + k + phase) % 4 != 0
+			var lit: bool = (int(_anim() * 3.0) + n * 2 + k + phase) % 4 != 0
 			var color: Color = BULBS[(n + k + phase) % BULBS.size()]
 			color.a = 1.0 if lit else 0.35
 			draw_rect(Rect2(roundf(bx), roundf(by), 2, 2), color)
@@ -311,7 +326,7 @@ func _draw_banner(minute: int, detailed: bool) -> void:
 	draw_rect(Rect2(x0 - 2, y0 - 2, w + 4, h + 4), Color("ffcf6a"))
 	draw_rect(Rect2(x0, y0, w, h), Color("1a1426"))
 	draw_rect(Rect2(x0 + 2, y0 + 2, w - 4, 1), Color(1.0, 0.82, 0.4, 0.5))
-	var tone: Color = Color("fff0b8") if greeting or int(_t * 4.0) % 2 == 0 else Color("ffcf6a")
+	var tone: Color = Color("fff0b8") if greeting or int(_anim() * 4.0) % 2 == 0 else Color("ffcf6a")
 	if greeting:
 		_text(text, Vector2(x0 + 8, y0 + 6), scale, tone)
 	else:
@@ -319,7 +334,7 @@ func _draw_banner(minute: int, detailed: bool) -> void:
 		_text(text, Vector2(roundf(cx - text_width(text, scale) * 0.5), y0 + 10), scale, tone)
 	var bulbs: int = int(w / 6)  # chasing bulbs round the frame
 	for i in bulbs:
-		var lit: bool = (i + int(_t * 6.0)) % 3 != 0
+		var lit: bool = (i + int(_anim() * 6.0)) % 3 != 0
 		var c: Color = BULBS[i % BULBS.size()]
 		c.a = 1.0 if lit else 0.3
 		draw_rect(Rect2(x0 - 2 + i * 6, y0 - 4, 2, 2), c)
@@ -345,7 +360,7 @@ func _draw_hats(minute: int, detailed: bool) -> void:
 		var guests: int = 2 if r.size.x >= 40.0 else 1
 		for g in guests:
 			var cx: float = r.position.x + r.size.x * (0.3 + 0.4 * g) if guests == 2 else r.position.x + r.size.x * 0.5
-			var bob: int = 1 if (int(_t * 3.0) + i + g) % 2 == 0 else 0
+			var bob: int = 1 if (int(_anim() * 3.0) + i + g) % 2 == 0 else 0
 			var base: float = r.end.y - VC.SLAB_H - 1.0 - bob
 			var hat: Color = HATS[(i + g) % HATS.size()]
 			draw_rect(Rect2(cx - 2, base - 9, 4, 4), Color("e9bfa0"))  # head
@@ -353,7 +368,7 @@ func _draw_hats(minute: int, detailed: bool) -> void:
 			draw_rect(Rect2(cx - 1, base - 13, 2, 1), Color.WHITE)  # bobble
 			draw_rect(Rect2(cx - 1, base - 12, 2, 1), hat)
 			draw_rect(Rect2(cx - 2, base - 11, 4, 2), hat)  # the cone widens
-			var up: bool = (int(_t * 4.0) + i * 3 + g) % 3 != 0
+			var up: bool = (int(_anim() * 4.0) + i * 3 + g) % 3 != 0
 			draw_rect(Rect2(cx + 2, base - (9 if up else 5), 1, 4), Color("e9bfa0"))  # the arm
 			if detailed:
 				draw_rect(Rect2(cx + 3, base - 11 - bob * 2, 1, 1), Color("fff0b8"))  # a glass raised
@@ -445,7 +460,7 @@ func _draw_car(arrival: Array, u: float, n: int, detailed: bool) -> void:
 			var gx: float = lerpf(start, door, clampf(walk * 1.4 - g * 0.1, 0.0, 1.0))
 			if absf(gx - door) < 2.0:
 				continue
-			var step: int = (int(_t * 6.0) + g) % 2
+			var step: int = (int(_anim() * 6.0) + g) % 2
 			draw_rect(Rect2(gx - 2, y - 14, 4, 4), Color("e9bfa0"))
 			draw_rect(Rect2(gx - 1, y - 18, 2, 4), HATS[(n + g) % HATS.size()])
 			draw_rect(Rect2(gx - 2, y - 10, 4, 6), Color(0.18, 0.18, 0.3) if g % 2 == 0 else Color(0.5, 0.15, 0.3))
@@ -467,11 +482,11 @@ func _draw_confetti(detailed: bool) -> void:
 		var h1: float = float((i * 37 + 11) % 97) / 97.0
 		var h2: float = float((i * 53 + 5) % 89) / 89.0
 		var h3: float = float((i * 29 + 3) % 83) / 83.0
-		var y: float = _roof_y - 50.0 + fmod(h3 * height + _confetti_t * (26.0 + 30.0 * h2), height)
+		var y: float = _roof_y - 50.0 + fmod(h3 * height + _confetti_t * (26.0 + 30.0 * h2) * _fall(), height)
 		var x: float = _left - 20.0 + h1 * width + sin(_confetti_t * (1.5 + h2) + h3 * 6.28) * 6.0
 		var c: Color = CONFETTI[i % CONFETTI.size()]
 		c.a = fade
-		var flat: bool = (int(_confetti_t * 6.0) + i) % 2 == 0
+		var flat: bool = (int(_flip_clock() * 6.0) + i) % 2 == 0
 		draw_rect(Rect2(roundf(x), roundf(y), 4 if flat else 2, 2 if flat else 4), c)
 		if detailed and i % 5 == 0:
 			draw_rect(Rect2(roundf(x) + 1.0, roundf(y) + 1.0, 1, 1), Color(1, 1, 1, 0.7 * fade))

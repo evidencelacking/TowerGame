@@ -13,6 +13,7 @@ extends Node2D
 
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 
 const DRESS_TO := 840  ## 14:00: the dressing comes down.
 const CROWD_FROM := 510  ## 08:30: the crowd gathers.
@@ -226,10 +227,19 @@ func _draw_street() -> void:
 	var f: Dictionary = _frame
 	var range_x := _view_range()
 	var t: float = f["t"]
+	var calm: bool = MotionSettings.is_reduced()
+	if calm:  # "Reduce flashing and motion" (#614): the lamps, lights and crowd hold still, and the march is a still banner
+		f = f.duplicate()
+		f["t"] = 0.0
+		t = 0.0
 	_draw_dressing(f, range_x)
 	if int(f["minute"]) >= CROWD_FROM and int(f["minute"]) < CROWD_TO:
 		_draw_crowd(f, range_x)
 	if not bool(f["passing"]):
+		return
+	if calm:  # only the lead banner, parked at the grandstand: the notices say the parade is passing
+		var centre: float = _lobby_centre()
+		_draw_banner_team(centre if centre >= 0.0 else (_left + _right) * 0.5, _ground + 4.0, 0.0)
 		return
 	var feet: float = _ground + 4.0  # a little nearer the road than the kerb crowd, so the procession stands out from it
 	var items: Array = f["items"]
@@ -554,7 +564,7 @@ func _draw_handlers(x: float, feet: float, t: float, v: int, serial: int) -> voi
 
 func _draw_sky() -> void:
 	var f: Dictionary = _frame_of()
-	if not bool(f["passing"]):
+	if not bool(f["passing"]) or MotionSettings.is_reduced():
 		return
 	var t: float = f["t"]
 	var head: float = f["head"]

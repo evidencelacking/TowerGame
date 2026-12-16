@@ -12,18 +12,24 @@ const BOB: Array[int] = [0, 1, 2, 3, 2, 1, 0, -1, -2, -3, -2, -1]
 const MARGIN := 80  ## World pixels the craft starts and ends beyond the view's edges.
 const HEIGHT_FROM_TOP := 0.28  ## Where in the view it floats: this share down from the top.
 
+const MotionSettings := preload("res://scripts/view/motion_settings.gd")
+
 var progress: int = -1  ## 0 to 999 across the sky, or -1 when it is not flying.
 
 
 ## The craft's centre as an offset in world pixels from the view's left edge: just left of the view at progress 0,
 ## just right of it at 1000, so it always crosses what the player can see.
 static func x_in_view(at_progress: int, view_width: float) -> float:
+	if MotionSettings.is_reduced():  # "Reduce flashing and motion" (#614): the lantern hangs still, mid-sky, while it is up
+		return view_width * 0.5
 	var travel: float = view_width + 2.0 * MARGIN
 	return -MARGIN + travel * float(clampi(at_progress, 0, 1000)) / 1000.0
 
 
 ## The slow bob, in world pixels, for a progress.
 static func bob_at(at_progress: int) -> int:
+	if MotionSettings.is_reduced():
+		return 0
 	return BOB[(maxi(at_progress, 0) / 6) % BOB.size()] * UNIT
 
 
@@ -69,7 +75,7 @@ func _draw() -> void:
 	draw_rect(Rect2i(-UNIT, top + height + 2 * UNIT, 2 * UNIT, 6 * UNIT), Color("ffd27a"))
 	draw_rect(Rect2i(-2 * UNIT, top + height + 8 * UNIT, 4 * UNIT, 3 * UNIT), Color("ffd27a"))
 	# A trail of sparks drifting back along the way it came, each fainter than the last.
-	for n in 6:
+	for n in 0 if MotionSettings.is_reduced() else 6:
 		var back: int = -(16 + n * 9) * UNIT
 		var rise: int = (n * 5 + progress / 10) % 7 - 3
 		draw_rect(Rect2i(back, rise * UNIT, 2 * UNIT, 2 * UNIT), Color(1.0, 0.82, 0.4, 0.75 - 0.11 * n))
