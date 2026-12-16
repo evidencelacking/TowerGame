@@ -49,6 +49,23 @@ func bind(driver_value: Driver, save_menu_value: SaveMenu) -> void:
 	_add(column, "Settings", "Settings", func() -> void: get_tree().call_group("settings_window", "open"))
 
 
+## What the pad navigates (#629): the New game or scenario screen when one is up, else the main column.
+func pad_panel() -> Control:
+	for panel: Control in [_setup_panel, _scenario_panel]:
+		if panel != null and is_instance_valid(panel) and panel.visible:
+			return panel
+	return continue_button.get_parent() as Control if continue_button != null else null
+
+
+## B backs out of the New game or scenario screen to the main menu. True on the main menu too: there is nowhere further back.
+func pad_back() -> bool:
+	for panel: Control in [_setup_panel, _scenario_panel]:
+		if panel != null and is_instance_valid(panel) and panel.visible:
+			panel.visible = false
+			return true
+	return true
+
+
 func _add(column: VBoxContainer, node_name: String, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.name = node_name
