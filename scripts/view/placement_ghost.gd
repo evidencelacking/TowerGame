@@ -30,8 +30,7 @@ const STAIRS := "stairs"
 const ESCALATOR := "escalator"
 const HANDLE_TINT := Color(1.0, 0.9, 0.3)  ## A hovered shaft's resize handles.
 const PERMANENT_TEXT := "Permanent: cannot be removed once built"
-const VALID_TINT := Color(0.2, 0.9, 0.3, 0.45)
-const INVALID_TINT := Color(0.95, 0.2, 0.2, 0.45)
+const CV := preload("res://scripts/view/colour_vision.gd")
 
 ## Refusal code -> our own short wording, one table per sim source (codes overlap across them).
 const FLOOR_TEXT: Dictionary = {
@@ -605,6 +604,11 @@ func _process(_delta: float) -> void:
 	_panel.position = get_viewport().get_mouse_position() + Vector2(18, 18)
 
 
+## The tint of a valid or refused placement in the chosen colour vision mode (#612).
+static func _tint(valid: bool) -> Color:
+	return CV.colour("valid") if valid else CV.colour("invalid")
+
+
 func _draw() -> void:
 	if result.is_empty() or not GridScript.is_valid_floor(result["floor"]):
 		return
@@ -615,7 +619,7 @@ func _draw() -> void:
 	if result.has("machines"):  ## A shaft's machine rooms: a cap above the top and below the bottom stop.
 		for machine: int in result["machines"]:
 			var cap := Rect2i(result["x"] * VC.CELL_W, VC.floor_to_row(machine) * VC.CELL_H, result["width"] * VC.CELL_W, VC.CELL_H)
-			draw_rect(cap, Color(VALID_TINT if result["valid"] else INVALID_TINT, 0.35))
+			draw_rect(cap, Color(_tint(result["valid"]), 0.35))
 			draw_rect(cap, Color(0.9, 0.9, 0.95), false, 1.0)
 	if result.has("top"):  ## A shaft: from its top floor down to its bottom.
 		top = result["top"]
@@ -625,7 +629,7 @@ func _draw() -> void:
 			top = RoomsScript.floor_above(top)
 	var rect := Rect2i(result["x"] * VC.CELL_W, VC.floor_to_row(top) * VC.CELL_H,
 		result["width"] * VC.CELL_W, rows * VC.CELL_H)
-	var tint := VALID_TINT if result["valid"] else INVALID_TINT
+	var tint := _tint(result["valid"])
 	for span: Array in result.get("fill", []):  ## Auto-fill cells (#273): a lighter tint.
 		var fill := Rect2i(span[1] * VC.CELL_W, VC.floor_to_row(span[0]) * VC.CELL_H, (span[2] - span[1] + 1) * VC.CELL_W, VC.CELL_H)
 		draw_rect(fill, Color(tint, 0.25))
@@ -637,6 +641,10 @@ func _draw() -> void:
 	else:
 		draw_rect(rect, tint)
 	draw_rect(rect, Color(tint, 1.0), false, 1.0)
+	if not result["valid"]:  # a cross as well as the colour: a refusal never rests on colour alone (#612)
+		var ink := Color(tint, 1.0)
+		draw_line(Vector2(rect.position), Vector2(rect.end), ink, 1.0)
+		draw_line(Vector2(rect.position.x, rect.end.y), Vector2(rect.end.x, rect.position.y), ink, 1.0)
 
 
 ## The room's art in the picked look inside rect: the same recipes the renderer uses, in the style on screen.

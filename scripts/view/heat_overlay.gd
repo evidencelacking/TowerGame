@@ -5,6 +5,7 @@ extends Node2D
 ## does nothing while off.
 
 const HeatLook := preload("res://scripts/view/heat_look.gd")
+const CV := preload("res://scripts/view/colour_vision.gd")
 
 const REFRESH_TICKS := 30
 const TRAFFIC_REFRESH_TICKS := 10  ## Queues change faster than rents and grades.
@@ -12,6 +13,7 @@ const SLOW_REFRESH_TICKS := 120  ## Rent, grade and hotel rooms change by the da
 
 var _shown_mode: int = HeatLook.OFF
 var _shown_tick: int = -1000000
+var _shown_vision: int = CV.STANDARD  ## A change of Colour vision repaints at once, even while paused (#612).
 
 
 func _ready() -> void:
@@ -30,8 +32,9 @@ func _process(_delta: float) -> void:
 	if which == HeatLook.OFF and _shown_mode == HeatLook.OFF:
 		return
 	var tick: int = tower.tick if tower != null else 0
-	if which != _shown_mode or absi(tick - _shown_tick) >= refresh_ticks(which):
+	if which != _shown_mode or CV.mode != _shown_vision or absi(tick - _shown_tick) >= refresh_ticks(which):
 		_shown_mode = which
+		_shown_vision = CV.mode
 		_shown_tick = tick
 		queue_redraw()
 
