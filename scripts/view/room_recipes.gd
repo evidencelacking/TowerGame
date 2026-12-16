@@ -17,15 +17,15 @@ extends RefCounted
 ## A repeat may set "reserve" (px kept free at the right edge) and "avoid" (half-width of a zone around the
 ## centre that no tile may touch). Shapes that would fall outside a narrow room are dropped.
 ## Spots are [x, feet_y] and the optional anchor; a figure stands feet_y rows down with its 4x9 body above.
-## "variants" (set from recipes_variants.gd) lists further looks for a kind; variant 0 is the recipe itself.
+## "variants" lists further looks for a kind; variant 0 is the recipe itself.
 ## "upper" replaces the layout of the upper half of a tall room that is drawn in halves.
 ## Kinds with "drawn_by" are drawn by another layer (slab, links, shafts, cars); their recipe is
-## only the hue.
+## only the hue. "suite" is the look of a joined suite (#276). Shape helpers (a window, a bed) are gone:
+## the file spells each shape out.
 
 const VC := preload("res://scripts/view/view_consts.gd")
-const Batch2 := preload("res://scripts/view/recipes_batch_2.gd")
-const Batch3 := preload("res://scripts/view/recipes_batch_3.gd")
-const Variants := preload("res://scripts/view/recipes_variants.gd")
+
+const DATA_PATH: String = "res://data/recipes.cfg"  ## One section per kind; the keys are the ones described above (#626).
 
 const INTERIOR_H: int = VC.CELL_H - VC.SLAB_H  ## Usable rows above the floor slab.
 const DESIGN_H: int = 22  ## The interior height the placeholder recipes were drawn for; they shift down by the extra.
@@ -37,7 +37,7 @@ const FIGURE_H: int = VC.FIGURE_H
 const PLACEHOLDERS: Dictionary = {}  ## Every kind has a real recipe now; the table stays for kinds added before their art.
 
 ## Real recipes with no spot: nobody stands in them (cars, ramps and the like).
-const RECIPES_WITHOUT_SPOTS: Array[String] = ["parking_ramp", "parking_space", "helipad", "parking_ev", "roof_deck", "garden", "pool_deck", "playground"]
+const RECIPES_WITHOUT_SPOTS: Array[String] = ["parking_ramp", "parking_space", "helipad", "parking_ev", "roof_deck", "garden", "pool_deck", "playground", "data_centre"]
 
 static var _real: Dictionary = {}
 static var _cache: Dictionary = {}
@@ -200,177 +200,172 @@ static func spot_inside(spot: Vector2i, width_px: int) -> bool:
 	return spot.x >= 0 and spot.x + FIGURE_W <= width_px and spot.y - FIGURE_H >= 0 and spot.y <= INTERIOR_H
 
 
-# ---- shape helpers (a recipe is data; these only build shape lists) ----
+# ---- loading and validation (#626) ----
 
-
-## A window: sky, frame and cross bars.
-static func _win(x: int, y: int, w: int, h: int, a: String = "l") -> Array:
-	return [[x, y, w, h, "window", a], [x, y, w, h, "furn", a], [x + w / 2, y, 1, h, "furn", a], [x, y + h / 2, w, 1, "furn", a]]
-
-
-## A wall clock, 7 px: face, frame and hands.
-static func _clock(x: int, y: int, a: String = "l") -> Array:
-	return [[x, y, 7, 7, "white", a], [x, y, 7, 7, "furn", a], [x + 3, y + 1, 1, 3, "furn", a], [x + 3, y + 3, 2, 1, "furn", a]]
-
-
-## A potted plant, 8 px wide, 17 tall, standing on the floor.
-static func _plant(x: int, a: String = "l") -> Array:
-	return [[x, 24, 8, 6, "furn", a], [x + 3, 17, 1, 7, "green", a], [x + 1, 15, 6, 1, "green", a], [x - 1, 18, 3, 1, "green", a],
-		[x + 6, 19, 3, 1, "green", a], [x + 2, 13, 4, 1, "green", a]]
-
-
-## A bed with headboard, mattress, sheet, pillow and footboard: len px of mattress from x0.
-static func _bed(x0: int, len: int) -> Array:
-	return [[x0, 15, 2, 15, "furn"], [x0 + 1, 23, len, 4, "furn"], [x0 + 2, 24, len - 2, 2, "white"], [x0 + len - 1, 20, 2, 7, "furn"],
-		[x0 + 1, 27, 1, 3, "furn"], [x0 + len, 27, 1, 3, "furn"], [x0 + 3, 20, 7, 3, "furn"], [x0 + 4, 21, 5, 1, "white"]]
-
-
-## A bedside table with a lamp on it, 6 px wide.
-static func _nightstand(x: int) -> Array:
-	return [[x, 24, 6, 6, "furn"], [x, 26, 6, 1, "furn"], [x + 2, 19, 1, 5, "furn"], [x + 1, 16, 4, 3, "lamp"], [x + 1, 16, 4, 3, "furn"]]
-
-
-## A wardrobe, 12 px wide and 23 tall, on the floor.
-static func _wardrobe(x: int, a: String = "l") -> Array:
-	return [[x, 7, 12, 23, "furn", a], [x + 6, 8, 1, 21, "furn", a], [x + 4, 17, 1, 3, "furn", a], [x + 8, 17, 1, 3, "furn", a]]
+## The role names a shape may use: the keys of RoomLook._role_colors (a test keeps the two in step).
+const ROLES: Array[String] = ["furn", "accent", "lamp", "window", "ink", "white", "red", "gold", "green", "wood", "car"]
+const ANCHORS: Array[String] = ["l", "r", "c"]
+const GATES: Array[String] = ["use", "idle"]
+const LAYOUT_KEYS: Array[String] = ["fixed", "repeats", "spots", "upper", "look"]
+const KIND_KEYS: Array[String] = ["hue", "drawn_by", "variants", "suite"]
+const REPEAT_KEYS: Array[String] = ["pad", "every", "lo", "hi", "shapes", "spots", "max", "reserve", "avoid"]
 
 
 static func _table() -> Dictionary:
 	if _real.is_empty():
-		_real = _build()
+		_real = load_file(DATA_PATH)
+		for problem: String in validate(_real):
+			push_error("recipes.cfg: " + problem)
 	return _real
 
 
-static func _build() -> Dictionary:
+## The recipes of a data file as a dictionary, kind to recipe, in file order. A file that cannot be read gives an
+## empty table and an error message.
+static func load_file(path: String) -> Dictionary:
+	var cfg := ConfigFile.new()
+	var code := cfg.load(path)
+	if code != OK:
+		push_error("recipes: cannot read %s (error %d)" % [path, code])
+		return {}
 	var out: Dictionary = {}
-	out["lobby"] = {
-		"hue": "lobby", "look": "full",
-		"fixed": [
-			[-22, 18, 44, 12, "furn", "c"], [-23, 17, 46, 1, "furn", "c"], [-18, 22, 12, 1, "furn", "c"],  # reception desk and terminal
-			[6, 13, 6, 4, "furn", "c"], [7, 14, 4, 2, "lamp", "c"],
-			[-36, 5, 72, 8, "furn", "c"], [-35, 6, 70, 6, "accent", "c"],  # sign band
-			[-28, 8, 4, 2, "furn", "c"], [-21, 8, 4, 2, "furn", "c"], [-14, 8, 4, 2, "furn", "c"], [-7, 8, 4, 2, "furn", "c"],
-			[0, 8, 4, 2, "furn", "c"], [7, 8, 4, 2, "furn", "c"], [14, 8, 4, 2, "furn", "c"], [21, 8, 4, 2, "furn", "c"],
-		] + _plant(14) + _plant(-24, "r"),
-		"repeats": [
-			{"pad": 100, "every": 88, "lo": 0, "hi": 12, "avoid": 44, "shapes": _win(0, 5, 12, 11)},
-			{"pad": 40, "every": 150, "lo": 0, "hi": 26, "avoid": 44, "shapes": [
-				[0, 24, 26, 6, "furn"], [0, 18, 3, 12, "furn"], [23, 21, 3, 9, "furn"], [3, 20, 20, 1, "furn"]], "spots": [[8, 30]]},
-			{"pad": 20, "every": 64, "lo": 0, "hi": 8, "avoid": 44, "shapes": [[0, 2, 8, 1, "lamp"]]},
-		],
-		"spots": [[-30, 30, "c"], [26, 30, "c"], [-2, 30, "c"]],
-	}
-	out["office"] = {
-		"hue": "office", "look": "full",
-		"fixed": _clock(-3, 4, "c") + [[-8, 16, 7, 14, "furn", "r"], [-8, 21, 7, 1, "furn", "r"], [-6, 18, 2, 1, "furn", "r"], [-6, 23, 2, 1, "furn", "r"], [-6, 27, 2, 1, "furn", "r"]],
-		"repeats": [
-			{"pad": 6, "every": 30, "lo": 0, "hi": 27, "shapes": [
-				[0, 20, 20, 1, "furn"], [1, 21, 1, 9, "furn"], [18, 21, 1, 9, "furn"], [2, 22, 9, 1, "furn"],  # desk
-				[11, 14, 8, 6, "furn"], [12, 15, 6, 4, "lamp"], [14, 19, 2, 1, "furn"],  # monitor
-				[24, 17, 1, 7, "furn"], [22, 24, 4, 1, "furn"], [24, 25, 1, 4, "furn"], [22, 29, 5, 1, "furn"],  # chair
-				[4, 2, 12, 1, "lamp"], [10, 1, 1, 1, "furn"]], "spots": [[23, 30]]},
-			{"pad": 10, "every": 64, "lo": 0, "hi": 10, "shapes": _win(0, 5, 10, 10)},
-		],
-		"spots": [[-30, 30, "c"]],
-	}
-	out["condo"] = {
-		"hue": "condo", "look": "full",
-		"fixed": [[-20, 6, 16, 24, "furn", "r"], [-20, 14, 16, 1, "furn", "r"], [-20, 22, 16, 1, "furn", "r"],  # bookshelf
-			[-18, 9, 2, 5, "red", "r"], [-15, 10, 3, 4, "gold", "r"], [-11, 9, 2, 5, "accent", "r"], [-8, 10, 3, 4, "white", "r"],
-			[-18, 17, 3, 5, "accent", "r"], [-14, 18, 2, 4, "gold", "r"], [-10, 17, 3, 5, "red", "r"],
-			[-18, 25, 3, 5, "gold", "r"], [-13, 26, 3, 4, "red", "r"], [-8, 25, 2, 5, "accent", "r"]],
-		"repeats": [{"pad": 4, "every": 70, "lo": 0, "hi": 62, "shapes": _win(4, 5, 14, 10) + [
-			[0, 24, 26, 6, "furn"], [0, 18, 3, 12, "furn"], [23, 21, 3, 9, "furn"], [3, 20, 20, 1, "furn"],  # sofa
-			[29, 29, 5, 1, "furn"], [31, 12, 1, 17, "furn"], [29, 8, 5, 4, "lamp"], [29, 8, 5, 4, "furn"],  # floor lamp
-			[40, 25, 20, 5, "furn"], [43, 15, 14, 10, "furn"], [44, 16, 12, 8, "lamp"],  # television
-			[44, 4, 12, 8, "furn"], [45, 5, 10, 6, "accent"], [10, 2, 10, 1, "lamp"], [44, 2, 10, 1, "lamp"]],
-			"spots": [[8, 30], [35, 30], [62, 30]]}],
-	}
-	# Studio (#369): one small room: a bed, a nightstand, a window and a kitchenette counter on the right.
-	out["studio"] = {
-		"hue": "condo", "look": "full",
-		"fixed": _bed(1, 15) + _nightstand(19) + _win(29, 4, 10, 10) + [
-			[-28, 20, 22, 10, "furn", "r"], [-28, 18, 22, 2, "accent", "r"], [-24, 22, 4, 4, "lamp", "r"], [-12, 24, 4, 3, "white", "r"]] + _plant(-34, "r"),
-		"spots": [[9, 30], [44, 30]],
-	}
-	# Penthouse (#369): a wide home with a big bed, a sofa and rug, a window wall, a kitchen island and a gold trim line.
-	out["penthouse"] = {
-		"hue": "condo", "look": "full",
-		"fixed": _bed(2, 34) + _nightstand(38) + _win(50, 4, 30, 14) + [
-			[88, 29, 40, 1, "gold"], [84, 24, 32, 6, "furn"], [84, 18, 3, 12, "furn"], [113, 21, 3, 9, "furn"], [90, 12, 20, 8, "furn"], [91, 13, 18, 6, "accent"],
-			[2, 2, 188, 1, "gold"],
-			[-66, 22, 34, 8, "furn", "r"], [-66, 20, 34, 2, "gold", "r"], [-60, 24, 6, 6, "white", "r"]] + _win(-70, 4, 30, 14, "r") + _plant(-28, "r") + _wardrobe(-20, "r"),
-		"spots": [[10, 30], [56, 30], [96, 30], [138, 30], [164, 30]],
-	}
-	# Family condo (#321): two condos knocked into one. A main bedroom, a sofa and rug in the middle, a children's bed and a
-	# wardrobe beside a window on the right, a kitchen counter and a plant.
-	out["condo_double"] = {
-		"hue": "condo", "look": "full",
-		"fixed": _bed(2, 34) + _nightstand(38) + _win(50, 4, 28, 12) + [
-			[96, 24, 40, 6, "furn"], [96, 18, 3, 12, "furn"], [133, 21, 3, 9, "furn"], [104, 12, 22, 8, "furn"], [105, 13, 20, 6, "accent"],
-			[-96, 22, 30, 8, "furn", "r"], [-96, 20, 30, 2, "accent", "r"], [-92, 24, 5, 6, "white", "r"]]
-			+ _bed(-66, 22) + _win(-64, 4, 20, 10, "r") + _wardrobe(-24, "r") + _plant(-38, "r"),
-		"spots": [[10, 30], [58, 30], [112, 30], [170, 30], [226, 30]],
-	}
-	# Grand family condo (#321): three condos joined, with a second sofa and a dining table between the bedrooms.
-	out["condo_triple"] = {
-		"hue": "condo", "look": "full",
-		"fixed": _bed(2, 34) + _nightstand(38) + _win(50, 4, 28, 12) + _wardrobe(84, "l") + [
-			[112, 24, 40, 6, "furn"], [112, 18, 3, 12, "furn"], [149, 21, 3, 9, "furn"], [120, 12, 22, 8, "furn"], [121, 13, 20, 6, "accent"],
-			[168, 22, 30, 2, "furn"], [172, 24, 3, 6, "furn"], [192, 24, 3, 6, "furn"], [166, 20, 34, 2, "accent"],
-			[-132, 22, 34, 8, "furn", "r"], [-132, 20, 34, 2, "accent", "r"], [-128, 24, 6, 6, "white", "r"]]
-			+ _bed(-92, 22) + _win(-90, 4, 20, 10, "r") + _bed(-62, 22) + _wardrobe(-30, "r") + _plant(-44, "r"),
-		"spots": [[10, 30], [60, 30], [124, 30], [180, 30], [236, 30], [300, 30]],
-	}
-	# Rental apartment (#379): a compact studio. A bed against the left wall, a desk with a lamp, and a small sofa.
-	out["apartment"] = {
-		"hue": "rental", "look": "full",
-		"fixed": _bed(1, 17) + _nightstand(22) + _win(33, 4, 10, 10) + [
-			[48, 22, 12, 8, "furn"], [48, 18, 12, 4, "accent"], [60, 20, 6, 10, "furn"], [62, 14, 3, 6, "lamp"],
-			[-30, 14, 5, 16, "furn", "r"], [-24, 20, 10, 2, "furn", "r"]],
-		"spots": [[9, 30], [56, 30]],
-	}
-	# Assisted living (#378): a bed with a nightstand, an armchair, a window and a lamp, in the apartment's calmer colours.
-	out["assisted"] = {
-		"hue": "rental", "look": "full",
-		"fixed": _bed(1, 17) + _nightstand(22) + _win(33, 4, 10, 10) + [
-			[46, 22, 10, 8, "furn"], [46, 18, 10, 4, "accent"], [58, 24, 6, 6, "furn"], [60, 12, 3, 6, "lamp"]],
-		"spots": [[9, 30], [50, 30]],
-	}
-	out["hotel_single"] = {
-		"hue": "hotel", "look": "full",
-		"fixed": _bed(1, 17) + _nightstand(22) + [[4, 5, 10, 7, "furn"], [5, 6, 8, 5, "accent"], [8, 2, 8, 1, "lamp"]],
-		"spots": [[9, 30], [27, 30]],
-	}
-	out["hotel_twin"] = {
-		"hue": "hotel", "look": "full",
-		"fixed": _bed(1, 17) + _nightstand(22) + _win(21, 3, 9, 9) + _wardrobe(-15, "r") + [[4, 5, 10, 7, "furn"], [5, 6, 8, 5, "accent"], [8, 2, 8, 1, "lamp"]],
-		"spots": [[9, 30], [30, 30]],
-	}
-	out["hotel_suite"] = {
-		"hue": "hotel", "look": "full",
-		"fixed": _bed(4, 25) + _nightstand(33) + _win(43, 5, 10, 11) + _wardrobe(-17, "r") + [
-			[10, 5, 11, 8, "furn"], [11, 6, 9, 6, "accent"], [14, 2, 8, 1, "lamp"], [2, 29, 38, 1, "gold"],
-			[54, 24, 8, 6, "furn"], [54, 18, 2, 12, "furn"], [-5, 2, 10, 2, "gold", "c"]],
-		"spots": [[12, 30], [44, 30], [56, 30]],
-	}
-	out["housekeeping"] = {
-		"hue": "service", "look": "full",
-		"fixed": [[-46, 10, 26, 1, "furn", "r"], [-46, 10, 1, 20, "furn", "r"], [-21, 10, 1, 20, "furn", "r"],  # clothes rail
-			[-44, 11, 3, 10, "white", "r"], [-40, 11, 3, 12, "gold", "r"], [-36, 11, 3, 9, "red", "r"], [-32, 11, 3, 11, "white", "r"], [-28, 11, 3, 10, "accent", "r"],
-			[-18, 14, 14, 16, "furn", "r"], [-15, 18, 8, 8, "furn", "r"], [-14, 19, 6, 6, "accent", "r"], [-17, 15, 3, 1, "lamp", "r"]],  # washing machine
-		"repeats": [{"pad": 4, "every": 40, "lo": 0, "hi": 34, "max": 2, "shapes": [
-			[0, 17, 14, 9, "furn"], [1, 18, 12, 7, "white"], [2, 26, 1, 4, "furn"], [11, 26, 1, 4, "furn"], [14, 11, 1, 15, "furn"], [14, 11, 4, 1, "furn"],  # linen cart
-			[22, 6, 12, 24, "furn"], [22, 14, 12, 1, "furn"], [22, 22, 12, 1, "furn"],  # shelves with towels
-			[24, 10, 4, 4, "white"], [29, 9, 4, 5, "gold"], [24, 18, 4, 4, "red"], [29, 17, 4, 5, "white"], [24, 26, 4, 4, "accent"], [29, 25, 4, 5, "white"],
-			[4, 2, 14, 1, "lamp"]], "spots": [[18, 30], [36, 30]]}],
-	}
-	out.merge(Batch2.build())
-	out.merge(Batch3.build())
-	var extra: Dictionary = Variants.build()
-	for kind: String in extra:
-		(out[kind] as Dictionary)["variants"] = extra[kind]
-	var suites: Dictionary = Variants.build_suites()
-	for kind: String in suites:
-		(out[kind] as Dictionary)["suite"] = suites[kind]
+	for kind: String in cfg.get_sections():
+		var recipe: Dictionary = {}
+		for key: String in cfg.get_section_keys(kind):
+			recipe[key] = cfg.get_value(kind, key)
+		out[kind] = recipe
 	return out
+
+
+## Every problem in a recipe table, as readable messages; empty when it is sound. widths maps a catalogue kind to its
+## room width in pixels: each of those kinds must have a recipe, and a fixed spot must lie inside its room. Kinds with
+## no spot at all must be in RECIPES_WITHOUT_SPOTS or drawn by another layer.
+static func validate(table: Dictionary, widths: Dictionary = {}) -> Array[String]:
+	var errors: Array[String] = []
+	for kind: String in widths:
+		if not table.has(kind):
+			errors.append("%s: no recipe" % kind)
+	for kind: String in table:
+		var recipe: Variant = table[kind]
+		if not recipe is Dictionary:
+			errors.append("%s: not a recipe" % kind)
+			continue
+		var width: int = widths.get(kind, -1)
+		_check_recipe(errors, kind, recipe as Dictionary, width)
+	return errors
+
+
+static func _check_recipe(errors: Array[String], kind: String, recipe: Dictionary, width: int) -> void:
+	if not recipe.get("hue", "") is String or (recipe.get("hue", "") as String).is_empty():
+		errors.append("%s: hue must be a name" % kind)
+	var drawn := recipe.has("drawn_by")
+	_check_layout(errors, kind, recipe, width, true)
+	if not drawn and not _has_spot(recipe) and not RECIPES_WITHOUT_SPOTS.has(kind):
+		errors.append("%s: no spots (list it in RECIPES_WITHOUT_SPOTS or give it drawn_by)" % kind)
+	var variants: Variant = recipe.get("variants", [])
+	if not variants is Array:
+		errors.append("%s: variants must be a list" % kind)
+	else:
+		for n: int in (variants as Array).size():
+			var look: Variant = (variants as Array)[n]
+			if look is Dictionary:
+				_check_layout(errors, "%s variant %d" % [kind, n + 1], look as Dictionary, width)
+			else:
+				errors.append("%s variant %d: not a recipe" % [kind, n + 1])
+	if recipe.has("suite"):
+		if recipe["suite"] is Dictionary:
+			_check_layout(errors, kind + " suite", recipe["suite"] as Dictionary, -1)
+		else:
+			errors.append("%s suite: not a recipe" % kind)
+
+
+static func _has_spot(recipe: Dictionary) -> bool:
+	if not (recipe.get("spots", []) as Array).is_empty():
+		return true
+	for repeat: Variant in recipe.get("repeats", []):
+		if repeat is Dictionary and not ((repeat as Dictionary).get("spots", []) as Array).is_empty():
+			return true
+	return false
+
+
+## One layout: shapes, repeats, spots and an upper layout. width below 0 skips the width checks.
+static func _check_layout(errors: Array[String], where: String, layout_data: Dictionary, width: int, top: bool = false) -> void:
+	for key: String in layout_data:
+		if not (LAYOUT_KEYS.has(key) or key == "hue" or (top and KIND_KEYS.has(key))):
+			errors.append("%s: unknown key '%s'" % [where, key])
+	for shape: Variant in layout_data.get("fixed", []):
+		_check_shape(errors, where, shape)
+	for spot: Variant in layout_data.get("spots", []):
+		_check_spot(errors, where, spot, width, true)
+	var repeats: Variant = layout_data.get("repeats", [])
+	if not repeats is Array:
+		errors.append("%s: repeats must be a list" % where)
+	else:
+		for repeat: Variant in repeats as Array:
+			_check_repeat(errors, where, repeat)
+	if layout_data.has("upper"):
+		if layout_data["upper"] is Dictionary:
+			_check_layout(errors, where + " upper", layout_data["upper"] as Dictionary, width)
+		else:
+			errors.append("%s upper: not a recipe" % where)
+
+
+static func _check_repeat(errors: Array[String], where: String, repeat: Variant) -> void:
+	if not repeat is Dictionary:
+		errors.append("%s: a repeat must be a table" % where)
+		return
+	var r: Dictionary = repeat
+	for key: String in r:
+		if not REPEAT_KEYS.has(key):
+			errors.append("%s repeat: unknown key '%s'" % [where, key])
+	for key: String in ["pad", "every", "lo", "hi"]:
+		if not r.get(key) is int:
+			errors.append("%s repeat: '%s' must be a whole number" % [where, key])
+	for key: String in ["max", "reserve", "avoid"]:
+		if r.has(key) and not r[key] is int:
+			errors.append("%s repeat: '%s' must be a whole number" % [where, key])
+	if r.get("every") is int and (r["every"] as int) <= 0:
+		errors.append("%s repeat: every must be above 0 (it is %d)" % [where, r["every"]])
+	if r.get("lo") is int and r.get("hi") is int and (r["lo"] as int) > (r["hi"] as int):
+		errors.append("%s repeat: lo %d is above hi %d" % [where, r["lo"], r["hi"]])
+	if not r.get("shapes") is Array or (r.get("shapes", []) as Array).is_empty():
+		errors.append("%s repeat: needs shapes" % where)
+	else:
+		for shape: Variant in r["shapes"] as Array:
+			_check_shape(errors, where, shape)
+	for spot: Variant in r.get("spots", []):
+		_check_spot(errors, where, spot, -1, false)
+
+
+static func _check_shape(errors: Array[String], where: String, shape: Variant) -> void:
+	if not shape is Array or (shape as Array).size() < 5 or (shape as Array).size() > 7:
+		errors.append("%s: a shape is [x, y, w, h, role, anchor, gate]: %s" % [where, str(shape)])
+		return
+	var s: Array = shape
+	for n: int in 4:
+		if not s[n] is int:
+			errors.append("%s: shape %s needs whole numbers for x, y, w and h" % [where, str(s)])
+			return
+	if (s[2] as int) < 0 or (s[3] as int) <= 0:
+		errors.append("%s: shape %s has no size" % [where, str(s)])
+	if not ROLES.has(s[4]):
+		errors.append("%s: shape %s has an unknown role '%s'" % [where, str(s), str(s[4])])
+	if s.size() > 5 and not ANCHORS.has(s[5]):
+		errors.append("%s: shape %s has an unknown anchor '%s' (l, r or c)" % [where, str(s), str(s[5])])
+	if s.size() > 6 and s[6] != "" and not GATES.has(s[6]):
+		errors.append("%s: shape %s has an unknown gate '%s' (use or idle)" % [where, str(s), str(s[6])])
+
+
+## A spot is [x, feet_y] with an optional anchor. A repeat's spots depend on the tile origin, so only the feet row is
+## checked there; a fixed spot must also lie inside the room when its width is known.
+static func _check_spot(errors: Array[String], where: String, spot: Variant, width: int, fixed: bool) -> void:
+	if not spot is Array or (spot as Array).size() < 2 or (spot as Array).size() > 3 or not (spot as Array)[0] is int or not (spot as Array)[1] is int:
+		errors.append("%s: a spot is [x, feet_y, anchor]: %s" % [where, str(spot)])
+		return
+	var s: Array = spot
+	if s.size() > 2 and not ANCHORS.has(s[2]):
+		errors.append("%s: spot %s has an unknown anchor '%s'" % [where, str(s), str(s[2])])
+		return
+	if (s[1] as int) - FIGURE_H < 0 or (s[1] as int) > INTERIOR_H:
+		errors.append("%s: spot %s has its feet outside the room (rows %d to %d)" % [where, str(s), FIGURE_H, INTERIOR_H])
+	if fixed and width >= 0 and not spot_inside(_spot(s, 0, width, 0), width):
+		errors.append("%s: spot %s lies outside a room %d px wide" % [where, str(s), width])
