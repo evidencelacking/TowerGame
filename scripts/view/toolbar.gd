@@ -349,6 +349,46 @@ func toggle_category(index: int) -> void:
 	_on_category_pressed(index)
 
 
+## The open category's index, or -1 with the menu closed.
+func open_category() -> int:
+	return _open_category
+
+
+## Keyboard (#613): opens the menu on the next (step 1) or previous (step -1) category, wrapping. From
+## closed it starts at the active tool's category, or the first (last going back).
+func cycle_category(step: int) -> void:
+	var count := CATEGORIES.size()
+	if _open_category < 0:
+		var current := -1
+		for c in count:
+			if ghost != null and (CATEGORIES[c][1] as Array).has(ghost.tool):
+				current = c
+		_open_category = current if current >= 0 else (0 if step > 0 else count - 1)
+	else:
+		_open_category = (_open_category + step + count) % count
+	_refresh()
+
+
+func close_menu() -> void:
+	_open_category = -1
+	_refresh()
+
+
+## Keyboard (#613): picks the nth item (from 0) of the open category and closes the menu. Picking the tool
+## already in hand keeps it. False, with the menu left open, when there is no such item or it cannot be picked.
+func pick_in_open(index: int) -> bool:
+	if ghost == null or _open_category < 0:
+		return false
+	var items: Array = CATEGORIES[_open_category][1]
+	if index < 0 or index >= items.size():
+		return false
+	var id: String = items[index]
+	if ghost.tool != id and not select(id):
+		return false
+	close_menu()
+	return true
+
+
 func _on_category_pressed(index: int) -> void:
 	_open_category = -1 if _open_category == index else index
 	_refresh()
@@ -370,7 +410,9 @@ func _refresh() -> void:
 		for id: String in CATEGORIES[c][1]:
 			var item: Button = _item_buttons[id]
 			var state := item_state(id, star_rating)
-			item.text = state["text"] + ("  NEW" if _new_items.has(id) else "")
+			var slot: int = (CATEGORIES[c][1] as Array).find(id)
+			var number := ("%s  " % KeyBindings.key_name("build_pick_%d" % (slot + 1)) if c == _open_category and slot < KeyBindings.PICK_COUNT else "")
+			item.text = number + state["text"] + ("  NEW" if _new_items.has(id) else "")
 			item.disabled = not state["enabled"]
 			item.tooltip_text = state["tooltip"]
 			item.toggle_mode = true

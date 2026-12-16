@@ -136,8 +136,8 @@ static func run(check: Callable) -> void:
 	var bad := saver.save()
 	bad["solar"] = [9, 3]
 	check.call(not TowerSim.new(0, 1).load_state(bad), "solar roof: a rain count above the period count is refused")
-	check.call(Migration.can_migrate(72, TowerSim.SAVE_VERSION) and TowerSim.SAVE_VERSION >= 73, "solar roof: a step from version 72 exists")
-	check.call(Migration.upgrade_step(72, {"version": 72}).get("solar") == [0, 0] and Migration.upgrade_step(72, {"version": 72, "solar": [3, 8]}).get("solar") == [3, 8], "solar roof: the step adds it at rest and is idempotent")
+	check.call(Migration.can_migrate(73, TowerSim.SAVE_VERSION) and TowerSim.SAVE_VERSION >= 74, "solar roof: a step from version 73 exists")
+	check.call(Migration.upgrade_step(73, {"version": 73}).get("solar") == [0, 0] and Migration.upgrade_step(73, {"version": 73, "solar": [3, 8]}).get("solar") == [3, 8], "solar roof: the step adds it at rest and is idempotent")
 	var plain := _tower()
 	check.call(plain.solar.hash_ints(plain.rooms).is_empty(), "solar roof: a tower without one hashes as before")
 	var counting := _tower()

@@ -123,7 +123,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 73  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 74  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -237,6 +237,11 @@ var unlock_all: bool = false
 var cheated: bool = false
 ## The difficulty preset (#380, Difficulty): fixed when the tower is built, saved with it. Normal changes nothing.
 var difficulty: int = DifficultyScript.DEFAULT
+## Custom's values (#639, Difficulty.valid_custom): the 13 knobs when the preset is Custom, empty for any other. Saved.
+var custom: Array[int] = []
+## The sandbox mark (#639): unlimited money. Set when the tower is built, saved, and never cleared. A sandbox tower does
+## not count for scenarios, like a Custom one.
+var sandbox: bool = false
 ## The scenario this tower plays (#583, Scenario): none unless started by the new-game screen. Saved with the tower.
 var scenario := ScenarioScript.new()
 
@@ -254,7 +259,7 @@ var _parking_key: Array = []  ## The tick and layout revisions _parking_working 
 
 
 ## lot_id is a Lot preset (#621); an unknown one builds Classic.
-func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT, lot_id: int = LotScript.CLASSIC) -> void:
+func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT, lot_id: int = LotScript.CLASSIC, custom_values: Array[int] = [], sandbox_on: bool = false) -> void:
 	if lot_id != LotScript.CLASSIC:
 		_set_lot(LotScript.new(lot_id))  # before anything below takes the grid
 	else:
@@ -284,8 +289,11 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	parcels.grades = grades
 	people.noter = rooms.note_changed
 	events.kinds = [fire.kind(), threat.kind(), vip.kind(), pipe.kind(), stall.kind(), festival.kind(), parade.kind(), fourth.kind()] as Array[Dictionary]  # the VIP, pipe, stall and festival cards are manual: never rolled, so they shift no draw
-	ledger = LedgerScript.new(DifficultyScript.scale(starting_funds, preset, DifficultyScript.FUNDS))
-	set_difficulty(preset)
+	sandbox = sandbox_on
+	set_difficulty(preset, custom_values)
+	scenario.counts = counts_for_scenarios()
+	ledger = LedgerScript.new(DifficultyScript.SANDBOX_FUNDS if sandbox else DifficultyScript.scale_value(starting_funds, DifficultyScript.value(difficulty, custom, DifficultyScript.FUNDS)))
+	set_difficulty(preset, custom_values)  # again: the ledger exists now
 	rooms.floors = floors
 	rooms.scenario = scenario
 	word_of_mouth.attach(grades, rooms, grid, people)
@@ -317,11 +325,14 @@ func _set_lot(for_lot: LotScript) -> void:
 
 ## Applies a difficulty preset (#380): hands each scaled knob its percent and refreshes the event cards, whose prices and
 ## odds read them. An unknown preset is Normal. Never scales stars, ranks, unlock order, structure or the clock.
-func set_difficulty(preset: int) -> void:
+func set_difficulty(preset: int, custom_values: Array[int] = []) -> void:
 	difficulty = preset if DifficultyScript.is_valid(preset) else DifficultyScript.DEFAULT
-	ledger.income_pct = DifficultyScript.percent(difficulty, DifficultyScript.INCOME)
-	var chance := DifficultyScript.percent(difficulty, DifficultyScript.CHANCE)
-	var cost := DifficultyScript.percent(difficulty, DifficultyScript.COST)
+	custom = DifficultyScript.clamp_custom(custom_values) if difficulty == DifficultyScript.CUSTOM else ([] as Array[int])
+	var income := _knob(DifficultyScript.INCOME)
+	if ledger != null:
+		ledger.income_pct = income
+	var chance := _knob(DifficultyScript.CHANCE)
+	var cost := _knob(DifficultyScript.COST)
 	fire.chance_pct = chance
 	fire.cost_pct = cost
 	threat.chance_pct = chance
@@ -329,11 +340,41 @@ func set_difficulty(preset: int) -> void:
 	stall.chance_pct = chance
 	stall.cost_pct = cost
 	pipe.cost_pct = cost
-	mood.step_pct = DifficultyScript.percent(difficulty, DifficultyScript.MOOD)
+	mood.step_pct = _knob(DifficultyScript.MOOD)
+	var build := _knob(DifficultyScript.BUILD)
+	rooms.build_pct = build
+	floors.build_pct = build
+	var patience := _knob(DifficultyScript.PATIENCE)
+	mood.leave_days = DifficultyScript.days(MoodScript.LEAVE_DAYS, patience)
+	evaluation.leave_days = mood.leave_days
+	evaluation.red_limit = DifficultyScript.days(EvaluationScript.OFFICE_RED_DAYS, patience)
+	trips.queue_pct = _knob(DifficultyScript.ELEVATOR)
+	var pace := _knob(DifficultyScript.PACE)
+	demands.gap_pct = pace
+	vip.gap_pct = pace
+	stall.enabled = _knob(DifficultyScript.STALLS) == 1
+	pests.enabled = _knob(DifficultyScript.PESTS) == 1
+	fire.enabled = _knob(DifficultyScript.FIRE) == 1
+	threat.enabled = _knob(DifficultyScript.BOMBS) == 1
 	for def: Dictionary in [fire.kind(), threat.kind(), pipe.kind(), stall.kind()]:
 		for i in events.kinds.size():
 			if events.kinds[i]["id"] == def["id"]:
 				events.kinds[i] = def  # only the cards whose prices or odds moved: a test may register its own kinds
+
+
+## A difficulty knob at this tower's preset and Custom values (#639).
+func _knob(knob: String) -> int:
+	return DifficultyScript.value(difficulty, custom, knob)
+
+
+## "Custom", "Sandbox", "Custom sandbox" or "" for a plain preset: shown by the HUD, the save list and the scenario results.
+func mode_label() -> String:
+	return DifficultyScript.mode_label(difficulty, sandbox)
+
+
+## True for a tower whose scenario results count: not Custom, not sandbox (#639).
+func counts_for_scenarios() -> bool:
+	return DifficultyScript.counts_for_scenarios(difficulty, sandbox)
 
 
 ## Queues a command for a future tick. Returns false (and queues nothing) if that tick has
@@ -526,6 +567,8 @@ func _parking_spaces() -> int:
 
 func step() -> void:
 	tick += 1
+	if sandbox and ledger.balance < DifficultyScript.SANDBOX_FUNDS / 2:  # unlimited money (#639): a top-up, never refused
+		ledger.refund(tick, DifficultyScript.SANDBOX_FUNDS - ledger.balance, 0)
 	_apply_due_commands()
 	_run_systems()
 
@@ -1070,6 +1113,10 @@ func _state_ints() -> Array[int]:
 		ints.append(2)  # likewise (#39)
 	if difficulty != DifficultyScript.NORMAL:
 		ints.append(3 + difficulty)  # likewise (#380)
+	if difficulty == DifficultyScript.CUSTOM:
+		ints.append_array(custom)  # likewise (#639)
+	if sandbox:
+		ints.append(9)  # likewise (#639)
 	ints.append_array(scenario.hash_ints())  # likewise (#583)
 	if lot.id != LotScript.CLASSIC:
 		ints.append_array([621, lot.id] as Array[int])  # likewise (#621): Classic hashes as before lots existed
@@ -1123,7 +1170,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "lot": lot.id, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1146,6 +1193,15 @@ func load_state(data: Dictionary) -> bool:
 		return false
 	var loaded_difficulty: Variant = data.get("difficulty", DifficultyScript.DEFAULT)
 	if not DifficultyScript.is_valid(loaded_difficulty):
+		return false
+	var loaded_custom: Variant = data.get("custom", [])
+	if loaded_difficulty == DifficultyScript.CUSTOM:
+		if not DifficultyScript.valid_custom(loaded_custom):
+			return false
+	elif not (loaded_custom is Array and loaded_custom.is_empty()):
+		return false
+	var loaded_sandbox: Variant = data.get("sandbox", 0)
+	if typeof(loaded_sandbox) != TYPE_INT or (loaded_sandbox != 0 and loaded_sandbox != 1):
 		return false
 	var loaded_lot_id: Variant = data.get("lot", LotScript.CLASSIC)  # the migration adds it; absent means Classic (#621)
 	if not LotScript.is_valid(loaded_lot_id):
@@ -1281,7 +1337,11 @@ func load_state(data: Dictionary) -> bool:
 	notes = data["notes"]
 	stars = loaded_stars
 	cheated = loaded_cheated == 1
-	set_difficulty(loaded_difficulty as int)
+	var custom_in: Array[int] = []
+	custom_in.assign(loaded_custom)
+	set_difficulty(loaded_difficulty as int, custom_in)
+	sandbox = loaded_sandbox == 1
+	scenario.counts = counts_for_scenarios()
 	scenario.load_ints(scenario_ints)
 	_queue = loaded_queue
 	trips.resume(clock)

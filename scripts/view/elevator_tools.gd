@@ -52,6 +52,7 @@ static func floor_label(floor_number: int) -> String:
 ## with_map false skips grid and floors, for commands that take neither (a stop, a car).
 static func _trial(t: TowerSim, with_map: bool = true) -> TowerSim:
 	var copy := TowerSim.new(0, TowerSim.LedgerScript.DEFAULT_STARTING_FUNDS, TowerSim.DifficultyScript.DEFAULT, t.lot.id)  # the same lot (#621)
+	copy.set_difficulty(t.difficulty, t.custom)  # the same build prices
 	copy.tick = t.tick
 	copy.stars = t.stars
 	copy.ledger.load_ints(t.ledger.state_ints())

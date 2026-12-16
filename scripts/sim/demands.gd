@@ -45,6 +45,7 @@ const SUITES_FOR_STAR_4 := 2  ## Mirrors StarRules.REQUIREMENTS[4]["suites"].
 const _REMEDY: Dictionary = {SECURITY: "security", MEDICAL: "medical", RECYCLING: "recycling", PARKING: "parking_space", FOOD: "fast_food"}
 const _MIN_STARS: Dictionary = {SECURITY: 2, SUITE: 3, MEDICAL: 3, RECYCLING: 3, PARKING: 3, FOOD: 1, NYE_ROOMS: 1, NYE_FOOD: 1}
 
+var gap_pct: int = 100  ## Pace (#639): percent of the days between demand releases. Set by Tower, not saved.
 var _open: int = 0
 var _released: int = 0  ## Staggered demands released so far (index into STAGGER_ORDER).
 var _release_day: int = -1  ## The game day of the last release that used a day.
@@ -142,7 +143,7 @@ func update(rooms: Rooms, stars: int, messages: Messages, at_tick: int, buildabl
 			var bit := 1 << (STAGGER_ORDER[_released] - 1)
 			if now & bit == 0:
 				_released += 1  # nothing to ask for: no day spent
-			elif _release_day != day:
+			elif _release_day < 0 or day - _release_day >= Difficulty.days(1, gap_pct):
 				_released += 1
 				_release_day = day
 				break

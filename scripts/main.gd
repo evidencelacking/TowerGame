@@ -28,14 +28,16 @@ func _ready() -> void:
 		Tutorial.pending = false
 		NewGameSettings.applied = NewGameSettings.DEFAULT_FUNDS if tutorial else NewGameSettings.funds()
 		NewGameSettings.applied_difficulty = Difficulty.DEFAULT if tutorial else NewGameSettings.difficulty()
+		NewGameSettings.applied_custom = [] if tutorial else NewGameSettings.custom_for_build()
+		NewGameSettings.applied_sandbox = false if tutorial else NewGameSettings.sandbox()
 		NewGameSettings.applied_scenario = 0 if tutorial else NewGameSettings.pending_scenario  # a scenario (#583) is picked on the start menu
 		NewGameSettings.pending_scenario = 0
 		var scenario_id := NewGameSettings.applied_scenario
 		if scenario_id != 0:
 			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id)
 			_tower = $Hud/SimDriver.tower
-		elif tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT:
-			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty)
+		elif tutorial or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox:
+			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty, 0, NewGameSettings.applied_custom, NewGameSettings.applied_sandbox)
 			_tower = $Hud/SimDriver.tower
 		# Demo content until building commands exist (refs #6).
 		for i in range(0 if tutorial or scenario_id != 0 else 20):
@@ -156,6 +158,10 @@ func _ready() -> void:
 	hover_tip.name = "HoverTip"
 	add_child(hover_tip)
 	hover_tip.bind(_tower, $PlacementGhost as PlacementGhost)
+	var build_keys := BuildKeys.new()  # keyboard-only building (#613); last, so its keys are seen first
+	build_keys.name = "BuildKeys"
+	add_child(build_keys)
+	build_keys.bind($PlacementGhost as PlacementGhost, $Toolbar as Toolbar, $TowerCamera as TowerCamera)
 	var stars: Label = $Hud.get_node("%StarsLabel")
 	stars.mouse_filter = Control.MOUSE_FILTER_STOP
 	stars.tooltip_text = "Click (or press G) for goals: next star, demands and events."

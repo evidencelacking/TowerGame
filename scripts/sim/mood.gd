@@ -54,6 +54,7 @@ const THREAT_SHOCK := 15
 const STEP := 8  ## Most a mood moves in one day.
 const LOW_BELOW := 35
 const LEAVE_DAYS := 5
+var leave_days: int = LEAVE_DAYS  ## Difficulty (#639): tenant patience applied. Set by Tower, not saved.
 const HIGH_FROM := 85  ## A room averaging this or more has happy tenants.
 const FRIEND_REACH_BONUS := 6  ## Extra cells a happy room's friend may come from.
 
@@ -181,7 +182,7 @@ func target(rooms: RoomsScript, grid: GridScript, grades: GradesScript, people: 
 func update(rooms: RoomsScript, grid: GridScript, floors: FloorsScript, grades: GradesScript, people: PeopleScript) -> void:
 	var rows := people.eval_rows()  # one copy for the counts, the tables and the loop below: nothing changes a person until the loop
 	var counts := floor_counts(people, grid, floors, rows)
-	var tables := EvalTablesScript.build(rooms, grid, people, grades, LEAVE_DAYS, rows)
+	var tables := EvalTablesScript.build(rooms, grid, people, grades, leave_days, rows)
 	for id in _shocked:
 		tables.shocked[id] = true
 	grades.batch = tables
@@ -232,11 +233,11 @@ static func room_average(people: PeopleScript, room: int, tables: EvalTablesScri
 
 
 ## True when someone who works or lives in the room has had LEAVE_DAYS low days in a row. tables as in room_average.
-static func gave_notice(people: PeopleScript, room: int, tables: EvalTablesScript = null) -> bool:
+static func gave_notice(people: PeopleScript, room: int, tables: EvalTablesScript = null, days: int = LEAVE_DAYS) -> bool:
 	if tables != null:
 		return tables.notice.has(room)
 	for i in people.count():
-		if (people.work_of(i) == room or people.home_of(i) == room) and people.low_days_of(i) >= LEAVE_DAYS:
+		if (people.work_of(i) == room or people.home_of(i) == room) and people.low_days_of(i) >= days:
 			return true
 	return false
 
