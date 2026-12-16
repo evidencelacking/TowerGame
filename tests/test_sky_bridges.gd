@@ -51,6 +51,7 @@ static func run(check: Callable) -> void:
 	_rides(check)
 	_stairs_reset(check)
 	_removal(check)
+	_supports(check)
 	_saves(check)
 
 
@@ -217,3 +218,25 @@ static func _saves(check: Callable) -> void:
 	old["version"] = 76
 	var loaded := TowerSim.new(1, 2000000000, TowerSim.DifficultyScript.DEFAULT, Lot.WIDE)
 	check.call(loaded.load_state(old) and loaded.floors.bridge_count() == 0 and loaded.floors.lobby_spans().size() == 2, "a version 76 save loads unchanged, with no bridges")
+
+
+## A bridge cannot outlive its supports (#624): nothing in the sim takes a sky lobby or floor unit away. A sky lobby cannot be
+## bulldozed, bulldozing or burning a room on the end floor leaves its floor, and so the bridge keeps both ends.
+static func _supports(check: Callable) -> void:
+	var t := _two([15] as Array[int])
+	_build(t, 15)
+	var cells: Array[int] = [A_LEFT + 5, A_RIGHT, B_LEFT, B_LEFT + 5]  # a sky lobby cell and the edge cell, in each tower
+	for column: int in cells:
+		var refused := TestRooms._send(t, Command.BULLDOZE, [15, column] as Array[int])
+		check.call(refused != 0 or t.floors.has_floor(15, column), "bulldozing floor 15 at column %d leaves the floor" % column)
+	for column: int in [A_LEFT + 5, B_LEFT + 5]:
+		check.call(t.floors.has_lobby_at(15, column) and TestRooms._send(t, Command.BULLDOZE, [15, column] as Array[int]) != 0, "a sky lobby cell cannot be bulldozed (tower of column %d)" % column)
+	# A room on the end floor next to the gap: bulldozed, then destroyed by a disaster; the floor stays either way.
+	for edge: int in [A_RIGHT - 8, B_LEFT]:
+		var u := _two([15] as Array[int])
+		TestRooms._room(u, _kind("office"), 16, edge)
+		_build(u, 15)
+		var id := u.grid.cell_at(16, edge)
+		u.rooms.destroy(u.grid, u.floors, id)
+		check.call(u.floors.has_floor(16, edge) and u.floors.has_floor(15, A_RIGHT) and u.floors.has_floor(15, B_LEFT) and u.floors.bridge_count() == 1, "a room burned beside the bridge's end (column %d) leaves both ends standing" % edge)
+	check.call(t.floors.check_bridge(15)["reason"] == FloorsScript.BRIDGE_EXISTS and t.floors.has_floor(15, A_RIGHT) and t.floors.has_floor(15, B_LEFT), "the bridge stands with both supports after every removal tried")
