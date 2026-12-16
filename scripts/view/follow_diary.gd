@@ -156,12 +156,12 @@ func _observe_lift(tower: Object, people: PeopleScript, i: int) -> void:
 func _read_lift(tower: Object, id: int) -> void:
 	_queued = false
 	_ride_shaft = -1
-	for entry: Array in tower.rooms._queue:
-		if entry[0] == id:
-			_queued = true
-			_queue_shaft = entry[1]
-			_queue_floor = entry[2]
-			return
+	var entry: Array = tower.rooms._queue.get(id, [])
+	if not entry.is_empty():
+		_queued = true
+		_queue_shaft = entry[1]
+		_queue_floor = entry[2]
+		return
 	for n in tower.rooms._cars.size():
 		for rider: Array in tower.rooms._riders[n]:
 			if rider[0] == id:
