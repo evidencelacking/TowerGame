@@ -7,6 +7,8 @@ extends Node2D
 ## tool too. Keys: L lobby, F floor, S stairs, O office, C condo, E local shaft, A local car, B bulldoze,
 ## R replace, Esc none. Shaft tools use a vertical drag and the lobby and floor tools a horizontal one
 ## (DragGesture): press, drag, release sends. A plain click on a lobby or floor tool is a 1-unit span.
+## The keyboard (#613) moves build_cursor (build_cursor.gd, driven by build_keys.gd) and the ghost follows it
+## while it is engaged, judging and sending exactly as it does for the mouse.
 
 const VC := preload("res://scripts/view/view_consts.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
@@ -132,6 +134,7 @@ var _drag: DragScript = DragScript.new(DragScript.Axis.VERTICAL)  ## Drag tools:
 var _panel: PanelContainer
 var _cursor: Input.CursorShape = Input.CURSOR_ARROW
 var _label: Label
+var build_cursor: BuildCursor = BuildCursor.new()  ## The keyboard cell (#613); the input layer drives it, the ghost follows it while it is engaged.
 
 
 func _ready() -> void:
@@ -156,6 +159,7 @@ func set_tool(value: String) -> void:
 	_drag = DragScript.new(DragScript.Axis.HORIZONTAL if is_span_tool(value) else DragScript.Axis.VERTICAL)
 	if value in RoomsScript.PLACEABLE:
 		last_room = value
+	build_cursor.extent = 0
 	_last_key = []
 
 
@@ -512,6 +516,46 @@ func release(floor_number: int, column: int) -> bool:
 	return commit()
 
 
+## True for the tools whose gesture is a vertical drag (the shafts); the lobby and floor tools drag sideways.
+func cursor_is_vertical() -> bool:
+	return ElevatorTools.is_shaft_tool(tool)
+
+
+## True when the tool's gesture can be stretched from the keyboard cursor.
+func cursor_can_stretch() -> bool:
+	return ElevatorTools.is_shaft_tool(tool) or is_span_tool(tool)
+
+
+## Judges the tool at the keyboard cursor, as the mouse would: a drag tool judges the whole stretch.
+func apply_cursor() -> Dictionary:
+	if tower == null or tool == "":
+		return {}
+	var start := Vector2i(build_cursor.floor_number, build_cursor.column)
+	if not cursor_can_stretch():
+		_drag.cancel()
+		return hover(start.x, start.y)
+	var end := build_cursor.end_cell(cursor_is_vertical())
+	_drag.begin(start.x, start.y)
+	return hover(end.x, end.y)
+
+
+## Places at the keyboard cursor: the same command a click (or a drag and release) sends. True if queued.
+func place_at_cursor() -> bool:
+	apply_cursor()
+	_drag.cancel()
+	var queued := commit()
+	build_cursor.extent = 0
+	return queued
+
+
+## The mouse took over again: drop the keyboard gesture.
+func release_cursor() -> void:
+	build_cursor.engaged = false
+	build_cursor.extent = 0
+	_drag.cancel()
+	_last_key = []
+
+
 ## Judges the tool at a cell (the mouse position each frame; tests call it directly). Reruns
 ## the sim checks only when something changed. Returns the verdict.
 func hover(floor_number: int, column: int) -> Dictionary:
@@ -598,6 +642,14 @@ func _process(_delta: float) -> void:
 			queue_redraw()
 		return
 	free_place = Input.is_key_pressed(KEY_ALT)
+	if build_cursor.engaged:
+		apply_cursor()
+		_set_cursor(Input.CURSOR_ARROW)
+		_panel.visible = true
+		var corner: Vector2 = get_viewport().get_canvas_transform() * Vector2((build_cursor.column + 1) * VC.CELL_W, (VC.floor_to_row(build_cursor.floor_number) + 1) * VC.CELL_H)
+		var room: Vector2 = get_viewport().get_visible_rect().size - _panel.size
+		_panel.position = (corner + Vector2(18, 18)).clamp(Vector2.ZERO, room.max(Vector2.ZERO))
+		return
 	var cell := _mouse_cell()
 	hover(cell.x, cell.y)
 	_set_cursor(cursor_for(result, cell.x))

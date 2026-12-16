@@ -15,11 +15,13 @@ const EDGE_SPEED_PX := 500.0
 var _zoom_index: int = START_ZOOM_INDEX
 var _dragging: bool = false
 var _focus: Vector2 = Vector2.ZERO  ## Intended view centre (world px); `position` is its clamped result.
+var arrows_pan: bool = true  ## False while the arrow keys move the keyboard build cursor instead (#613).
 var _following: bool = false
 var _follow_target: Vector2 = Vector2.ZERO  ## World point the camera eases toward while following (#289).
 
 signal follow_stopped  ## A pan (or stop_follow) ended a follow.
 
+const REVEAL_MARGIN_PX := 160.0  ## Room kept around the keyboard cursor, so it clears the toolbar and the HUD.
 const FOLLOW_EASE := 0.25  ## Fraction of the gap closed per frame while following.
 const FOLLOW_SNAP_PX := 0.5
 
@@ -56,6 +58,25 @@ static func follow_step(focus: Vector2, target: Vector2) -> Vector2:
 	if focus.distance_to(target) <= FOLLOW_SNAP_PX:
 		return target
 	return focus.lerp(target, FOLLOW_EASE)
+
+
+## The focus that brings a world rectangle inside the view with margin_px of room (screen pixels) around it,
+## moving the view as little as possible; the focus itself when it already fits.
+static func reveal_focus(focus: Vector2, view_px: Vector2, zoom_value: int, rect: Rect2, margin_px: float) -> Vector2:
+	var half: Vector2 = view_px / (2.0 * zoom_value)
+	var margin: float = minf(margin_px / zoom_value, minf(half.x, half.y) * 0.5)
+	var low: Vector2 = focus - half + Vector2(margin, margin)
+	var high: Vector2 = focus + half - Vector2(margin, margin)
+	var out: Vector2 = focus
+	if rect.position.x < low.x:
+		out.x -= low.x - rect.position.x
+	elif rect.end.x > high.x:
+		out.x += rect.end.x - high.x
+	if rect.position.y < low.y:
+		out.y -= low.y - rect.position.y
+	elif rect.end.y > high.y:
+		out.y += rect.end.y - high.y
+	return out
 
 
 ## New centre after zooming old_z to new_z so cursor_world stays under the cursor.
@@ -130,6 +151,13 @@ func jump_to(target: Vector2) -> void:
 	_apply()
 
 
+## Pans just enough to keep a world rectangle on screen (the keyboard build cursor, #613). Ends any follow.
+func reveal(rect: Rect2) -> void:
+	stop_follow()
+	_focus = _clamp_focus(reveal_focus(position, get_viewport_rect().size, ZOOM_STEPS[_zoom_index], rect, REVEAL_MARGIN_PX))
+	_apply()
+
+
 func _clamp_focus(f: Vector2) -> Vector2:
 	var w: Rect2 = ViewConsts.world_rect()
 	return Vector2(clampf(f.x, w.position.x, w.end.x), clampf(f.y, w.position.y, w.end.y))
@@ -154,8 +182,9 @@ func _process(delta: float) -> void:
 	if not allowed(ZOOM_STEPS[_zoom_index]):  # the style changed to Detailed while at zoom 3: go in a step
 		set_zoom_index(_zoom_index + 1)
 	var dir: Vector2 = Vector2.ZERO
-	dir.x = Input.get_axis(&"ui_left", &"ui_right")
-	dir.y = Input.get_axis(&"ui_up", &"ui_down")
+	if arrows_pan:
+		dir.x = Input.get_axis(&"ui_left", &"ui_right")
+		dir.y = Input.get_axis(&"ui_up", &"ui_down")
 	for pair: Array in [["cam_left", Vector2.LEFT], ["cam_right", Vector2.RIGHT], ["cam_up", Vector2.UP], ["cam_down", Vector2.DOWN]]:
 		if Input.is_key_pressed(KeyBindings.keycode(pair[0] as String) as Key):
 			dir += pair[1] as Vector2

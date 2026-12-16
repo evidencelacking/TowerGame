@@ -40,9 +40,28 @@ const ACTIONS: Array = [
 	["finance", "Finance window", KEY_T],
 	["stars", "Star window", KEY_G],
 	["mute", "Sound on / off", KEY_N],
+	["build_left", "Build cursor left (Shift: 10)", KEY_LEFT],
+	["build_right", "Build cursor right (Shift: 10)", KEY_RIGHT],
+	["build_up", "Build cursor up (Shift: stretch a shaft or lobby)", KEY_UP],
+	["build_down", "Build cursor down (Shift: shrink a shaft or lobby)", KEY_DOWN],
+	["build_place", "Build at the cursor", KEY_ENTER],
+	["build_place_alt", "Build at the cursor (second key)", KEY_SPACE],
+	["build_menu", "Build menu: next category (Shift: previous)", KEY_TAB],
+	["build_pick_1", "Build menu item 1", KEY_1],
+	["build_pick_2", "Build menu item 2", KEY_2],
+	["build_pick_3", "Build menu item 3", KEY_3],
+	["build_pick_4", "Build menu item 4", KEY_4],
+	["build_pick_5", "Build menu item 5", KEY_5],
+	["build_pick_6", "Build menu item 6", KEY_6],
+	["build_pick_7", "Build menu item 7", KEY_7],
+	["build_pick_8", "Build menu item 8", KEY_8],
+	["build_pick_9", "Build menu item 9", KEY_9],
+	["build_pick_10", "Build menu item 10", KEY_0],
 	["photo_mode", "Photo mode", KEY_F8],
 	["cheats", "Cheats panel (needs the Cheats setting)", KEY_F9],
 ]
+
+const PICK_COUNT := 10  ## Menu items the number keys reach (#613): build_pick_1 to build_pick_10.
 
 ## action id -> keycode, every action always present.
 static var bindings: Dictionary = {}
