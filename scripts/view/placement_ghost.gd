@@ -79,7 +79,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.ONE_CASINO: "The tower already has its casino",
 	RoomsScript.NOT_OPEN_SKY: "Needs open sky: the top roof or a setback with nothing built above",
 	RoomsScript.ONE_DECK: "The tower already has its observation deck",
-	RoomsScript.NOT_FLOOR_100: "The cathedral goes on floor 100",
+	RoomsScript.NOT_TOP_FLOOR: "The cathedral goes on the top floor",
 	RoomsScript.ONE_CATHEDRAL: "The tower already has its cathedral",
 	RoomsScript.NOT_CHAINED: "Must touch the ramp or a working space",
 	RoomsScript.RAMP_COLUMN: "Ramps share one column",
@@ -262,7 +262,7 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 		if not is_span_tool(tool_id):  ## Auto-fill (#273): floor between the item and the floor beside it.
 			var levels: Array[int] = [floor_number]
 			if tool_id == STAIRS or tool_id == ESCALATOR or RoomsScript.TALL_KINDS.has(tool_id):
-				levels.append(RoomsScript.floor_above(floor_number))
+				levels.append(t.lot.above(floor_number))
 			AutoFill.apply(t, out, levels, x_left, out["width"])
 			if not out["valid"]:
 				out["text"] = reason_text("rooms", RoomsScript.SHORT_OF_FUNDS)
@@ -316,7 +316,7 @@ static func _evaluate_elevator(t: TowerSim, tool_id: String, floor_number: int, 
 				levels.append(level)
 				if level == out["top"]:
 					break
-				level = RoomsScript.floor_above(level)
+				level = t.lot.above(level)
 			AutoFill.apply(t, out, levels, out["x"], out["width"])
 	else:
 		out = ElevatorTools.evaluate_car(t, tool_id, floor_number, column, star_rating)
@@ -622,7 +622,7 @@ func _draw() -> void:
 		rows = VC.floor_to_row(result["floor"]) - VC.floor_to_row(top) + 1
 	elif result["height"] > 1:
 		for _i in range(result["height"] - 1):  ## Stairs span two floors, a lobby up to three: draw from the top one.
-			top = RoomsScript.floor_above(top)
+			top = tower.lot.above(top)
 	var rect := Rect2i(result["x"] * VC.CELL_W, VC.floor_to_row(top) * VC.CELL_H,
 		result["width"] * VC.CELL_W, rows * VC.CELL_H)
 	var tint := VALID_TINT if result["valid"] else INVALID_TINT

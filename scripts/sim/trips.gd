@@ -264,7 +264,7 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 	if goal_room != PeopleScript.NONE:
 		to = grid.run_of(goal_room)
 		if not to.is_empty() and rooms.kind_of(goal_room) == THEATRE_KIND:
-			to[0] = RoomsScript.floor_above(to[0])  # the audience enters at the theatre's top floor (#557)
+			to[0] = grid.lot.above(to[0])  # the audience enters at the theatre's top floor (#557)
 	if to.is_empty():
 		return null
 	# A route depends on the two ends, the tower (floors and layout: the cache's key) and which cars are waiting, and on
@@ -289,7 +289,7 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 			for key: int in waiting:
 				_memo_waiting_set[key] = true
 		_waiting_known = true
-	var key := (((from[0] + 16) * 512 + from[1]) * 128 + to[0] + 16) * 512 + to[1]
+	var key := (((from[0] + 16) * 1024 + from[1]) * 256 + to[0] + 16) * 1024 + to[1]  # unique on every lot (#621): floors B10 to 130, columns below 1024
 	if _epoch.has(key):
 		var again: Array = _epoch[key]
 		if again[2] == RoutesScript.TOO_MANY_TRANSFERS:
