@@ -119,8 +119,12 @@ static func allowed(zoom_value: int) -> bool:
 
 ## Zoom one step (+1 / -1) keeping the world point under the cursor fixed.
 func zoom_at_cursor(step: int) -> void:
+	zoom_at_world(step, get_global_mouse_position())
+
+
+## Zoom one step keeping a world point (the mouse, or a pinch centre, #630) fixed on screen.
+func zoom_at_world(step: int, cursor_world: Vector2) -> void:
 	var old_z: int = ZOOM_STEPS[_zoom_index]
-	var cursor_world: Vector2 = get_global_mouse_position()
 	var centre: Vector2 = position
 	set_zoom_index(_zoom_index + step)
 	var new_z: int = ZOOM_STEPS[_zoom_index]
