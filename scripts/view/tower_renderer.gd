@@ -76,6 +76,8 @@ var _floor_rects: Array[Rect2i] = []  ## Runs of built floor units, one row tall
 var _room_runs: Array[Array] = []  ## [id, owning room id, rect] per placed room run.
 var _sky_key: Array = []  ## The sky lobby floors' flags when _sky_wanted was scanned.
 var _sky_wanted: Dictionary = {}  ## Piece key -> spec for the sky lobby slices, as _sync_pieces wants them.
+var _lot_seen: RefCounted = null  ## The tower's lot the view last adopted (#622); a load of another lot swaps it.
+var _built_lot_id: int = VC.LotScript.CLASSIC  ## The lot preset the skylines were built for.
 var _row_cache: Array = []  ## Per floor index: [what the floor looked like, its scanned runs], so a layout change rescans only the floors it touched (#349).
 var _floor_lists: Array = []  ## Per floor index: that floor's room runs, as _rebuild_runs found them.
 var _floor_wanted: Array = []  ## Per floor index: [the room runs, the tenant version] its pieces were made for, or null.
@@ -244,6 +246,23 @@ func _ready() -> void:
 ## The skylines and the street (#306): drawn by the style, so Classic shows nothing. Added before the
 ## layer sprites, they sit in front of the sky and behind the rooms.
 func _make_outdoors() -> void:
+	_make_skylines()
+	_flypast = FlypastLayer.new()
+	_flypast.visible = false
+	add_child(_flypast)  # after the skylines, before the rooms: the tower hides it where they overlap
+	_celebration = CelebrationLayer.new()
+	_celebration.visible = false
+	add_child(_celebration)
+
+
+## The skylines and street slices, as wide as the lot (#622). Called again when the tower's lot is a different shape;
+## the new layers go back to the front of the child order, behind everything else.
+func _make_skylines() -> void:
+	for old: Node2D in _outdoors:
+		old.queue_free()
+	_outdoors.clear()
+	_outdoors_todo.clear()
+	_outdoors_key = []
 	var world_w := int(VC.world_rect().size.x)
 	var span := ExteriorLayer.SLICE_W
 	for spec: Array in [[0, 0.55], [1, 0.8], [ExteriorLayer.STREET, 1.0]]:
@@ -255,16 +274,11 @@ func _make_outdoors() -> void:
 			if spec[0] != ExteriorLayer.STREET:
 				layer.set("slice", Vector2i(from, from + span))
 			add_child(layer)
+			move_child(layer, _outdoors.size())
 			_outdoors.append(layer)
 			from += span
 			if spec[0] == ExteriorLayer.STREET or from >= world_w + 2000:
 				break
-	_flypast = FlypastLayer.new()
-	_flypast.visible = false
-	add_child(_flypast)  # after the skylines, before the rooms: the tower hides it where they overlap
-	_celebration = CelebrationLayer.new()
-	_celebration.visible = false
-	add_child(_celebration)
 
 
 ## Keeps the outdoors in step: skylines trail the camera, and everything redraws when the star rating, the
@@ -281,7 +295,7 @@ func _follow_outdoors() -> void:
 		return
 	_outdoors_key = key
 	var built: Dictionary = {}
-	for column: int in Tower.Grid.WIDTH_UNITS:
+	for column: int in VC.columns():
 		if tower.floors.has_floor(1, column):
 			built[column] = true
 	for layer: Node2D in _outdoors:
@@ -900,6 +914,7 @@ func _apply_ambient() -> void:
 func _process(delta: float) -> void:
 	if tower == null or _tile_root == null:
 		return
+	_sync_lot()
 	_since_tick += delta
 	RoomRecipes.chosen = tower.looks.chosen  # the looks the player picked (#516), read by both styles through variant_for
 	_follow_sky()
@@ -1083,10 +1098,10 @@ const _BUILT_FLAG_VALUES: Array[int] = [1, 3, 5, 7]
 ## of the top eight floors, so a roof show opens over the tower and lights its windows.
 static func scene_extents(floors: Object) -> Dictionary:
 	var top_floor: int = 0
-	var left: int = Tower.Grid.WIDTH_UNITS
+	var left: int = VC.columns()
 	var right: int = -1
 	var spans := PackedInt32Array()
-	for floor_number: int in range(Tower.Grid.FLOOR_MAX, 0, -1):
+	for floor_number: int in range(VC.lot.top, 0, -1):
 		var row: PackedByteArray = floors.row_flags(floor_number)
 		var first: int = -1
 		var last: int = -2
@@ -1116,7 +1131,7 @@ func _place_fireworks_scene() -> void:
 	var left: int = extents["left"]
 	var right: int = extents["right"]
 	var spans: PackedInt32Array = extents["spans"]
-	var ground_y: float = float(Tower.Grid.FLOOR_MAX * VC.CELL_H)
+	var ground_y: float = float(VC.ground_y())
 	var roof_y: float = ground_y
 	if top_floor > 0:
 		roof_y = float(VC.floor_to_row(top_floor) * VC.CELL_H)
@@ -1151,8 +1166,30 @@ func _follow_sky() -> void:
 	queue_redraw()
 
 
+## Makes the view follow the tower's lot (#622): the shared ViewConsts lot, and when the lot is another shape than the one
+## built for, the skylines, the row cache and the camera's start. Runs for a new tower and when a load swaps the lot.
+func _sync_lot() -> void:
+	if tower == null or tower.lot == _lot_seen:
+		return
+	_lot_seen = tower.lot
+	VC.use_lot(tower.lot)
+	_row_cache.clear()
+	_seen_revision = -1
+	if _built_lot_id == tower.lot.id:
+		return
+	_built_lot_id = tower.lot.id
+	if _tile_root != null:
+		_make_skylines()
+		_outdoors_key = []
+		var camera := get_viewport().get_camera_2d()
+		if camera != null and camera.has_method("recentre"):
+			camera.call("recentre")
+
+
 func set_tower(value: Tower) -> void:
 	tower = value
+	_lot_seen = null
+	_sync_lot()
 	_synced_once = false
 	_pending.clear()
 	_index_stale = true
@@ -1188,16 +1225,16 @@ func _rooms_in_use() -> Dictionary:
 ## The floor, room and link runs as rects, found once per layout change and reused by every redraw. Only the
 ## floors whose cells differ from the last call are scanned again (#349); the rest keep their runs.
 func _rebuild_runs() -> void:
-	if _row_cache.size() != Tower.Grid.FLOOR_COUNT:
+	if _row_cache.size() != VC.floor_count():
 		_row_cache.clear()
-		for _i in Tower.Grid.FLOOR_COUNT:
+		for _i in VC.floor_count():
 			_row_cache.append([])
 	_floor_rects.clear()
 	_room_runs.clear()
 	_link_runs.clear()
 	_floor_lists.clear()
-	for index: int in Tower.Grid.FLOOR_COUNT:
-		var floor_number := Tower.Grid.index_to_floor(index)
+	for index: int in VC.floor_count():
+		var floor_number := VC.index_to_floor(index)
 		var key: Array = [tower.floors.row_flags(floor_number), tower.grid.row_cells(floor_number), tower.rooms.links.row_cells(floor_number), tower.rooms.links_over.row_cells(floor_number)]
 		var cached: Array = _row_cache[index]
 		if cached.is_empty() or cached[0] != key:
@@ -1219,8 +1256,8 @@ func _scan_floor(floor_number: int) -> Array:
 	var row_y := VC.floor_to_row(floor_number) * VC.CELL_H
 	var column := 0
 	var floor_start := -1
-	while column <= Tower.Grid.WIDTH_UNITS:
-		var built := column < Tower.Grid.WIDTH_UNITS and tower.floors.has_floor(floor_number, column)
+	while column <= VC.columns():
+		var built := column < VC.columns() and tower.floors.has_floor(floor_number, column)
 		if built and floor_start < 0:
 			floor_start = column
 		elif not built and floor_start >= 0:
@@ -1229,7 +1266,7 @@ func _scan_floor(floor_number: int) -> Array:
 		column += 1
 	var seen: Dictionary = {}
 	column = 0
-	while column < Tower.Grid.WIDTH_UNITS:
+	while column < VC.columns():
 		var id := tower.grid.cell_at(floor_number, column)
 		if id == Tower.Grid.EMPTY or seen.has(id):
 			column += 1
@@ -1242,7 +1279,7 @@ func _scan_floor(floor_number: int) -> Array:
 		column += maxi(run[2], 1)
 	for layer: Tower.Grid in [tower.rooms.links, tower.rooms.links_over]:  # a stacked flight's lower half sits in the second layer (#259)
 		column = 0
-		while column < Tower.Grid.WIDTH_UNITS:
+		while column < VC.columns():
 			var link := layer.cell_at(floor_number, column)
 			if link == Tower.Grid.EMPTY or links_seen.has(link) or not Tower.RoomsScript.is_stair_kind(tower.rooms.kind_of(link)):
 				column += 1
@@ -1310,7 +1347,7 @@ func _paint_dynamic(canvas: CanvasItem) -> void:
 func _draw() -> void:
 	var p := Palette.get_palette()
 	var world := Rect2i(VC.world_rect())
-	var ground_y := Tower.Grid.FLOOR_MAX * VC.CELL_H  # bottom of floor 1, top of B1
+	var ground_y := VC.ground_y()  # bottom of floor 1, top of B1
 	var left := -MARGIN
 	var width := world.size.x + 2 * MARGIN
 	var minute := PhotoTime.minute(tower)
@@ -1379,12 +1416,12 @@ func _scan_sky_lobbies(wanted: Dictionary) -> void:
 	for floor_number: int in tower.lot.sky_floors:
 		var row_y := VC.floor_to_row(floor_number) * VC.CELL_H
 		var column := 0
-		while column < Tower.Grid.WIDTH_UNITS:
+		while column < VC.columns():
 			if not tower.floors.has_lobby_at(floor_number, column):
 				column += 1
 				continue
 			var start := column
-			while column < Tower.Grid.WIDTH_UNITS and tower.floors.has_lobby_at(floor_number, column):
+			while column < VC.columns() and tower.floors.has_lobby_at(floor_number, column):
 				column += 1
 			var run := Rect2i(start * VC.CELL_W, row_y, (column - start) * VC.CELL_W, VC.CELL_H)
 			var from := run.position.x

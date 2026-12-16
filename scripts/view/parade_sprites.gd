@@ -6,6 +6,7 @@ extends RefCounted
 ## pixels (the body 6 x 16 inside a margin for raised arms and instruments), keyed by their look; the kerb crowd is painted in
 ## strips of twelve with two waving frames, with and without umbrellas. All of it is fixed tables: no random numbers.
 
+const ViewConsts := preload("res://scripts/view/view_consts.gd")
 const PERSON_W := 10
 const PERSON_H := 18
 const STRIP_W := 96
@@ -290,10 +291,10 @@ func tower_mini(tower: Object) -> Dictionary:
 	var left := 100000
 	var right := -1
 	var spans: Dictionary = {}
-	for floor_number: int in range(100, 0, -1):  # the highest built floor down to the first
+	for floor_number: int in range(ViewConsts.lot.top, 0, -1):  # the highest built floor down to the first
 		var first := -1
 		var last := -2
-		for column: int in range(0, 400):
+		for column: int in range(0, ViewConsts.columns()):
 			if tower.floors.has_floor(floor_number, column):
 				if first < 0:
 					first = column

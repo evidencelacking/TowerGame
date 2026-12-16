@@ -7,20 +7,29 @@ extends CanvasLayer
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const NewsFeed := preload("res://scripts/view/news_feed.gd")
+const StoryFeed := preload("res://scripts/view/story_feed.gd")
 
 const SHOWN := 3  ## Stories on the strip.
 const EMPTY_TEXT := "No news yet"
+const PANEL_W := 720.0  ## Width of the Stories tab.
+const NO_STORIES := "No stories yet: a tower of 2 stars or more begins to have them."
 
 var tower: TowerSim = null
 var camera: TowerCamera = null
 var person_window: PersonWindow = null
 var room_window: RoomWindow = null
 var toggle_button: Button
+var stories_button: Button  ## Opens the Stories tab (#632): the open tenant stories and the last finished ones.
+var stories_panel: PanelContainer
+var story_rows: Array[Button] = []  ## The rows of the Stories tab, open stories first.
 var story_buttons: Array[Button] = []
 var _items: Array[Dictionary] = []
 var _root: HBoxContainer
 var _strip: HBoxContainer
 var _shown_key: String = ""
+var _stories_key: String = ""
+var _stories_list: VBoxContainer
+var _row_targets: Array[Array] = []  ## Per row: the cast to jump to and follow.
 
 
 func _init() -> void:
@@ -38,6 +47,13 @@ func _init() -> void:
 	toggle_button.focus_mode = Control.FOCUS_NONE
 	toggle_button.toggled.connect(set_open)
 	_root.add_child(toggle_button)
+	stories_button = Button.new()
+	stories_button.name = "StoriesToggle"
+	stories_button.text = "Stories"
+	stories_button.toggle_mode = true
+	stories_button.focus_mode = Control.FOCUS_NONE
+	stories_button.toggled.connect(set_stories_open)
+	_root.add_child(stories_button)
 	_strip = HBoxContainer.new()
 	_strip.name = "NewsStrip"
 	_strip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -54,6 +70,19 @@ func _init() -> void:
 		button.pressed.connect(activate.bind(n))
 		_strip.add_child(button)
 		story_buttons.append(button)
+	_build_stories_panel()
+
+
+## The Stories tab: a panel under the strip, at the left edge, clear of the buttons at the top right.
+func _build_stories_panel() -> void:
+	stories_panel = PanelContainer.new()
+	stories_panel.name = "StoriesPanel"
+	stories_panel.custom_minimum_size = Vector2(PANEL_W, 0)
+	stories_panel.visible = false
+	_stories_list = VBoxContainer.new()
+	_stories_list.name = "StoriesList"
+	stories_panel.add_child(_stories_list)
+	add_child(stories_panel)
 
 
 func bind(tower_value: TowerSim, camera_value: TowerCamera, person_value: PersonWindow, room_value: RoomWindow) -> void:
@@ -88,6 +117,8 @@ func _process(_delta: float) -> void:
 func _sit_below_hud() -> void:
 	var bar := get_node_or_null("../Hud/Bar") as Control
 	_root.offset_top = bar.size.y if bar != null else 0.0
+	stories_panel.position = Vector2(0.0, _root.offset_top + _root.size.y)
+	stories_panel.size = Vector2(PANEL_W, 0.0)
 
 
 ## The logs are capped, so their counts stop changing when full: the key also holds the newest ticks.
@@ -99,9 +130,91 @@ func _key() -> String:
 	return "%d:%d:%d:%d" % [life_n, msg_n, life_tick, msg_tick]
 
 
+func is_stories_open() -> bool:
+	return stories_panel.visible
+
+
+func set_stories_open(on: bool) -> void:
+	if stories_button.button_pressed != on:
+		stories_button.set_pressed_no_signal(on)
+	stories_panel.visible = on
+	_refresh_stories(true)
+
+
+## Rebuilds the Stories tab when a story changed: its open stories (title, cast, current beat, the ask and its deadline) then the last
+## finished ones (the epilogue line). A click on a row opens the first cast member still in the tower and follows them.
+func _refresh_stories(force: bool) -> void:
+	if tower == null or not stories_panel.visible:
+		return
+	var open_items := StoryFeed.open_items(tower)
+	var done_items := StoryFeed.finished(tower)
+	var key := "%d:%d" % [tower.messages.count(), tower.messages.entry(tower.messages.count() - 1)[0] if tower.messages.count() > 0 else -1]
+	for item in open_items:
+		key += "|%s,%s,%s,%s" % [item["template"], item["step"], item["phase"], item["due"]]
+	if not force and key == _stories_key:
+		return
+	_stories_key = key
+	for child in _stories_list.get_children():
+		_stories_list.remove_child(child)
+		child.queue_free()
+	story_rows.clear()
+	_row_targets.clear()
+	if open_items.is_empty() and done_items.is_empty():
+		_label("Empty", NO_STORIES)
+		return
+	_label("OpenHeader", "Open stories")
+	if open_items.is_empty():
+		_label("OpenNone", "  none right now")
+	for item in open_items:
+		var text := "%s: %s" % [item["title"], item["line"]]
+		if item["due"] != "":
+			text += "\n    %s" % item["due"]
+		_row("Open%d" % story_rows.size(), text, item["cast"])
+	if not done_items.is_empty():
+		_label("DoneHeader", "Finished")
+	var open_rows := story_rows.size()
+	for item in done_items:
+		_row("Done%d" % (story_rows.size() - open_rows), "%s: %s" % [item["title"], item["line"]], item["cast"])
+
+
+func _label(node_name: String, text: String) -> void:
+	var label := Label.new()
+	label.name = node_name
+	label.text = text
+	_stories_list.add_child(label)
+
+
+func _row(node_name: String, text: String, cast: Array) -> void:
+	var button := Button.new()
+	button.name = node_name
+	button.text = text
+	button.tooltip_text = text
+	button.clip_text = true
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(open_story.bind(story_rows.size()))
+	button.disabled = StoryFeed.first_present(tower, cast as Array[int]) == -1
+	_stories_list.add_child(button)
+	story_rows.append(button)
+	_row_targets.append(cast)
+
+
+## Clicks row n of the Stories tab: opens the first of its cast still in the tower and follows them (#581). True when it did.
+func open_story(n: int) -> bool:
+	if tower == null or n < 0 or n >= _row_targets.size() or person_window == null:
+		return false
+	var id := StoryFeed.first_present(tower, _row_targets[n] as Array[int])
+	if id == -1:
+		return false
+	person_window.open_person(id)
+	person_window.set_following(true)
+	return true
+
+
 func _refresh(force: bool) -> void:
 	if tower == null:
 		return
+	_refresh_stories(force)
 	var key := _key()
 	if not force and key == _shown_key:
 		return

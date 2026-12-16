@@ -9,7 +9,9 @@ const SECTION := "game"
 const KEY_FUNDS := "starting_funds"
 const KEY_DIFFICULTY := "difficulty"
 const KEY_CUSTOM := "custom"  ## Custom's 13 values (#639, Difficulty.valid_custom).
+const LotScript := preload("res://scripts/sim/lot.gd")
 const KEY_SANDBOX := "sandbox"
+const KEY_LOT := "lot"  ## The lot preset (#622, Lot): Classic, Wide, Tall or Grand.
 const DEFAULT_FUNDS: int = 2000000  ## Ledger.DEFAULT_STARTING_FUNDS (a test checks they match).
 
 ## [label, dollars]. Only the first is the sim's own default; the others are labelled as ours.
@@ -30,6 +32,8 @@ static var applied_difficulty: int = Difficulty.DEFAULT
 ## Custom's values and the sandbox switch (#639) for the next new game, and the ones the tower now running was built with.
 static var custom_setting: Array[int] = Difficulty.custom_default()
 static var sandbox_setting: bool = false
+static var lot_setting: int = LotScript.CLASSIC  ## The lot (#622) the next new game is built on, and the one the tower now running was.
+static var applied_lot: int = LotScript.CLASSIC
 static var applied_custom: Array[int] = []
 static var applied_sandbox: bool = false
 static var pending_scenario: int = 0
@@ -66,6 +70,18 @@ static func set_difficulty(preset: int) -> void:
 static func custom() -> Array[int]:
 	_ensure()
 	return custom_setting
+
+
+static func lot() -> int:
+	_ensure()
+	return lot_setting
+
+
+## An unknown preset is Classic.
+static func set_lot(preset: int) -> void:
+	_ensure()
+	lot_setting = preset if LotScript.is_valid(preset) else LotScript.CLASSIC
+	save()
 
 
 static func sandbox() -> bool:
@@ -118,6 +134,10 @@ static func read(config: ConfigFile) -> void:
 	funds_setting = DEFAULT_FUNDS
 	difficulty_setting = Difficulty.DEFAULT
 	custom_setting = Difficulty.custom_default()
+	lot_setting = LotScript.CLASSIC
+	var stored_lot: Variant = config.get_value(SECTION, KEY_LOT, LotScript.CLASSIC)
+	if LotScript.is_valid(stored_lot):
+		lot_setting = stored_lot as int
 	var stored_sandbox: Variant = config.get_value(SECTION, KEY_SANDBOX, false)
 	sandbox_setting = stored_sandbox is bool and stored_sandbox
 	var stored: Variant = config.get_value(SECTION, KEY_CUSTOM, [])
@@ -138,6 +158,7 @@ static func write(config: ConfigFile) -> void:
 	config.set_value(SECTION, KEY_DIFFICULTY, difficulty_setting)
 	config.set_value(SECTION, KEY_CUSTOM, custom_setting)
 	config.set_value(SECTION, KEY_SANDBOX, sandbox_setting)
+	config.set_value(SECTION, KEY_LOT, lot_setting)
 
 
 static func save() -> void:

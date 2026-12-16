@@ -25,9 +25,9 @@ const CUSTOMER_KINDS: Array[String] = ["restaurant", "fast_food", "retail", "gym
 ## The floor number of a world-space y, or 0 if outside the tower.
 static func floor_at_y(y: float) -> int:
 	var row := floori(y / VC.CELL_H)
-	if row < 0 or row >= GridScript.FLOOR_COUNT:
+	if row < 0 or row >= VC.floor_count():
 		return 0
-	return GridScript.FLOOR_MAX - row if row < GridScript.FLOOR_MAX else GridScript.FLOOR_MAX - 1 - row
+	return VC.row_to_floor(row)
 
 
 ## The room id under a world point, or -1 (nothing there, or not a room such as a lift shaft).

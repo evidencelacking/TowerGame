@@ -9,6 +9,7 @@ const SoundSettingsScript := preload("res://scripts/view/sound/sound_settings.gd
 const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 const TouchSettings := preload("res://scripts/view/touch_settings.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
+const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const NATIVE_ID: int = 0  ## Item 0 of the resolution list is the monitor's native size.
 
 var panel: PanelContainer
@@ -400,6 +401,14 @@ func _build_game() -> void:
 		TouchSettings.set_large(on)
 		TouchSettings.apply_tree(get_tree().root))
 	box.add_child(large)
+
+	var markers := CheckBox.new()
+	markers.name = "StoryMarkers"
+	markers.text = "Story markers over tenants in a story (when zoomed in)"
+	ViewSettings.load_settings()
+	markers.button_pressed = ViewSettings.story_markers
+	markers.toggled.connect(ViewSettings.set_story_markers)
+	box.add_child(markers)
 
 
 ## Read-only: the difficulty of the tower now running. It is fixed when a tower is built and cannot change mid-game.
