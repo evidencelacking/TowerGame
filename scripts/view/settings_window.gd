@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const SoundSettingsScript := preload("res://scripts/view/sound/sound_settings.gd")
 const MotionSettings := preload("res://scripts/view/motion_settings.gd")
+const TouchSettings := preload("res://scripts/view/touch_settings.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const NATIVE_ID: int = 0  ## Item 0 of the resolution list is the monitor's native size.
@@ -394,6 +395,15 @@ func _build_game() -> void:
 	calm.button_pressed = MotionSettings.is_reduced()
 	calm.toggled.connect(MotionSettings.set_reduced)
 	box.add_child(calm)
+
+	var large := CheckBox.new()
+	large.name = "LargeTouchTargets"
+	large.text = "Large touch targets (taller buttons for a touch screen)"
+	large.button_pressed = TouchSettings.is_large()
+	large.toggled.connect(func(on: bool) -> void:
+		TouchSettings.set_large(on)
+		TouchSettings.apply_tree(get_tree().root))
+	box.add_child(large)
 
 	var markers := CheckBox.new()
 	markers.name = "StoryMarkers"

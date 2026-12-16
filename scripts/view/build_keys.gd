@@ -25,7 +25,7 @@ func _process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
-	if motion != null and _ghost != null and _ghost.build_cursor.engaged and motion.relative != Vector2.ZERO:
+	if motion != null and motion.device != InputEvent.DEVICE_ID_EMULATION and _ghost != null and _ghost.build_cursor.engaged and motion.relative != Vector2.ZERO:
 		_ghost.release_cursor()  # the mouse took over again
 
 
