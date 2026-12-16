@@ -154,6 +154,15 @@ func _build_display() -> void:
 	ui.selected = _display.UI_SCALES.find(_display.ui_scale)
 	ui.item_selected.connect(func(index: int) -> void: _display.set_ui_scale(_display.UI_SCALES[index] as int))
 	_row(box, "UI scale").add_child(ui)
+	var colour := OptionButton.new()
+	colour.name = "ColourVision"
+	colour.tooltip_text = "Recolours the heat overlays and the placement tint. Letters and symbols show in every mode."
+	for i in ColourVision.NAMES.size():
+		colour.add_item(ColourVision.NAMES[i], i)
+	ColourVision.load_setting()
+	colour.selected = ColourVision.mode
+	colour.item_selected.connect(func(index: int) -> void: ColourVision.set_mode(index))
+	_row(box, "Colour vision").add_child(colour)
 
 
 func _resolution_index(res: OptionButton) -> int:

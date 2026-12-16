@@ -1,6 +1,6 @@
 extends RefCounted
 ## The New Game setup (#639): the construction cost knob, Custom's knobs and toggles, the sandbox mark, labels, saving,
-## the v71 migration and the screen's summary text. Normal (and Custom at its defaults) must play exactly as before.
+## the v72 migration and the screen's summary text. Normal (and Custom at its defaults) must play exactly as before.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Migration := preload("res://scripts/sim/save_migration.gd")
@@ -18,7 +18,7 @@ static func _custom(changes: Dictionary) -> Array[int]:
 
 
 static func _tower(preset: int, values: Array[int] = [], sandbox: bool = false) -> TowerSim:
-	var t := TowerSim.new(5, 2000000, preset, values, sandbox)
+	var t := TowerSim.new(5, 2000000, preset, 0, values, sandbox)
 	t.floors.build_lobby(t.ledger, 0, 1, 0, 39, 2)
 	t.floors.fill_span(3, 0, 39)
 	return t
@@ -57,7 +57,7 @@ static func run(check: Callable) -> void:
 	check.call(easy.rooms.build_pct == 80 and easy.floors.build_pct == 80 and normal.rooms.build_pct == 100, "new game: the build percent is handed to rooms and floors")
 
 	# Funds: a percent of the chosen funds.
-	check.call(TowerSim.new(5, 2000000, Difficulty.CUSTOM, _custom({Difficulty.FUNDS: 50})).ledger.balance == 1000000 and TowerSim.new(5, 2000000, Difficulty.CUSTOM, _custom({Difficulty.FUNDS: 200})).ledger.balance == 4000000, "new game: Custom funds are 50 to 200 percent of the choice")
+	check.call(TowerSim.new(5, 2000000, Difficulty.CUSTOM, 0, _custom({Difficulty.FUNDS: 50})).ledger.balance == 1000000 and TowerSim.new(5, 2000000, Difficulty.CUSTOM, 0, _custom({Difficulty.FUNDS: 200})).ledger.balance == 4000000, "new game: Custom funds are 50 to 200 percent of the choice")
 
 	# Event knobs, income, mood: Custom reads its own numbers.
 	var wild := _tower(Difficulty.CUSTOM, _custom({Difficulty.INCOME: 150, Difficulty.CHANCE: 200, Difficulty.COST: 50, Difficulty.MOOD: 50}))
@@ -102,7 +102,7 @@ static func run(check: Callable) -> void:
 	check.call(not StarRules.REQUIREMENTS[4].has("threat") and not StarRules.REQUIREMENTS[3].has("threat") and not StarRules.REQUIREMENTS[5].has("threat"), "new game: no star counts a survived threat")
 
 	# Sandbox: unlimited money, marked for good.
-	var box := TowerSim.new(5, 2000000, Difficulty.NORMAL, [], true)
+	var box := TowerSim.new(5, 2000000, Difficulty.NORMAL, 0, [], true)
 	check.call(box.sandbox and box.ledger.balance == Difficulty.SANDBOX_FUNDS and box.mode_label() == "Sandbox", "new game: a sandbox tower starts with the unlimited balance and is marked")
 	box.ledger.charge(0, 700000000, 0)
 	box.step()
@@ -118,7 +118,7 @@ static func run(check: Callable) -> void:
 
 	# Save and load, exactly.
 	var saved := wild.save()
-	check.call(saved["version"] == 71 and saved["custom"] == wild.custom and saved["sandbox"] == 0 and saved["difficulty"] == Difficulty.CUSTOM, "new game: the save holds the Custom values and the sandbox mark at version 71")
+	check.call(saved["version"] == 72 and saved["custom"] == wild.custom and saved["sandbox"] == 0 and saved["difficulty"] == Difficulty.CUSTOM, "new game: the save holds the Custom values and the sandbox mark at version 72")
 	var loaded := TowerSim.new()
 	check.call(loaded.load_state(saved) and loaded.custom == wild.custom and loaded.difficulty == Difficulty.CUSTOM and not loaded.sandbox and loaded.state_hash() == wild.state_hash(), "new game: Custom reloads exactly and hashes the same")
 	check.call(loaded.ledger.income_pct == 150 and loaded.rooms.build_pct == 100 and loaded.fire.chance_pct == 200, "new game: a loaded Custom tower applies its knobs")
@@ -132,18 +132,18 @@ static func run(check: Callable) -> void:
 	stray["custom"] = Difficulty.custom_default()
 	check.call(not TowerSim.new().load_state(stray), "new game: Custom values on a preset tower are refused")
 
-	# The v71 migration is idempotent and gives a preset game.
+	# The v72 migration is idempotent and gives a preset game.
 	var old := normal.save()
 	old.erase("custom")
 	old.erase("sandbox")
-	old["version"] = 70
-	var step: Dictionary = Migration.upgrade_step(70, old)
-	check.call(step["version"] == 71 and step["custom"] == [] and step["sandbox"] == 0, "new game: 70 to 71 adds no Custom values and no sandbox mark")
-	var again: Dictionary = Migration.upgrade_step(70, step)
-	again["version"] = 71
-	check.call(again == step, "new game: the 70 to 71 step is idempotent")
+	old["version"] = 71
+	var step: Dictionary = Migration.upgrade_step(71, old)
+	check.call(step["version"] == 72 and step["custom"] == [] and step["sandbox"] == 0, "new game: 71 to 72 adds no Custom values and no sandbox mark")
+	var again: Dictionary = Migration.upgrade_step(71, step)
+	again["version"] = 72
+	check.call(again == step, "new game: the 71 to 72 step is idempotent")
 	var from_old := TowerSim.new()
-	check.call(from_old.load_state(old) and from_old.difficulty == Difficulty.NORMAL and not from_old.sandbox and from_old.state_hash() == normal.state_hash(), "new game: a version 70 save loads as the same Normal tower")
+	check.call(from_old.load_state(old) and from_old.difficulty == Difficulty.NORMAL and not from_old.sandbox and from_old.state_hash() == normal.state_hash(), "new game: a version 71 save loads as the same Normal tower")
 
 	# The screen: its summary text matches the chosen values.
 	for scenario: Array in [[Difficulty.EASY, [], false], [Difficulty.NORMAL, [], false], [Difficulty.HARD, [], false], [Difficulty.CUSTOM, _custom({Difficulty.BUILD: 150, Difficulty.FIRE: 0, Difficulty.PACE: 50}), false], [Difficulty.NORMAL, [], true]]:

@@ -54,7 +54,7 @@ static func _gap(t: TowerSim, level: int, x: int, width: int, side: int) -> Arra
 static func _all_supported(t: TowerSim, level: int, start: int, end: int, pending: Dictionary) -> bool:
 	if level == 1:
 		return true
-	var below := RoomsScript.floor_above(level) if level < 0 else RoomsScript.floor_below(level)
+	var below := t.lot.above(level) if level < 0 else t.lot.below(level)
 	for column in range(start, end + 1):
 		if not t.floors.has_floor(below, column) and not pending.has(below * 1000 + column):
 			return false

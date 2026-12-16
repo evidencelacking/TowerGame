@@ -107,7 +107,7 @@ func _spread(hotel: HotelScript, room: int, grid: GridScript, rng: Object, messa
 		return
 	var options: Array[int] = []
 	for column: int in [run[1] - 1, run[1] + run[2]]:
-		if column < 0 or column >= GridScript.WIDTH_UNITS:
+		if column < 0 or column >= grid.width:
 			continue
 		var next := grid.cell_at(run[0], column)
 		if next != GridScript.EMPTY and hotel.is_hotel(next) and not is_infested(next):

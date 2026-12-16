@@ -58,7 +58,7 @@ const PLACE_UNDERGROUND := 8
 const PLACE_RAMP := 9  ## One vertical column under the ground lobby.
 const PLACE_CHAIN := 10  ## Must chain to a ramp; broken chains stop working.
 const PLACE_BOTTOM_B10 := 11  ## Metro: bottom at B10, nothing below.
-const PLACE_FLOOR_100 := 12  ## Cathedral: floor 100 only.
+const PLACE_TOP_FLOOR := 12  ## Cathedral: the lot's top floor only (floor 100 on Classic, #621).
 
 ## Scopes of a "needs" entry (#377).
 const NEEDS_SAME_FLOOR := 0
@@ -182,7 +182,7 @@ const _ROWS: Dictionary = {
 		"removable": true, "placement": PLACE_CHAIN, "limit": 512,
 		"limit_group": "parking_shops", "limit_scope": "tower"},
 	# The metro station (#325, #361). The reference has a 3 floor station at B8-B10 from star 4; ours is a single
-	# basement floor spanning the whole tower (width 400 = Grid.WIDTH_UNITS, a test keeps them equal), on any
+	# basement floor spanning the whole tower (width 400 is the Classic lot's; Rooms.width_of gives the lot's width, #621), on any
 	# basement floor with no rooms on it, from star 3 (the owner wants transit earlier). One per tower and permanent.
 	# A flat $3,000,000 for the whole floor (our own tunable; the reference price scaled by width would be $12.5M),
 	# and it carries its own floor, so there is no floor-slab charge. The upkeep is our own tunable.
@@ -190,7 +190,7 @@ const _ROWS: Dictionary = {
 		"removable": false, "placement": PLACE_UNDERGROUND, "limit": 1,
 		"limit_group": "", "limit_scope": "tower"},
 	"cathedral": {"width": 32, "height": 1, "cost": 3000000, "per_unit": false, "star": 5,
-		"removable": false, "placement": PLACE_FLOOR_100, "limit": 1,
+		"removable": false, "placement": PLACE_TOP_FLOOR, "limit": 1,
 		"limit_group": "", "limit_scope": "tower"},
 	# Our own kinds (M13, #291; not in the reference, every number a tunable). Sized and priced between
 	# fast food (100k, 16 wide, star 1) and the restaurant (200k, 24 wide, star 3).

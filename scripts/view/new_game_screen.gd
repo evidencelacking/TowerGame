@@ -11,7 +11,7 @@ const STEP := 5
 
 
 ## Builds the panel. on_start runs for Start, on_back for Back. Node names: Preset, StartingFunds, Summary, CustomBox,
-## Knob_<knob> (a slider or a check box), Sandbox, Start, Back.
+## Knob_<knob> (a slider or a check box), LotSlot (empty: the lot size choice of #622 goes here), Sandbox, Start, Back.
 static func build(on_start: Callable, on_back: Callable) -> Control:
 	var root := Control.new()
 	root.name = "NewGameScreen"
@@ -50,6 +50,9 @@ static func build(on_start: Callable, on_back: Callable) -> Control:
 	funds.selected = NewGameSettings.preset_index()
 	funds.tooltip_text = "The money you start with. Easy, Hard and Custom scale it."
 	_row(column, "Starting funds").add_child(funds)
+	var lot_slot := HBoxContainer.new()  # Reserved for the lot size choice (#622); it adds its row here and reads Tower's lot_id.
+	lot_slot.name = "LotSlot"
+	column.add_child(lot_slot)
 	column.add_child(summary)
 
 	var custom_box := VBoxContainer.new()

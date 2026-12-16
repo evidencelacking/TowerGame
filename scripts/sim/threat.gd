@@ -24,6 +24,7 @@ extends RefCounted
 
 const EventsScript := preload("res://scripts/sim/events.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const LotScript := preload("res://scripts/sim/lot.gd")
 const MessagesScript := preload("res://scripts/sim/messages.gd")
 const Rng := preload("res://scripts/sim/sim_rng.gd")
 
@@ -103,11 +104,11 @@ func device_floor() -> int:
 
 
 ## The first and last floor a device on this floor destroys (clipped to the tower).
-static func blast_range(device: int) -> Array[int]:
-	var index := GridScript.floor_to_index(device)
+static func blast_range(lot: LotScript, device: int) -> Array[int]:
+	var index := lot.row(device)
 	var low := maxi(index - BLAST_FLOORS, 0)
-	var high := mini(index + BLAST_FLOORS, GridScript.FLOOR_COUNT - 1)
-	return [GridScript.index_to_floor(low), GridScript.index_to_floor(high)]
+	var high := mini(index + BLAST_FLOORS, lot.count - 1)
+	return [lot.floor_of_row(low), lot.floor_of_row(high)]
 
 
 func take_destroyed() -> Array[int]:
@@ -176,12 +177,12 @@ func _notice(event: Array, events: EventsScript, grid: GridScript, messages: Mes
 
 
 func _explode(grid: GridScript, messages: MessagesScript, at_tick: int) -> void:
-	var span := blast_range(_device)
-	var low := GridScript.floor_to_index(span[0])
-	var high := GridScript.floor_to_index(span[1])
+	var span := blast_range(grid.lot, _device)
+	var low := LotScript.level_of(span[0])
+	var high := LotScript.level_of(span[1])
 	for id in _rooms.room_ids():
 		for f in _rooms.floors_of(grid, id):
-			var index := GridScript.floor_to_index(f)
+			var index := LotScript.level_of(f)
 			if index >= low and index <= high:
 				_destroyed.append(id)
 				break
