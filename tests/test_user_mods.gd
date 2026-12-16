@@ -71,7 +71,7 @@ static func run(check: Callable) -> void:
 	var vanilla := _tower("fast_food")
 	var vanilla_save := vanilla.save()
 	check.call(vanilla_save["mods"] == [] and vanilla_save["mod_fingerprint"] == 0 and vanilla_save["mod_kinds"] == [], "mods: a built-in save records no mods")
-	check.call(TowerSim.SAVE_VERSION == 75 and vanilla_save["version"] == 75, "mods: the save version is 75")
+	check.call(TowerSim.SAVE_VERSION >= 75 and vanilla_save["version"] == TowerSim.SAVE_VERSION, "mods: the save version is at least 75")
 
 	# The fixture mod loads: an override and an appended kind.
 	var result := _on(["noodle"] as Array[String])

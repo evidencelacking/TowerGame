@@ -51,6 +51,7 @@ extends RefCounted
 ##   71 -> 72  adds "story_arcs" at rest: no tenant story rolled or open  (#631)
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
+##   75 -> 76  story_arcs: the day each template last started (12 ints, after the 7 header ints) and an aux int on each open story  (#633)
 ##   74 -> 75  adds "mods" (none), "mod_fingerprint" 0 and "mod_kinds" (none): the built-in catalogue every older tower ran on (#627)
 ## Versions below MIN_VERSION are refused: the layout before #259 is not recorded here.
 
@@ -183,7 +184,7 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 				out["lot"] = 0  # Lot.CLASSIC: every tower before #621 stood on the Classic lot
 		71:
 			if not out.has("story_arcs"):  # idempotent: a save that already has it keeps it
-				out["story_arcs"] = StoryArcsScript.rest_ints()  # no story rolled or open (#631)
+				out["story_arcs"] = [0, 0, 0, 0, 0, -1000, 0]  # no story rolled or open (#631); the v72 layout, upgraded by the v75 step
 		72:
 			if not out.has("custom"):  # idempotent: a save that already has them keeps them
 				out["custom"] = []  # no Custom values: a preset game (#639)
@@ -199,6 +200,17 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 				out["mod_fingerprint"] = 0
 			if not out.has("mod_kinds"):
 				out["mod_kinds"] = []
+		75:
+			var arcs: Variant = out.get("story_arcs")
+			if arcs is Array and (arcs as Array).size() == 7 + 9 * int((arcs as Array)[6]):  # the v72 layout; idempotent: a new one keeps itself
+				var old: Array = arcs
+				var upgraded: Array = old.slice(0, 7)
+				for _k in 12:
+					upgraded.append(old[5])  # no template is known to have started later than the last start: no reuse gap is lost
+				for n in int(old[6]):
+					upgraded.append_array(old.slice(7 + n * 9, 16 + n * 9))
+					upgraded.append(0)  # the aux int: no ask baseline yet (#633)
+				out["story_arcs"] = upgraded
 		_:
 			return {}
 	out["version"] = version + 1

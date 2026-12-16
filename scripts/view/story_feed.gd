@@ -84,7 +84,7 @@ static func ending_item(tower: Object, e: Array[int]) -> Dictionary:
 	if e[1] == Msg.STORY_STEP:
 		line = (tmpl["lines"] as Array)[SA.step_of_pack(e[2])]
 	else:
-		line = tmpl["sad"] if sad else SA.GONE_LINE
+		line = tmpl["sad"] if sad else (tmpl.get("gentle", SA.GONE_LINE) if SA.kind_of_pack(e[2]) == SA.END_GENTLE else SA.GONE_LINE)
 	return {"tick": e[0], "template": tmpl["id"], "title": tmpl["title"], "cast": cast, "names": names_of(tower, cast), "line": fill(tower, line, cast), "sad": sad}
 
 
