@@ -1,6 +1,6 @@
 extends RefCounted
 ## The New Game setup (#639): the construction cost knob, Custom's knobs and toggles, the sandbox mark, labels, saving,
-## the v72 migration and the screen's summary text. Normal (and Custom at its defaults) must play exactly as before.
+## the v73 migration and the screen's summary text. Normal (and Custom at its defaults) must play exactly as before.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Migration := preload("res://scripts/sim/save_migration.gd")
@@ -118,7 +118,7 @@ static func run(check: Callable) -> void:
 
 	# Save and load, exactly.
 	var saved := wild.save()
-	check.call(saved["version"] == 72 and saved["custom"] == wild.custom and saved["sandbox"] == 0 and saved["difficulty"] == Difficulty.CUSTOM, "new game: the save holds the Custom values and the sandbox mark at version 72")
+	check.call(saved["version"] == 73 and saved["custom"] == wild.custom and saved["sandbox"] == 0 and saved["difficulty"] == Difficulty.CUSTOM, "new game: the save holds the Custom values and the sandbox mark at version 73")
 	var loaded := TowerSim.new()
 	check.call(loaded.load_state(saved) and loaded.custom == wild.custom and loaded.difficulty == Difficulty.CUSTOM and not loaded.sandbox and loaded.state_hash() == wild.state_hash(), "new game: Custom reloads exactly and hashes the same")
 	check.call(loaded.ledger.income_pct == 150 and loaded.rooms.build_pct == 100 and loaded.fire.chance_pct == 200, "new game: a loaded Custom tower applies its knobs")
@@ -132,18 +132,18 @@ static func run(check: Callable) -> void:
 	stray["custom"] = Difficulty.custom_default()
 	check.call(not TowerSim.new().load_state(stray), "new game: Custom values on a preset tower are refused")
 
-	# The v72 migration is idempotent and gives a preset game.
+	# The v73 migration is idempotent and gives a preset game.
 	var old := normal.save()
 	old.erase("custom")
 	old.erase("sandbox")
 	old["version"] = 71
-	var step: Dictionary = Migration.upgrade_step(71, old)
-	check.call(step["version"] == 72 and step["custom"] == [] and step["sandbox"] == 0, "new game: 71 to 72 adds no Custom values and no sandbox mark")
-	var again: Dictionary = Migration.upgrade_step(71, step)
-	again["version"] = 72
-	check.call(again == step, "new game: the 71 to 72 step is idempotent")
+	var step: Dictionary = Migration.upgrade_step(72, old)
+	check.call(step["version"] == 73 and step["custom"] == [] and step["sandbox"] == 0, "new game: 72 to 73 adds no Custom values and no sandbox mark")
+	var again: Dictionary = Migration.upgrade_step(72, step)
+	again["version"] = 73
+	check.call(again == step, "new game: the 72 to 73 step is idempotent")
 	var from_old := TowerSim.new()
-	check.call(from_old.load_state(old) and from_old.difficulty == Difficulty.NORMAL and not from_old.sandbox and from_old.state_hash() == normal.state_hash(), "new game: a version 71 save loads as the same Normal tower")
+	check.call(from_old.load_state(old) and from_old.difficulty == Difficulty.NORMAL and not from_old.sandbox and from_old.state_hash() == normal.state_hash(), "new game: a version 72 save loads as the same Normal tower")
 
 	# The screen: its summary text matches the chosen values.
 	for scenario: Array in [[Difficulty.EASY, [], false], [Difficulty.NORMAL, [], false], [Difficulty.HARD, [], false], [Difficulty.CUSTOM, _custom({Difficulty.BUILD: 150, Difficulty.FIRE: 0, Difficulty.PACE: 50}), false], [Difficulty.NORMAL, [], true]]:
