@@ -4,6 +4,7 @@ extends RefCounted
 ## air is left beside a shaft, stairs or room. The ghost shows the cells and adds their price; a click
 ## sends them as BUILD_FLOOR commands before the item's own command. The sim is not changed.
 
+const ViewConsts := preload("res://scripts/view/view_consts.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
@@ -17,7 +18,7 @@ const ViewSettings := preload("res://scripts/view/view_settings.gd")
 static func plan(t: TowerSim, levels: Array[int], x: int, width: int) -> Dictionary:
 	var sorted: Array[int] = []
 	sorted.assign(levels)
-	sorted.sort_custom(func(a: int, b: int) -> bool: return GridScript.floor_to_index(a) < GridScript.floor_to_index(b))
+	sorted.sort_custom(func(a: int, b: int) -> bool: return ViewConsts.floor_to_index(a) < ViewConsts.floor_to_index(b))
 	var pending := {}  # floor * 1000 + column -> true, cells planned so far
 	var spans: Array = []
 	var units := 0
@@ -39,9 +40,9 @@ static func _gap(t: TowerSim, level: int, x: int, width: int, side: int) -> Arra
 	var none: Array[int] = []
 	var edge := x - 1 if side < 0 else x + width
 	var column := edge
-	while column >= 0 and column < GridScript.WIDTH_UNITS and not t.floors.has_floor(level, column):
+	while column >= 0 and column < ViewConsts.columns() and not t.floors.has_floor(level, column):
 		column += side
-	if column < 0 or column >= GridScript.WIDTH_UNITS or column == edge:
+	if column < 0 or column >= ViewConsts.columns() or column == edge:
 		return none
 	var out: Array[int] = []
 	if side < 0:

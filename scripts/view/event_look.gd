@@ -166,13 +166,13 @@ static func draw_search(canvas: Object, tower: Object, tick: int) -> void:
 		var run: Array[int] = tower.grid.run_of(office)
 		if run.is_empty():
 			continue
-		var office_index := GridScript.floor_to_index(run[0])
+		var office_index := VC.floor_to_index(run[0])
 		for rank in mini(swept, 2 * SecurityScript.COVER_FLOORS + 1):
-			var cleared := GridScript.index_to_floor(office_index + _gap_of(rank))
+			var cleared := VC.index_to_floor(office_index + _gap_of(rank))
 			if cleared != 0:
 				var row := VC.floor_to_row(cleared) * VC.CELL_H
 				canvas.draw_rect(Rect2i(0, row + VC.CELL_H - VC.SLAB_H - 1, world_w, 1), Color(0.35, 0.8, 0.9, 0.35))
-		var now := GridScript.index_to_floor(office_index + _gap_of(swept))
+		var now := VC.index_to_floor(office_index + _gap_of(swept))
 		if now == 0 or swept > 2 * SecurityScript.COVER_FLOORS:
 			continue
 		var now_row := VC.floor_to_row(now) * VC.CELL_H

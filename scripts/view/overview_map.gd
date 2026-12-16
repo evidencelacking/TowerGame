@@ -12,16 +12,14 @@ const DisruptionLook := preload("res://scripts/view/disruption_look.gd")
 const SynergyLook := preload("res://scripts/view/synergy_look.gd")
 const RoomLook := preload("res://scripts/view/room_look.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
-const GridScript := preload("res://scripts/sim/grid.gd")
 const AlertsScript := preload("res://scripts/sim/alerts.gd")
 const AlertMarkers := preload("res://scripts/view/alert_markers.gd")
 
 ## The filters. 0 to 6 are HeatLook's modes (Off shows room-kind colours), so a heat mode is its own filter.
 const PROBLEMS := 7
 const FILTER_NAMES: Array[String] = ["Off", "Income", "Mood", "Traffic", "Rent", "Grade", "Hotel", "Problems"]
-const COLS := GridScript.WIDTH_UNITS
-const ROWS := GridScript.FLOOR_COUNT
-const DISPLAY := Vector2(200.0, 220.0)  ## On-screen size of the map; the image is COLS x ROWS and is scaled to it.
+const PANEL_PAD := 24.0  ## Panel width beyond the map: margins and the border.
+const DISPLAY_MAX := Vector2(240.0, 300.0)  ## The box the map is fitted into, keeping the lot's shape (display()).
 const BACKGROUND := Color(0.16, 0.17, 0.2)
 const DIM := 0.4  ## Unpainted rooms of a filter keep their kind colour at this brightness.
 const VIEW_EDGE := Color(1.0, 1.0, 1.0, 0.95)
@@ -59,13 +57,13 @@ var _dragging: bool = false
 
 func _init() -> void:
 	layer = 3
-	_image = Image.create(COLS, ROWS, false, Image.FORMAT_RGBA8)
+	_image = Image.create(cols(), rows(), false, Image.FORMAT_RGBA8)
 	_texture = ImageTexture.create_from_image(_image)
 	panel = PanelContainer.new()
 	panel.name = "Panel"
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
-	panel.offset_left = -DISPLAY.x - 24.0
+	panel.offset_left = -display().x - PANEL_PAD
 	panel.offset_right = -8.0
 	panel.offset_top = 88.0  # below the Save / Load / Quit row (#653)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -74,7 +72,7 @@ func _init() -> void:
 	panel.add_child(column)
 	var flow := HFlowContainer.new()
 	flow.name = "Filters"
-	flow.custom_minimum_size = Vector2(DISPLAY.x, 0.0)
+	flow.custom_minimum_size = Vector2(display().x, 0.0)
 	flow.add_theme_constant_override("h_separation", 2)
 	flow.add_theme_constant_override("v_separation", 2)
 	column.add_child(flow)
@@ -91,7 +89,7 @@ func _init() -> void:
 		_filter_buttons.append(button)
 	map_view = Control.new()
 	map_view.name = "Map"
-	map_view.custom_minimum_size = DISPLAY
+	map_view.custom_minimum_size = display()
 	map_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	map_view.gui_input.connect(_on_gui_input)
 	column.add_child(map_view)
@@ -126,27 +124,43 @@ func bind(tower_value: Object, camera_value: Camera2D) -> void:
 
 # ---- geometry (static, so tests and the click handler share it) ----
 
-## The floor a map row shows: the inverse of ViewConsts.floor_to_row.
+## Map cells across and down: the running tower's lot (#622), one per floor-unit column and floor.
+static func cols() -> int:
+	return VC.columns()
+
+
+static func rows() -> int:
+	return VC.floor_count()
+
+
+## On-screen size of the map: the lot's shape fitted into DISPLAY_MAX, so a wide lot gets a wide map and a tall one a tall map
+## (Classic is 240 by 264, Wide 240 by 176, Tall 231 by 300, Grand 240 by 208).
+static func display() -> Vector2:
+	var world := VC.world_rect().size
+	var fit := minf(DISPLAY_MAX.x / world.x, DISPLAY_MAX.y / world.y)
+	return Vector2(roundf(world.x * fit), roundf(world.y * fit))
+
+## The floor a map row shows: the inverse of VC.floor_to_row.
 static func row_to_floor(row: int) -> int:
-	return GridScript.FLOOR_MAX - row if row < GridScript.FLOOR_MAX else GridScript.FLOOR_MAX - 1 - row
+	return VC.row_to_floor(row)
 
 
 ## The world point (native px) under a point of the map control; clamped to the tower.
 static func map_to_world(p: Vector2) -> Vector2:
 	var world := VC.world_rect().size
-	return Vector2(clampf(p.x / DISPLAY.x, 0.0, 1.0) * world.x, clampf(p.y / DISPLAY.y, 0.0, 1.0) * world.y)
+	return Vector2(clampf(p.x / display().x, 0.0, 1.0) * world.x, clampf(p.y / display().y, 0.0, 1.0) * world.y)
 
 
 static func world_to_map(world_point: Vector2) -> Vector2:
 	var world := VC.world_rect().size
-	return Vector2(world_point.x / world.x * DISPLAY.x, world_point.y / world.y * DISPLAY.y)
+	return Vector2(world_point.x / world.x * display().x, world_point.y / world.y * display().y)
 
 
 ## The floor and column under a point of the map control, as Vector2i(column, floor).
 static func cell_at(p: Vector2) -> Vector2i:
 	var world := map_to_world(p)
-	var col := clampi(int(world.x / VC.CELL_W), 0, COLS - 1)
-	var row := clampi(int(world.y / VC.CELL_H), 0, ROWS - 1)
+	var col := clampi(int(world.x / VC.CELL_W), 0, cols() - 1)
+	var row := clampi(int(world.y / VC.CELL_H), 0, rows() - 1)
 	return Vector2i(col, row_to_floor(row))
 
 
@@ -166,7 +180,7 @@ static func pins_for(alerts: Array, tower_value: Object) -> Array[Dictionary]:
 		var floor_number: int = alert[1]
 		if floor_number == 0:
 			continue
-		var x := DISPLAY.x - PIN_RADIUS - 2.0
+		var x := display().x - PIN_RADIUS - 2.0
 		if alert[0] == AlertsScript.FIRE and tower_value != null and tower_value.grid.has_occupant(alert[3]):
 			var run: Array[int] = tower_value.grid.run_of(alert[3])
 			x = world_to_map(Vector2((float(run[1]) + float(run[2]) * 0.5) * VC.CELL_W, 0.0)).x
@@ -270,6 +284,7 @@ func refresh() -> void:
 	if tower == null:
 		return
 	_follow_main_view()
+	_follow_lot()
 	var tick: int = tower.tick
 	var rooms_rev: int = tower.rooms.layout_revision
 	var floors_rev: int = tower.floors.revision
@@ -289,6 +304,21 @@ func refresh() -> void:
 		_mark_key = key
 		mark_draws += 1
 		_marks.queue_redraw()
+
+
+## Rebuilds the image and resizes the map when the tower's lot changed (a new game or a load of another lot, #622).
+func _follow_lot() -> void:
+	if _image.get_width() == cols() and _image.get_height() == rows():
+		return
+	_image = Image.create(cols(), rows(), false, Image.FORMAT_RGBA8)
+	_texture = ImageTexture.create_from_image(_image)
+	(map_view.get_node("Picture") as TextureRect).texture = _texture
+	map_view.custom_minimum_size = display()
+	panel.offset_left = -display().x - PANEL_PAD  # the top stays where the panel was put; only the width and height follow the lot
+	(panel.find_child("Filters", true, false) as Control).custom_minimum_size = Vector2(display().x, 0.0)
+	panel.reset_size()
+	_built_floors = -1  # repaint at once
+	_mark_key = ""
 
 
 ## The map's image, for tests.
@@ -312,7 +342,7 @@ func _marks_key() -> String:
 
 func _draw_marks() -> void:
 	if camera != null:
-		_marks.draw_rect(_camera_rect().intersection(Rect2(Vector2.ZERO, DISPLAY)), VIEW_EDGE, false, 1.0)
+		_marks.draw_rect(_camera_rect().intersection(Rect2(Vector2.ZERO, display())), VIEW_EDGE, false, 1.0)
 	for pin: Dictionary in _pins:
 		var colour: Color = AlertMarkers.KIND_COLORS.get(pin["kind"], Color.WHITE)
 		_marks.draw_circle(pin["pos"], PIN_RADIUS + 1.0, PIN_EDGE)

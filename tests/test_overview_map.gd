@@ -27,7 +27,7 @@ static func _close(a: Color, b: Color) -> bool:
 
 ## Paints the map for `which` and compares the pixel at each painted cell to the colour the main view uses.
 static func _matching(check: Callable, t: Object, which: int) -> void:
-	var image := Image.create(Map.COLS, Map.ROWS, false, Image.FORMAT_RGBA8)
+	var image := Image.create(Map.cols(), Map.rows(), false, Image.FORMAT_RGBA8)
 	Map.paint(image, t, which)
 	var cells: Array[Dictionary] = []
 	if which == Map.PROBLEMS:
@@ -56,7 +56,7 @@ static func _colours(check: Callable) -> void:
 	condo.floors.fill_span(4, 100, 200)
 	condo.rooms.place_room(condo.grid, condo.floors, condo.ledger, 0, Catalogue.IDS.find("nightclub"), 4, 108)
 	_matching(check, condo, Map.PROBLEMS)
-	var off := Image.create(Map.COLS, Map.ROWS, false, Image.FORMAT_RGBA8)
+	var off := Image.create(Map.cols(), Map.rows(), false, Image.FORMAT_RGBA8)
 	Map.paint(off, office, HeatLook.OFF)
 	var id := -1
 	for r: int in office.rooms.room_ids():
@@ -89,7 +89,7 @@ static func _clicks(check: Callable) -> void:
 	var p := Map.world_to_map(Vector2(120.5 * VC.CELL_W, AlertMarkers.world_y_of(30)))
 	check.call(Map.cell_at(p) == Vector2i(120, 30), "overview map: a point of the map reads as its floor and column")
 	check.call(Map.cell_at(Map.world_to_map(Vector2(5.5 * VC.CELL_W, AlertMarkers.world_y_of(-4)))) == Vector2i(5, -4), "overview map: a floor below ground reads right")
-	check.call(Map.cell_at(Vector2.ZERO) == Vector2i(0, 100) and Map.cell_at(Map.DISPLAY * 2.0) == Vector2i(Map.COLS - 1, -10), "overview map: the corners are the top and bottom floors")
+	check.call(Map.cell_at(Vector2.ZERO) == Vector2i(0, 100) and Map.cell_at(Map.display() * 2.0) == Vector2i(Map.cols() - 1, -10), "overview map: the corners are the top and bottom floors")
 	var press := InputEventMouseButton.new()
 	press.button_index = MOUSE_BUTTON_LEFT
 	press.pressed = true
@@ -108,7 +108,7 @@ static func _clicks(check: Callable) -> void:
 	map._on_gui_input(move)
 	check.call(int(camera._focus.x / VC.CELL_W) == 40, "overview map: after the button is released a move does nothing")
 	var rect := Map.view_rect(Vector2(1600.0, 1760.0), 2.0, Vector2(1920.0, 1080.0))
-	check.call(is_equal_approx(rect.get_center().x, Map.DISPLAY.x * 0.5) and is_equal_approx(rect.size.x, 960.0 / 3200.0 * Map.DISPLAY.x), "overview map: the camera rectangle is the view over the world, scaled")
+	check.call(is_equal_approx(rect.get_center().x, Map.display().x * 0.5) and is_equal_approx(rect.size.x, 960.0 / 3200.0 * Map.display().x), "overview map: the camera rectangle is the view over the world, scaled")
 	map.free()
 	camera.free()
 
