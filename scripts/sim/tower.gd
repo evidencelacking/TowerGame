@@ -82,6 +82,7 @@ class Command:
 	const REFUND := 6  ## Returns money: args are amount, ref. Always applies.
 	const BUILD_FLOOR := 7  ## Builds a floor span: args are floor, x_start, x_end (inclusive).
 	const BUILD_LOBBY := 8  ## Builds the ground lobby: args are floor (must be 1), x_start, x_end, height (1 to 3).
+	const BUILD_BRIDGE := 26  ## Builds a sky bridge across the gap between the two buildings: args[0] is the floor (a sky-lobby floor). See Floors.check_bridge (#624).
 	const PLACE_ROOM := 9  ## Places a room: args are room_kind (index in RoomCatalogue.IDS), floor, x_left.
 	const REPLACE_ROOM := 12  ## Bulldozes the room covering (floor, x_left) and places a room there, atomically: args are room_kind, floor, x_left. See Rooms.replace_room.
 	const BULLDOZE := 10  ## Removes the room covering a cell, free: args are floor, x. See Rooms.bulldoze.
@@ -123,7 +124,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 76  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 77  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -615,6 +616,11 @@ func _apply_command(command: Command) -> void:
 				last_refusal = floors.build_lobby(ledger, tick, command.args[0], command.args[1], command.args[2], command.args[3], grid)
 				if not _note_refusal(MessagesScript.LOBBY_REFUSED, 0):
 					messages.add(tick, MessagesScript.LOBBY_BUILT, command.args[3])
+		Command.BUILD_BRIDGE:
+			if command.args.size() == 1:
+				last_refusal = floors.build_bridge(ledger, tick, command.args[0], unlocked_stars())
+				if not _note_refusal(MessagesScript.FLOOR_REFUSED, command.args[0]):
+					messages.add(tick, MessagesScript.FLOOR_BUILT, command.args[0])
 		Command.PLACE_ROOM:
 			if command.args.size() == 3 or command.args.size() == 4:  # the optional fourth is the look to give the new room (#516)
 				last_refusal = rooms.place_room(grid, floors, ledger, tick, command.args[0], command.args[1], command.args[2], unlocked_stars())
@@ -623,7 +629,9 @@ func _apply_command(command: Command) -> void:
 				if not _note_refusal(MessagesScript.ROOM_REFUSED, command.args[0]):
 					messages.add(tick, MessagesScript.ROOM_BUILT, command.args[0], command.args[1])
 		Command.BULLDOZE:
-			if command.args.size() == 2:
+			if command.args.size() == 2 and floors.has_bridge_at(command.args[0], command.args[1]):  # a sky bridge is not a room (#624)
+				last_refusal = floors.remove_bridge(command.args[0], command.args[1])
+			elif command.args.size() == 2:
 				var doomed := rooms.check_bulldoze(grid, floors, command.args[0], command.args[1])
 				var doomed_kind := CatalogueScript.IDS.find(rooms.kind_of(doomed["room_id"]))
 				last_refusal = rooms.bulldoze(grid, floors, ledger, tick, command.args[0], command.args[1])

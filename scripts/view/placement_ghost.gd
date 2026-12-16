@@ -56,6 +56,14 @@ const FLOOR_TEXT: Dictionary = {
 	FloorsScript.BUILDING_TOO_NARROW: "Each building needs a lobby at least 100 units wide",
 	FloorsScript.GAP_NOT_OPEN: "The ground between the buildings must be clear",
 	FloorsScript.IN_GAP: "The ground between the buildings stays open",
+	FloorsScript.BRIDGE_NEEDS_STARS: "Sky bridges unlock at 4 stars",
+	FloorsScript.BRIDGE_NEEDS_TWO_TOWERS: "A sky bridge joins two buildings",
+	FloorsScript.BRIDGE_BAD_FLOOR: "Sky bridges go on sky-lobby floors (15, 30, ...), never floor 1",
+	FloorsScript.BRIDGE_NEEDS_SKY_LOBBIES: "Both buildings need a sky lobby on this floor",
+	FloorsScript.BRIDGE_NEEDS_ENDS: "Both buildings need floor at the gap's edge here",
+	FloorsScript.BRIDGE_LIMIT: "A lot holds three sky bridges at most",
+	FloorsScript.BRIDGE_EXISTS: "There is a sky bridge here already",
+	FloorsScript.BRIDGE_ABOVE: "A sky bridge stands over that ground",
 	FloorsScript.SHORT_OF_FUNDS: "Not enough money",
 }
 const ROOM_TEXT: Dictionary = {
@@ -170,7 +178,7 @@ func set_tool(value: String) -> void:
 
 ## True for every tool the sim can build today (the rest show in the toolbar but cannot be picked).
 static func is_buildable(tool_id: String) -> bool:
-	return tool_id in [BULLDOZE, REPLACE, STAIRS, ESCALATOR, "lobby", "floor"] or RoomsScript.is_placeable(tool_id) \
+	return tool_id in [BULLDOZE, REPLACE, STAIRS, ESCALATOR, "lobby", "floor", "sky_bridge"] or RoomsScript.is_placeable(tool_id) \
 		or ElevatorTools.handles(tool_id)
 
 
@@ -244,6 +252,15 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 				out["height"] = int(gesture.get("lobby_height", 1))
 				if out["height"] > 1:
 					out["note"] = "Lobby, %d floors" % out["height"]
+		"sky_bridge":  # a click anywhere on a floor: the bridge fills the whole gap there (#624)
+			source = "floors"
+			var bridge := t.floors.check_bridge(floor_number, star_rating)
+			code = bridge["reason"]
+			out["cost"] = bridge["cost"]
+			if bridge["x_end"] >= bridge["x_start"]:
+				out["x"] = bridge["x_start"]
+				out["width"] = bridge["x_end"] - bridge["x_start"] + 1
+			out["note"] = "Ride to the sky lobby, walk across, ride on: a trip may change cars once"
 		"floor":
 			source = "floors"
 			var span := t.floors.check_span(floor_number, out["x"], out["x"] + out["width"] - 1)
@@ -268,7 +285,7 @@ static func evaluate(t: TowerSim, tool_id: String, floor_number: int, x_left: in
 		out["text"] = reason_text("rooms", RoomsScript.SHORT_OF_FUNDS)
 	else:
 		out["valid"] = true
-		if not is_span_tool(tool_id):  ## Auto-fill (#273): floor between the item and the floor beside it.
+		if not is_span_tool(tool_id) and tool_id != "sky_bridge":  ## Auto-fill (#273): floor between the item and the floor beside it.
 			var levels: Array[int] = [floor_number]
 			if tool_id == STAIRS or tool_id == ESCALATOR or RoomsScript.TALL_KINDS.has(tool_id):
 				levels.append(t.lot.above(floor_number))
@@ -386,6 +403,7 @@ static func command_for(tool_id: String, verdict: Dictionary, tick: int, kind: S
 		"local_shaft", "service_shaft", "express_shaft", "local_car", "service_car", "express_car":
 			return Cmd.make(due, verdict["command"], verdict["args"])
 		"lobby": return Cmd.make(due, Cmd.BUILD_LOBBY, [floor_number, x, x + verdict["width"] - 1, verdict["height"]] as Array[int])
+		"sky_bridge": return Cmd.make(due, Cmd.BUILD_BRIDGE, [floor_number] as Array[int])
 		"floor": return Cmd.make(due, Cmd.BUILD_FLOOR, [floor_number, x, x + verdict["width"] - 1] as Array[int])
 	if CatalogueScript.has(tool_id):
 		var place_args: Array[int] = [CatalogueScript.IDS.find(tool_id), floor_number, x]
@@ -396,6 +414,13 @@ static func command_for(tool_id: String, verdict: Dictionary, tick: int, kind: S
 
 
 static func _evaluate_bulldoze(t: TowerSim, floor_number: int, x: int, out: Dictionary) -> Dictionary:
+	if t.floors.has_bridge_at(floor_number, x):  # a sky bridge goes first, free (#624)
+		var gap := t.floors.gap_range()
+		out["x"] = gap[0]
+		out["width"] = gap[1] - gap[0] + 1
+		out["valid"] = true
+		out["text"] = "Remove sky bridge (free, no refund)"
+		return out
 	var checked := t.rooms.check_bulldoze(t.grid, t.floors, floor_number, x)
 	out["width"] = 1
 	if checked["reason"] != 0:

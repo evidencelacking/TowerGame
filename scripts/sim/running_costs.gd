@@ -32,6 +32,7 @@ static func quarterly_total(rooms: RoomsScript, floors: FloorsScript, quarter: i
 		total += upkeep_of(rooms.own_kind_of(id), quarter)
 	if floors.has_lobby():
 		total += upkeep_of("lobby")
+	total += floors.bridge_count() * upkeep_of(FloorsScript.BRIDGE_KIND)
 	return total
 
 
@@ -48,4 +49,8 @@ static func charge(rooms: RoomsScript, floors: FloorsScript, ledger: LedgerScrip
 	if floors.has_lobby() and lobby > 0:
 		ledger.running_cost(at_tick, lobby, 0)
 		total += lobby
+	var bridge := upkeep_of(FloorsScript.BRIDGE_KIND)
+	for floor_number: int in floors.bridge_floors():  # one flat charge a bridge, ref: its floor (#624)
+		ledger.running_cost(at_tick, bridge, floor_number)
+		total += bridge
 	return total

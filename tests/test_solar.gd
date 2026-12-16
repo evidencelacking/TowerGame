@@ -56,7 +56,7 @@ static func run(check: Callable) -> void:
 	# --- catalogue: price, star, roof only ---
 	var row := Catalogue.row("solar_roof")
 	check.call(int(row["cost"]) == 2000 * int(row["width"]) and int(row["star"]) == 2 and int(row["width"]) == 16 and not row.has("upkeep"), "solar roof: $2,000 a unit of width, star 2, no upkeep")
-	check.call(Rooms.PLACEABLE.has("solar_roof") and Catalogue.IDS.back() == "solar_roof", "solar roof: placeable, its id appended last")
+	check.call(Rooms.PLACEABLE.has("solar_roof") and Catalogue.IDS.back() == "sky_bridge" and Catalogue.IDS.find("solar_roof") == Catalogue.IDS.size() - 2, "solar roof: placeable, its id appended last")
 	var roof := _tower()
 	check.call(_put(roof, "solar_roof", 11, 104) == Rooms.OK, "solar roof: places on the top roof")
 	var buried := _tower()

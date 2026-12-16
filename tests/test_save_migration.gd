@@ -109,6 +109,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
+		77:
+			pass  # no layout change: a sky bridge is a floor flag (#624)
 		76:
 			out["story_arcs"] = [0, 0, 0, 0, 0, StoryArcs.NO_DAY, 0]  # the v72 layout (#633)
 		73:
