@@ -6,6 +6,7 @@ extends RefCounted
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
+const Floors := preload("res://scripts/sim/floors.gd")
 const Rooms := preload("res://scripts/sim/rooms.gd")
 const People := preload("res://scripts/sim/people.gd")
 const Parcels := preload("res://scripts/sim/parcels.gd")
@@ -15,6 +16,9 @@ const Migration := preload("res://scripts/sim/save_migration.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
 const ToolbarScript := preload("res://scripts/view/toolbar.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
+const DetailScenes := preload("res://scripts/view/detail_scenes.gd")
+const DetailRooms := preload("res://scripts/view/detail_rooms.gd")
+const Palette := preload("res://scripts/view/palette.gd")
 const Helper := preload("res://tests/test_theatre.gd")
 
 const DAY_TICKS := 2550
@@ -84,6 +88,7 @@ static func _catalogue(check: Callable) -> void:
 			in_menu += 1
 	check.call(in_menu == 1 and ToolbarScript.TOOL_TIPS.has("parcel_room") and String(ToolbarScript.TOOL_TIPS["parcel_room"]).contains("$40,000"), "parcel: in the build menu once, with a tip")
 	check.call(ToolbarScript.item_state("parcel_room", 1)["locked"] and not ToolbarScript.item_state("parcel_room", 2)["locked"], "parcel: locked below 2 stars")
+	check.call(DetailScenes.PALETTES.has("parcel_room") and DetailRooms._palette("parcel_room", Palette.hue(RoomRecipes.hue_key("parcel_room"))).size() >= 5, "parcel: Detailed has a shell palette for it (without one the Detailed draw errors on every frame)")
 	check.call(RoomRecipes.has("parcel_room") and not RoomRecipes.is_placeholder("parcel_room"), "parcel: drawn with its own native shapes")
 	var t: TowerSim = Helper._tower(4)
 	check.call(t.rooms.check_place(t.grid, t.floors, "parcel_room", 1, 200)["reason"] == Rooms.OK, "parcel: goes beside the lobby on floor 1")
@@ -91,6 +96,14 @@ static func _catalogue(check: Callable) -> void:
 	check.call(t.rooms.check_place(t.grid, t.floors, "parcel_room", -2, 110)["reason"] != Rooms.OK, "parcel: never below ground")
 	check.call(t.rooms.check_place(t.grid, t.floors, "parcel_room", 1, 250)["reason"] == Rooms.NOT_ON_LOBBY, "parcel: on floor 1 it must touch the lobby")
 	check.call(t.rooms.check_place(t.grid, t.floors, "parcel_room", 1, 200, 1)["reason"] == Rooms.NEEDS_STARS, "parcel: refused at 1 star")
+	# A sky lobby floor (15) takes it once the lobby is built there; floor 14 and the bare floor 15 still refuse.
+	var tall: TowerSim = Helper._tower(16)
+	check.call(tall.rooms.check_place(tall.grid, tall.floors, "parcel_room", 15, 130)["reason"] == Rooms.NOT_LOBBY_FLOOR, "parcel: refused on floor 15 before it has a sky lobby (the room stands beside the lobby cells, not on them)")
+	check.call(tall.floors.build_lobby(tall.ledger, 0, 15, 100, 119, 1, tall.grid) == Floors.OK, "parcel: the floor-15 sky lobby builds")
+	check.call(tall.floors.is_lobby_floor(15), "parcel: floor 15 is a lobby floor once built")
+	check.call(tall.rooms.check_place(tall.grid, tall.floors, "parcel_room", 15, 130)["reason"] == Rooms.OK, "parcel: goes on a sky lobby floor (15)")
+	check.call(Helper._put(tall, "parcel_room", 15, 130) == Rooms.OK and Helper._room(tall, "parcel_room") >= 0, "parcel: is built on the sky lobby floor")
+	check.call(tall.rooms.check_place(tall.grid, tall.floors, "parcel_room", 14, 130)["reason"] == Rooms.NOT_LOBBY_FLOOR, "parcel: refused on floor 14, off the lobby floors")
 
 
 static func _rules(check: Callable) -> void:
