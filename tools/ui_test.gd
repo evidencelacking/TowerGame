@@ -102,6 +102,7 @@ func _run_all() -> void:
 	await _settings_cases()
 	await _synergy_cases()
 	await _disruption_cases()
+	await _pad_cases()
 	await _keyboard_cases()  # last: it starts a fresh game
 
 
@@ -655,6 +656,85 @@ func _finish_case(id: String, group: String, label: String, verdict: Dictionary,
 # ---------------------------------------------------------------- keyboard-only building (#613)
 
 ## A lobby, floors, offices, a shaft and a car on a fresh tower with key events only: no mouse event is sent.
+## Gamepad windows (#629): the pad driver. Only joypad events, sent through the input pipeline as a pad would send
+## them, open every window from the L3 window menu, move the focus, change a setting and close it with B. The
+## sound toggle's saving handlers are detached first, so the harness never writes the real settings file.
+func _pad_cases() -> void:
+	await _key(KEY_ESCAPE)
+	_driver.set_paused(true)
+	var nav := _main.get_node("PadControls/PadNav") as PadNav
+	_ghost.set_tool("")
+	for entry: Array in [["Finance", FinanceWindow], ["Stars", StarWindow], ["Settings", SettingsWindow], ["Save", SaveMenu], ["Load", SaveMenu], ["Quit", QuitConfirm]]:
+		await _pad_open(nav, entry[0] as String)
+		var panel := nav.window_panel()
+		var opened := panel != null and is_instance_of(panel.get_parent(), entry[1])
+		var focused := nav.focused() != null
+		await _pad_tap(JOY_BUTTON_B)
+		_record("pad.window.%s" % (entry[0] as String).to_lower(), "pad", "Pad: %s opens from the window menu and B closes it" % entry[0], "-",
+			opened and not nav.modal(), "opened %s, focus on %s, closed %s" % [str(opened), str(focused), str(not nav.modal())])
+	var restaurant := _tower.grid.cell_at(2, 170)
+	var room_window := _main.get_node("RoomWindow") as RoomWindow
+	var run: Array = _tower.grid.run_of(restaurant) if restaurant != GridScript.EMPTY else [2, 170, 1]
+	_ghost.build_cursor.set_cell(run[0] as int, run[1] as int)
+	await _pad_open(nav, "Inspect")
+	var room_ok := restaurant != GridScript.EMPTY and room_window.room_id == restaurant
+	await _pad_tap(JOY_BUTTON_B)
+	_record("pad.window.room", "pad", "Pad: Inspect opens the room window under the cursor and B closes it", "-",
+		room_ok and not room_window.is_open(), "room_id %d, wanted %d" % [room_window.room_id, restaurant])
+	var shaft := _shaft_at(4, 122)
+	var elevator_window := _main.get_node("ElevatorWindow") as ElevatorWindow
+	_ghost.build_cursor.set_cell(4, 122)
+	await _pad_open(nav, "Inspect")
+	var shaft_ok: bool = not shaft.is_empty() and elevator_window.shaft_id == shaft["id"]
+	await _pad_tap(JOY_BUTTON_B)
+	_record("pad.window.elevator", "pad", "Pad: Inspect opens the elevator window on a shaft and B closes it", "-",
+		shaft_ok and not elevator_window.is_open(), "shaft_id %d" % elevator_window.shaft_id)
+	# One setting: the sound toggle in Settings, reached by the bumpers and the D-pad, flipped with A.
+	await _pad_open(nav, "Settings")
+	var window := nav.window_panel()
+	var toggle := window.find_child("SoundOn", true, false) as CheckButton
+	for connection: Dictionary in toggle.get_signal_connection_list("toggled"):
+		toggle.disconnect("toggled", connection["callable"] as Callable)
+	var flips: Array[bool] = []
+	toggle.toggled.connect(func(on: bool) -> void: flips.append(on))
+	var was := toggle.button_pressed
+	for _i in 8:
+		if toggle.is_visible_in_tree():
+			break
+		await _pad_tap(JOY_BUTTON_RIGHT_SHOULDER)
+	for _i in 20:
+		if nav.focused() == toggle:
+			break
+		await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_A)
+	var flipped := flips.size() == 1 and toggle.button_pressed != was
+	await _pad_tap(JOY_BUTTON_B)
+	_record("pad.setting", "pad", "Pad: LB/RB reach the Sound tab and A flips the sound toggle", "-", flipped and not nav.modal(),
+		"flips %s, focus reached the toggle %s" % [str(flips), str(nav.focused() == toggle or flipped)])
+	_driver.set_paused(false)
+
+
+## One joypad button press and release, sent through the input pipeline like a real pad's.
+func _pad_tap(code: int) -> void:
+	for pressed: bool in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = code
+		e.pressed = pressed
+		_send(e)
+	await _frames(2)
+
+
+## Opens a window from the L3 menu: L3, down to the entry's button, A.
+func _pad_open(nav: PadNav, entry: String) -> void:
+	if not nav.menu_open():
+		await _pad_tap(JOY_BUTTON_LEFT_STICK)
+	for _i in 12:
+		if nav.focused() != null and String(nav.focused().name) == entry:
+			break
+		await _pad_tap(JOY_BUTTON_DPAD_DOWN)
+	await _pad_tap(JOY_BUTTON_A)
+
+
 func _keyboard_cases() -> void:
 	await _start_main()
 	var cursor: BuildCursor = _ghost.build_cursor

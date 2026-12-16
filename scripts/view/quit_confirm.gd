@@ -49,6 +49,11 @@ func _button(column: Control, node_name: String, text: String, handler: Callable
 	column.add_child(button)
 
 
+## The pad starts on Cancel (#629), so a double press never quits.
+func pad_first() -> Control:
+	return panel.find_child("Cancel", true, false) as Control
+
+
 func is_open() -> bool:
 	return panel.visible
 

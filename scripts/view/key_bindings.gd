@@ -83,6 +83,7 @@ const PAD_ACTIONS: Array = [
 	["pad_stretch", "Hold: up and down stretch a shaft or lobby", JOY_BUTTON_RIGHT_STICK],
 	["pad_pause", "Pause / resume", JOY_BUTTON_START],
 	["pad_speed", "Cycle speed", JOY_BUTTON_BACK],
+	["pad_windows", "Open the window menu (finance, stars, save, settings...)", JOY_BUTTON_LEFT_STICK],
 ]
 const DEFAULT_DEAD_ZONE := 25  ## Percent of the stick's travel that is ignored.
 
