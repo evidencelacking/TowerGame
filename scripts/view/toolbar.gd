@@ -81,6 +81,7 @@ var _category_buttons: Array[Button] = []
 var _category_lists: Array[VBoxContainer] = []  ## One item list per category; only the open one shows.
 var _item_buttons: Dictionary = {}  ## item id -> Button
 var _open_category: int = -1
+var pad_slot: int = -1  ## The open menu's item the gamepad has highlighted (#628); -1 for none.
 var _auto_fill: CheckButton  ## "Auto-fill floor" (#273): a view option, not saved in the tower.
 var _graphics: OptionButton  ## "Graphics: Classic / Detailed" (#301): a view option, not saved in the tower.
 var _synergies: CheckButton  ## "Synergies (Y)" (#294): the overlay filter, a view option never saved.
@@ -371,6 +372,18 @@ func cycle_category(step: int) -> void:
 
 func close_menu() -> void:
 	_open_category = -1
+	pad_slot = -1
+	_refresh()
+
+
+## Items in the open category, 0 with the menu closed.
+func open_item_count() -> int:
+	return 0 if _open_category < 0 else (CATEGORIES[_open_category][1] as Array).size()
+
+
+## Gamepad (#628): marks the item the pad would pick (-1 for none) and redraws the labels.
+func set_pad_slot(slot: int) -> void:
+	pad_slot = slot
 	_refresh()
 
 
@@ -412,7 +425,7 @@ func _refresh() -> void:
 			var state := item_state(id, star_rating)
 			var slot: int = (CATEGORIES[c][1] as Array).find(id)
 			var number := ("%s  " % KeyBindings.key_name("build_pick_%d" % (slot + 1)) if c == _open_category and slot < KeyBindings.PICK_COUNT else "")
-			item.text = number + state["text"] + ("  NEW" if _new_items.has(id) else "")
+			item.text = ("> " if c == _open_category and slot == pad_slot else "") + number + state["text"] + ("  NEW" if _new_items.has(id) else "")
 			item.disabled = not state["enabled"]
 			item.tooltip_text = state["tooltip"]
 			item.toggle_mode = true

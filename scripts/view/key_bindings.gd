@@ -61,11 +61,43 @@ const ACTIONS: Array = [
 	["cheats", "Cheats panel (needs the Cheats setting)", KEY_F9],
 ]
 
+## Gamepad (#628): [id, label, default]. A value below AXIS_BASE is a JOY_BUTTON_*; AXIS_BASE plus an axis
+## is a trigger pulled past half. Sticks are not in the table: left moves the cursor and right pans, both
+## past the dead zone. Saved in the "pad" section of the same settings file.
+const PAD_SECTION := "pad"
+const AXIS_BASE := 100
+const PAD_NONE := -1
+const PAD_ACTIONS: Array = [
+	["pad_left", "Cursor left", JOY_BUTTON_DPAD_LEFT],
+	["pad_right", "Cursor right", JOY_BUTTON_DPAD_RIGHT],
+	["pad_up", "Cursor up", JOY_BUTTON_DPAD_UP],
+	["pad_down", "Cursor down", JOY_BUTTON_DPAD_DOWN],
+	["pad_place", "Build / open the build menu / pick", JOY_BUTTON_A],
+	["pad_cancel", "Cancel the tool / close the menu", JOY_BUTTON_B],
+	["pad_bulldoze", "Tool: bulldoze", JOY_BUTTON_X],
+	["pad_info", "Info on the cell under the cursor", JOY_BUTTON_Y],
+	["pad_menu_prev", "Build menu: previous category", JOY_BUTTON_LEFT_SHOULDER],
+	["pad_menu_next", "Build menu: next category", JOY_BUTTON_RIGHT_SHOULDER],
+	["pad_zoom_out", "Zoom out", AXIS_BASE + JOY_AXIS_TRIGGER_LEFT],
+	["pad_zoom_in", "Zoom in", AXIS_BASE + JOY_AXIS_TRIGGER_RIGHT],
+	["pad_stretch", "Hold: up and down stretch a shaft or lobby", JOY_BUTTON_RIGHT_STICK],
+	["pad_pause", "Pause / resume", JOY_BUTTON_START],
+	["pad_speed", "Cycle speed", JOY_BUTTON_BACK],
+]
+const DEFAULT_DEAD_ZONE := 25  ## Percent of the stick's travel that is ignored.
+
 const PICK_COUNT := 10  ## Menu items the number keys reach (#613): build_pick_1 to build_pick_10.
 
 ## action id -> keycode, every action always present.
 static var bindings: Dictionary = {}
 static var _loaded: bool = false
+## Pad action id -> code (button, or AXIS_BASE plus a trigger axis), every action always present.
+static var pad_bindings: Dictionary = {}
+static var pad_dead_zone: int = DEFAULT_DEAD_ZONE
+## True while the pad was the last device used, so hints name its buttons; keys and the mouse clear it.
+static var pad_active: bool = false
+## True while the Settings window waits for a pad button to rebind, so the press is not also a command.
+static var pad_capturing: bool = false
 
 
 static func default_key(id: String) -> int:
@@ -116,15 +148,34 @@ static func set_binding(id: String, code: int) -> bool:
 
 
 static func reset_all() -> void:
+	_reset_keys()
+	reset_pad()
+
+
+static func _reset_keys() -> void:
 	bindings = {}
 	for row: Array in ACTIONS:
 		bindings[row[0]] = row[2]
 
 
+static func reset_pad() -> void:
+	pad_bindings = {}
+	for row: Array in PAD_ACTIONS:
+		pad_bindings[row[0]] = row[2]
+	pad_dead_zone = DEFAULT_DEAD_ZONE
+
+
 ## Back to the default keys, saved.
 static func reset_and_save() -> void:
 	_loaded = true
-	reset_all()
+	_reset_keys()
+	save()
+
+
+## Back to the default pad buttons and dead zone, saved.
+static func reset_pad_and_save() -> void:
+	_loaded = true
+	reset_pad()
 	save()
 
 
@@ -143,6 +194,13 @@ static func shared_with(id: String) -> Array[String]:
 static func read(config: ConfigFile) -> void:
 	_loaded = true
 	reset_all()
+	for row: Array in PAD_ACTIONS:
+		var code: Variant = config.get_value(PAD_SECTION, row[0] as String, -1)
+		if code is int and is_pad_code(code as int):
+			pad_bindings[row[0]] = code as int
+	var zone: Variant = config.get_value(PAD_SECTION, "dead_zone", DEFAULT_DEAD_ZONE)
+	if zone is int:
+		pad_dead_zone = clampi(zone as int, 0, 90)
 	for row: Array in ACTIONS:
 		var id: String = row[0] as String
 		var value: Variant = config.get_value(SECTION, id, "")
@@ -153,6 +211,9 @@ static func read(config: ConfigFile) -> void:
 static func write(config: ConfigFile) -> void:
 	for row: Array in ACTIONS:
 		config.set_value(SECTION, row[0] as String, bindings.get(row[0], row[2]))
+	for row: Array in PAD_ACTIONS:
+		config.set_value(PAD_SECTION, row[0] as String, pad_bindings.get(row[0], row[2]))
+	config.set_value(PAD_SECTION, "dead_zone", pad_dead_zone)
 
 
 static func save() -> void:
@@ -160,3 +221,93 @@ static func save() -> void:
 	config.load(SETTINGS_PATH)
 	write(config)
 	config.save(SETTINGS_PATH)
+
+
+# --- Gamepad (#628). View only: stick axes are floats and stay here, never in a command. ---
+
+## A button index, or a trigger axis, is a usable code.
+static func is_pad_code(code: int) -> bool:
+	return (code >= 0 and code < JOY_BUTTON_SDL_MAX) or code == AXIS_BASE + JOY_AXIS_TRIGGER_LEFT or code == AXIS_BASE + JOY_AXIS_TRIGGER_RIGHT
+
+
+static func pad_label_of(id: String) -> String:
+	for row: Array in PAD_ACTIONS:
+		if row[0] == id:
+			return row[1] as String
+	return id
+
+
+static func default_pad(id: String) -> int:
+	for row: Array in PAD_ACTIONS:
+		if row[0] == id:
+			return row[2] as int
+	return PAD_NONE
+
+
+static func pad_code(id: String) -> int:
+	_ensure()
+	return pad_bindings.get(id, default_pad(id)) as int
+
+
+## The name a hint or the Settings window shows for a pad code (Xbox layout names).
+static func pad_code_name(code: int) -> String:
+	match code:
+		JOY_BUTTON_A: return "A"
+		JOY_BUTTON_B: return "B"
+		JOY_BUTTON_X: return "X"
+		JOY_BUTTON_Y: return "Y"
+		JOY_BUTTON_BACK: return "Back"
+		JOY_BUTTON_START: return "Start"
+		JOY_BUTTON_LEFT_STICK: return "L3"
+		JOY_BUTTON_RIGHT_STICK: return "R3"
+		JOY_BUTTON_LEFT_SHOULDER: return "LB"
+		JOY_BUTTON_RIGHT_SHOULDER: return "RB"
+		JOY_BUTTON_DPAD_UP: return "D-pad up"
+		JOY_BUTTON_DPAD_DOWN: return "D-pad down"
+		JOY_BUTTON_DPAD_LEFT: return "D-pad left"
+		JOY_BUTTON_DPAD_RIGHT: return "D-pad right"
+		AXIS_BASE + JOY_AXIS_TRIGGER_LEFT: return "LT"
+		AXIS_BASE + JOY_AXIS_TRIGGER_RIGHT: return "RT"
+	return "Button %d" % code
+
+
+static func pad_name(id: String) -> String:
+	return pad_code_name(pad_code(id))
+
+
+## The code a pad event stands for, or PAD_NONE: a button press, or a trigger pulled past half.
+static func pad_code_of(event: InputEvent) -> int:
+	var button := event as InputEventJoypadButton
+	if button != null:
+		return button.button_index if button.pressed and is_pad_code(button.button_index) else PAD_NONE
+	var motion := event as InputEventJoypadMotion
+	if motion != null and (motion.axis == JOY_AXIS_TRIGGER_LEFT or motion.axis == JOY_AXIS_TRIGGER_RIGHT) and motion.axis_value > 0.5:
+		return AXIS_BASE + motion.axis
+	return PAD_NONE
+
+
+static func is_pad(event: InputEvent, id: String) -> bool:
+	var code := pad_code_of(event)
+	return code != PAD_NONE and code == pad_code(id)
+
+
+## Binds a pad action to a code and saves. False, changing nothing, for an unknown action or code.
+static func set_pad_binding(id: String, code: int) -> bool:
+	_ensure()
+	if default_pad(id) == PAD_NONE or not is_pad_code(code):
+		return false
+	pad_bindings[id] = code
+	save()
+	return true
+
+
+static func set_dead_zone(percent: int) -> void:
+	_ensure()
+	pad_dead_zone = clampi(percent, 0, 90)
+	save()
+
+
+## The dead zone as a fraction of stick travel (a view-only float).
+static func dead_zone() -> float:
+	_ensure()
+	return pad_dead_zone / 100.0

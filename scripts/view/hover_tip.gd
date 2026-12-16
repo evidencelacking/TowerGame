@@ -20,6 +20,8 @@ var label: Label
 var still_sec: float = 0.0
 var _view := PeopleView.new()
 var _last_mouse: Vector2 = Vector2(-1, -1)
+var pinned_sec: float = 0.0  ## Seconds a gamepad info tip (#628) still has to show; the pointer's rest timer waits meanwhile.
+const PIN_SEC := 4.0
 
 
 ## The tooltip text for a world point: a person wins over the room behind them. "" if nothing there.
@@ -81,7 +83,25 @@ func advance(delta: float, screen: Vector2, world: Vector2, radius: float) -> bo
 	return panel.visible
 
 
+## Gamepad (#628): shows the tip for a world point now, at a screen position, for PIN_SEC. Empty ground
+## says where it is instead.
+func show_at(world: Vector2, screen: Vector2, radius: float, fallback: String) -> void:
+	if tower == null:
+		return
+	var text := text_at(tower, _view.figures(tower), world, radius)
+	label.text = text if text != "" else fallback
+	panel.position = screen + Vector2(14, 18)
+	panel.visible = true
+	pinned_sec = PIN_SEC
+
+
 func _process(delta: float) -> void:
+	if pinned_sec > 0.0:
+		pinned_sec -= delta
+		if pinned_sec <= 0.0:
+			panel.visible = false
+			still_sec = 0.0
+		return
 	var vp := get_viewport()
 	var screen := vp.get_mouse_position()
 	var xform := vp.get_canvas_transform()
