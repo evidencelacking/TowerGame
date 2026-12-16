@@ -41,6 +41,8 @@ static func run(check: Callable) -> void:
 		# The overview map covers the lot exactly: its corners are the top floor and B10, its last column the lot's.
 		check.call(Map.cols() == t.lot.width and Map.rows() == t.lot.count, "lot view: %s the overview map has one cell per column and floor" % name)
 		check.call(Map.cell_at(Vector2.ZERO) == Vector2i(0, t.lot.top) and Map.cell_at(Map.display() * 2.0) == Vector2i(t.lot.width - 1, -10), "lot view: %s the map's corners are the top floor and B10" % name)
+		var shown := Map.display()
+		check.call(shown.x <= Map.DISPLAY_MAX.x and shown.y <= Map.DISPLAY_MAX.y and (is_equal_approx(shown.x, Map.DISPLAY_MAX.x) or is_equal_approx(shown.y, Map.DISPLAY_MAX.y)), "lot view: %s the map fills its box on the long side and stays inside it" % name)
 		var back := Map.map_to_world(Map.display())
 		check.call(back == world.size and Map.world_to_map(world.size) == Map.display(), "lot view: %s the map spans the whole world" % name)
 		check.call(is_equal_approx(Map.display().y / Map.display().x, world.size.y / world.size.x) or absf(Map.display().y - Map.display().x * world.size.y / world.size.x) <= 0.5, "lot view: %s the map keeps the lot's shape" % name)

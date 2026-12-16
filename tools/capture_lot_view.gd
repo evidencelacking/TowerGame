@@ -6,6 +6,7 @@ extends SceneTree
 ## Writes lot_picker.png, or lot_<name>.png for the tower.
 
 const SIZE := Vector2i(1920, 1080)
+const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
 const LotScript := preload("res://scripts/sim/lot.gd")
 
 var _out: String = "docs/shots"
@@ -76,6 +77,8 @@ func _process(_delta: float) -> bool:
 		for floor_number in range(2, lot.top + 1):  # a narrowing spire up to the lot's top floor
 			var half := maxi(30 - floor_number * 25 / lot.top, 6)
 			tower.floors.fill_span(floor_number, mid - half, mid + half - 1)
+		for floor_number in range(3, lot.top - 4, 4):  # a few offices, so the overview map has something to show
+			tower.rooms.place_room(tower.grid, tower.floors, tower.ledger, 0, Catalogue.IDS.find("office"), floor_number, mid - 4)
 		for floor_number in range(-1, -11, -1):
 			tower.floors.fill_span(floor_number, mid - 30, mid + 29)
 		var camera := _main.find_child("TowerCamera", true, false) as Camera2D

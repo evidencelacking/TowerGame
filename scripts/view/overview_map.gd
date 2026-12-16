@@ -18,7 +18,8 @@ const AlertMarkers := preload("res://scripts/view/alert_markers.gd")
 ## The filters. 0 to 6 are HeatLook's modes (Off shows room-kind colours), so a heat mode is its own filter.
 const PROBLEMS := 7
 const FILTER_NAMES: Array[String] = ["Off", "Income", "Mood", "Traffic", "Rent", "Grade", "Hotel", "Problems"]
-const DISPLAY_W := 200.0  ## On-screen width of the map; its height follows the lot's shape (display()).
+const PANEL_PAD := 24.0  ## Panel width beyond the map: margins and the border.
+const DISPLAY_MAX := Vector2(240.0, 300.0)  ## The box the map is fitted into, keeping the lot's shape (display()).
 const BACKGROUND := Color(0.16, 0.17, 0.2)
 const DIM := 0.4  ## Unpainted rooms of a filter keep their kind colour at this brightness.
 const VIEW_EDGE := Color(1.0, 1.0, 1.0, 0.95)
@@ -62,7 +63,7 @@ func _init() -> void:
 	panel.name = "Panel"
 	panel.anchor_left = 1.0
 	panel.anchor_right = 1.0
-	panel.offset_left = -display().x - 24.0
+	panel.offset_left = -display().x - PANEL_PAD
 	panel.offset_right = -8.0
 	panel.offset_top = 44.0
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -132,10 +133,12 @@ static func rows() -> int:
 	return VC.floor_count()
 
 
-## On-screen size of the map: a fixed width, and the height that keeps the lot's shape (Classic is 200 by 220).
+## On-screen size of the map: the lot's shape fitted into DISPLAY_MAX, so a wide lot gets a wide map and a tall one a tall map
+## (Classic is 240 by 264, Wide 240 by 176, Tall 231 by 300, Grand 240 by 208).
 static func display() -> Vector2:
 	var world := VC.world_rect().size
-	return Vector2(DISPLAY_W, roundf(DISPLAY_W * world.y / world.x))
+	var fit := minf(DISPLAY_MAX.x / world.x, DISPLAY_MAX.y / world.y)
+	return Vector2(roundf(world.x * fit), roundf(world.y * fit))
 
 ## The floor a map row shows: the inverse of VC.floor_to_row.
 static func row_to_floor(row: int) -> int:
@@ -311,6 +314,9 @@ func _follow_lot() -> void:
 	_texture = ImageTexture.create_from_image(_image)
 	(map_view.get_node("Picture") as TextureRect).texture = _texture
 	map_view.custom_minimum_size = display()
+	panel.offset_left = -display().x - PANEL_PAD  # the top stays where the panel was put; only the width and height follow the lot
+	(panel.find_child("Filters", true, false) as Control).custom_minimum_size = Vector2(display().x, 0.0)
+	panel.reset_size()
 	_built_floors = -1  # repaint at once
 	_mark_key = ""
 
