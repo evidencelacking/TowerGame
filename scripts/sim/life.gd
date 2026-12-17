@@ -90,6 +90,11 @@ func is_child(id: int) -> bool:
 	return _kids.has(id)
 
 
+## The children's ids in the order they were born (a copy).
+func child_ids() -> Array[int]:
+	return _kids.duplicate()
+
+
 func is_promoted(id: int) -> bool:
 	return _promoted.has(id)
 

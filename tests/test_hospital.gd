@@ -162,6 +162,18 @@ static func run(check: Callable) -> void:
 		tips = tips and String(Toolbar.TOOL_TIPS.get(kind, "")) != ""
 	check.call(cat.slice(cat.size() - KINDS.size()) == KINDS and tips, "toolbar: the Services category ends with the four hospital kinds, each with a tip")
 
+	# The old medical center upgrades in place (owner 2026-12-17). Matched already: the general replace does it, for the net price.
+	var up := _tower([["medical", 3, 110]])
+	var med_cost := Catalogue.cost("medical")
+	var bal := up.ledger.balance
+	var refusal := up.rooms.replace_room(up.grid, up.floors, up.ledger, 0, Catalogue.IDS.find("emergency_room"), 3, 110)
+	var up_er := _room(up, "emergency_room")
+	check.call(refusal == 0 and _room(up, "medical") == -1 and up_er >= 0 and not up.rooms.service_degraded(up.grid, up_er) and up.grid.run_of(up_er)[0] == 3, "upgrade: a medical center is replaced by an emergency room on its own floor, and it works")
+	check.call(bal - up.ledger.balance == Catalogue.cost("emergency_room"), "upgrade: replacing charges the new room's price (%d)" % (bal - up.ledger.balance))
+	var stuck := _tower([["medical", 3, 110]])
+	check.call(stuck.rooms.replace_room(stuck.grid, stuck.floors, stuck.ledger, 0, Catalogue.IDS.find("office"), 3, 110) == Rooms.PERMANENT, "upgrade: only a hospital room may replace the medical center, an office may not")
+	check.call(med_cost > 0, "upgrade: the medical center has a price")
+
 	# Old towers: the same state_hash as before the hospital existed.
 	var hash_now := old_tower_hash()
 	check.call(OLD_TOWER_HASH != 0 and hash_now == OLD_TOWER_HASH, "regression: an old tower without hospital rooms keeps its state_hash (%d)" % hash_now)

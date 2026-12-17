@@ -50,6 +50,7 @@ const OutdoorsScript := preload("res://scripts/sim/outdoors.gd")
 const DataCentreScript := preload("res://scripts/sim/data_centre.gd")
 const ParkingEvScript := preload("res://scripts/sim/parking_ev.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
+const ChildCareScript := preload("res://scripts/sim/child_care.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const LifeScript := preload("res://scripts/sim/life.gd")
@@ -1061,12 +1062,14 @@ func evaluate_step(k: int) -> void:
 			grades.warm_modifiers(rooms)
 		1:
 			parcels.refresh(rooms, grid, people)  # who the parcel rooms serve now, for the mood term (#606)
+			mood.unplaced_homes = ChildCareScript.unplaced_homes(life.child_ids(), ChildCareScript.places(rooms), people)  # children with no school place (#370)
 			mood.update(rooms, grid, floors, grades, people)
 		2: evaluation.evaluate(rooms, people, grades, grid, floors, tenancy, ledger, messages, rng, tick)
 		3: evaluation.evaluate_moods(rooms, people, grades, grid, ledger, messages, tick)
 		4: life.daily(self)
 		5:
 			apartments.daily(self)
+			ChildCareScript.daily_crime(rooms, life.child_ids(), people, ledger, messages, tick, rng)  # petty crime from unplaced children (#370)
 			commerce.evaluate(floors, rooms, grid, tenancy, rent, messages, tick)
 
 

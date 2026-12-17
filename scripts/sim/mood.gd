@@ -24,6 +24,7 @@ const NoiseScript := preload("res://scripts/sim/noise.gd")
 const SynergyScript := preload("res://scripts/sim/synergy.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const EvalTablesScript := preload("res://scripts/sim/eval_tables.gd")
+const ChildCareScript := preload("res://scripts/sim/child_care.gd")
 
 const REASON_TRAVEL := 0
 const REASON_NOISE := 1
@@ -35,13 +36,14 @@ const REASON_RENTER := 6  ## Renting rather than owning (#379).
 const REASON_CARE := 7  ## Assisted living with no clinic or medical center within reach (#378).
 const REASON_DISTRICT := 8  ## The room is in a district (#295, districts.gd).
 const REASON_PARCELS := 9  ## A parcel room takes the room's parcels (#606, parcels.gd).
-const REASON_NAMES: Array[String] = ["travel waits", "noise", "room grade", "crowding", "a fire or threat", "neighbours", "renting", "no clinic nearby", "district", "parcels collected"]
+const REASON_CHILDCARE := 10  ## A child at home has no school or daycare place (#370, childcare.gd).
+const REASON_NAMES: Array[String] = ["travel waits", "noise", "room grade", "crowding", "a fire or threat", "neighbours", "renting", "no clinic nearby", "district", "parcels collected", "a child with no school place"]
 
 const BASE := 100
 const TRAVEL_MAX := 50  ## Travel stress at STRESS_MAX costs this much.
 const NOISE_PER_LEVEL := 8
 const NOISE_MAX := 24
-const CARE_PENALTY := 15  ## Assisted living without care in reach (#378, tunable).
+const CARE_BONUS := 10  ## Assisted living with a clinic or medical center in reach (#378, a bonus not a requirement, owner 2026-12-17; tunable).
 const RENTER_PENALTY := 5  ## An apartment's mood baseline sits this far under a condo's.
 const GRADE_A_BONUS := 5
 const GRADE_C_PENALTY := 25
@@ -64,6 +66,8 @@ var shock: int = 0
 var districts: RefCounted = null
 ## The parcel room (#606), set by Tower: a tenant room it serves gains ParcelsScript.MOOD_BONUS. Not saved here.
 var parcels: RefCounted = null
+## Homes (room ids) with a child that has no school or daycare place (ChildCare), set by Tower before each update. Not saved.
+var unplaced_homes: Dictionary = {}
 var step_pct: int = 100  ## Difficulty (#380): percent of STEP. Set by Tower, not saved.
 ## Ids of the people who were inside the tower while an event was on since the last evaluation. Saved.
 var _shocked: Array[int] = []
@@ -165,8 +169,10 @@ func _room_terms(rooms: RoomsScript, grid: GridScript, grades: GradesScript, peo
 		if not run.is_empty():
 			var others: Array = tables.others if tables != null else SynergyScript.others_of(grid, rooms)
 			var nearby := SynergyScript.mood_delta("condo" if CatalogueScript.is_rental(rooms.kind_of(room)) else rooms.kind_of(room), run, others)  # neighbours treat a rented home as a condo
-			if rooms.kind_of(room) == "assisted" and not SynergyScript.has_care(run, others):
-				found.append([REASON_CARE, -CARE_PENALTY])
+			if rooms.kind_of(room) == "assisted" and SynergyScript.has_care(run, others):
+				found.append([REASON_CARE, CARE_BONUS])
+			if unplaced_homes.has(room):
+				found.append([REASON_CHILDCARE, -ChildCareScript.MOOD_PENALTY])
 			if nearby != 0:
 				found.append([REASON_NEIGHBOURS, nearby])
 			if parcels != null and parcels.is_served(room):
@@ -225,8 +231,8 @@ func _static_entry(rooms: RoomsScript, grid: GridScript, room: int, others: Arra
 		if not run.is_empty():
 			floor_number = run[0]
 			kept += SynergyScript.mood_delta("condo" if CatalogueScript.is_rental(kind) else kind, run, others)
-			if kind == "assisted" and not SynergyScript.has_care(run, others):
-				kept -= CARE_PENALTY
+			if kind == "assisted" and SynergyScript.has_care(run, others):
+				kept += CARE_BONUS
 	else:
 		floor_number = _NOT_A_ROOM  # not a room: no terms at all
 	_static_sums[room] = kept
@@ -252,6 +258,8 @@ func _room_sum(rooms: RoomsScript, grid: GridScript, grades: GradesScript, peopl
 			sum += parcels.MOOD_BONUS
 		if districts != null and districts.has_room(room):
 			sum += districts.mood_bonus(room)
+		if unplaced_homes.has(room):
+			sum -= ChildCareScript.MOOD_PENALTY
 		var over: int = counts.get(floor_number, 0) - CROWD_FREE
 		if over > 0:
 			sum -= mini(over / CROWD_STEP * CROWD_PER_STEP, CROWD_MAX)

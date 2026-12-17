@@ -13,6 +13,8 @@ const Synergy := preload("res://scripts/sim/synergy.gd")
 const Names := preload("res://scripts/sim/names.gd")
 const RoomInfo := preload("res://scripts/view/room_info.gd")
 const Grades := preload("res://scripts/sim/grades.gd")
+const ChildCare := preload("res://scripts/sim/child_care.gd")
+const Mood := preload("res://scripts/sim/mood.gd")
 
 const DAY_TICKS := 2550
 
@@ -116,9 +118,74 @@ static func run(check: Callable) -> void:
 	# Synergy: +14 condo demand within 10 floors, never past the condo cap of 30; school 14 plus daycare 10 is 24.
 	var run_condo := [8, 100, 8]
 	var near_school := [["school", [12, 100, 16]]]
-	check.call(Synergy.demand_percent(run_condo, near_school) == 14, "synergy: a school adds 14 to condo demand within 10 floors")
-	check.call(Synergy.demand_percent(run_condo, [["school", [20, 100, 16]]]) == 0, "synergy: a school 12 floors away adds nothing")
+	check.call(Synergy.demand_percent(run_condo, near_school) == 14, "synergy: a school adds 14 to condo demand")
+	check.call(Synergy.demand_percent(run_condo, [["school", [20, 100, 16]]]) == 14 and Synergy.demand_percent([60, 100, 8], near_school) == 14, "synergy: a school serves the whole building, so 12 or 50 floors away still adds 14 (owner 2026-12-17)")
 	check.call(Synergy.demand_percent(run_condo, near_school + [["daycare", [9, 100, 12]]]) == 24, "synergy: school and daycare add up to 24, under the cap of 30")
+
+	# Whole building (owner 2026-12-17): the places count wherever the school stands. Changed: the condo demand had a 10 floor reach.
+	check.call(ChildCare.places(t.rooms) == 24 and ChildCare.places(d.rooms) == 36, "places: a school gives 24 and a daycare 12, whatever the floor")
+
+	# Children without a place lower mood and bring petty crime (#370, owner 2026-12-17). New.
+	var c := _tower()
+	var condo_refusal := c.rooms.place_room(c.grid, c.floors, c.ledger, 0, Catalogue.IDS.find("condo"), 3, 140)
+	check.call(condo_refusal == 0, "childcare: a condo places for the test")
+	var home := _room(c, "condo")
+	var born: Array[int] = []
+	for k in 26:
+		var kid := c.people.add_person(home, People.NONE, c.rng)
+		c.life._kids.append(kid)
+		born.append(kid)
+	check.call(ChildCare.unplaced_ids(c.life.child_ids(), ChildCare.places(c.rooms)) == [born[24], born[25]], "childcare: 26 children and 24 places leave the two newest without one")
+	var counts := Mood.floor_counts(c.people, c.grid, c.floors)
+	var before_term := 0
+	for f: Array in c.mood.factors(c.rooms, c.grid, c.grades, c.people, counts, c.people.index_of(born[0])):
+		if f[0] == Mood.REASON_CHILDCARE:
+			before_term += 1
+	c.evaluate_step(1)
+	counts = Mood.floor_counts(c.people, c.grid, c.floors)
+	var penalty := 0
+	for f: Array in c.mood.factors(c.rooms, c.grid, c.grades, c.people, counts, c.people.index_of(born[0])):
+		if f[0] == Mood.REASON_CHILDCARE:
+			penalty = f[1]
+	check.call(before_term == 0 and penalty == -ChildCare.MOOD_PENALTY and Mood.REASON_NAMES.size() > Mood.REASON_CHILDCARE, "childcare: a home with a child that has no place feels a small mood penalty (%d)" % penalty)
+	var calm := _tower()
+	var calm_home_ok := calm.rooms.place_room(calm.grid, calm.floors, calm.ledger, 0, Catalogue.IDS.find("condo"), 3, 140) == 0
+	var calm_home := _room(calm, "condo")
+	for k in 24:
+		calm.life._kids.append(calm.people.add_person(calm_home, People.NONE, calm.rng))
+	calm.evaluate_step(1)
+	check.call(calm_home_ok and calm.mood.unplaced_homes.is_empty(), "childcare: 24 children in 24 places feel nothing")
+	var homeless := _tower()
+	homeless.rooms.place_room(homeless.grid, homeless.floors, homeless.ledger, 0, Catalogue.IDS.find("condo"), 3, 140)
+	homeless.rooms.bulldoze(homeless.grid, homeless.floors, homeless.ledger, 0, 3, 100)  # the school goes: every child is without a place
+	for k in 3:
+		homeless.life._kids.append(homeless.people.add_person(_room(homeless, "condo"), People.NONE, homeless.rng))
+	check.call(ChildCare.places(homeless.rooms) == 0 and ChildCare.unplaced_ids(homeless.life.child_ids(), 0).size() == 3, "childcare: with no school or daycare every child is without a place")
+	check.call(ChildCare.crime_percent(0, false) == 0 and ChildCare.crime_percent(5, false) == 10 and ChildCare.crime_percent(100, false) == ChildCare.CRIME_MAX and ChildCare.crime_percent(5, true) == 5, "crime: 2 percent a child, at most 30, halved with a security office")
+	var quiet_balance := calm.ledger.balance
+	var quiet_hits := 0
+	for day in 40:
+		if ChildCare.daily_crime(calm.rooms, calm.life.child_ids(), calm.people, calm.ledger, calm.messages, 0, calm.rng):
+			quiet_hits += 1
+	check.call(quiet_hits == 0 and calm.ledger.balance == quiet_balance, "crime: no unplaced children, no incidents and no money lost")
+	var hits := 0
+	var crime_before := c.ledger.balance
+	for day in 40:
+		if ChildCare.daily_crime(c.rooms, c.life.child_ids(), c.people, c.ledger, c.messages, 0, c.rng):
+			hits += 1
+	check.call(hits > 0 and crime_before - c.ledger.balance == hits * ChildCare.CRIME_COST, "crime: two unplaced children bring petty crime that costs money (%d incidents in 40 days)" % hits)
+
+	# No visible school run (owner 2026-12-17): school visits are counted seats, so no child changes where it is. Matched already.
+	var run_kids := _children(few, 10)
+	var spots: Array[int] = []
+	for id: int in run_kids:
+		spots.append(few.people.location_of(few.people.index_of(id)) * 10 + few.people.trip_state(few.people.index_of(id)))
+	_serve(few, "school", Clock.WD1, Commerce.SCHOOL_DROP_OFF)
+	_serve(few, "school", Clock.WD1, Commerce.SCHOOL_PICK_UP)
+	var after_spots: Array[int] = []
+	for id: int in run_kids:
+		after_spots.append(few.people.location_of(few.people.index_of(id)) * 10 + few.people.trip_state(few.people.index_of(id)))
+	check.call(spots == after_spots, "school run: the drop-off and pick-up rows move nobody, so there is no traffic spike")
 
 	# A fixed-seed day: children inside attend, the day settles, and a second run agrees.
 	var a := _tower()

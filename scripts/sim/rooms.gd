@@ -1888,7 +1888,7 @@ func check_bulldoze(grid: GridScript, floors: FloorsScript, floor_number: int, x
 ## bulldoze the link wins: bulldoze it first, then click again for the room behind. Replace
 ## (links_first false) swaps rooms, so it picks the room if there is one and a link only where
 ## no room is. Returns the same as check_bulldoze.
-func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x: int, links_first: bool) -> Dictionary:
+func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x: int, links_first: bool, upgrade_to: String = "") -> Dictionary:
 	var result := {"reason": OK, "refund": 0, "room_id": 0, "occupants": 0}
 	if not lot.is_floor(floor_number):
 		result["reason"] = BAD_FLOOR
@@ -1909,7 +1909,7 @@ func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x:
 		result["reason"] = NOT_A_ROOM
 		return result
 	var kind := kind_of(id)
-	if not CatalogueScript.field(kind, "removable"):
+	if not CatalogueScript.field(kind, "removable") and not (kind == "medical" and CatalogueScript.is_hospital(upgrade_to)):  # the medical center upgrades in place to a hospital room (#377)
 		result["reason"] = PERMANENT
 		return result
 	if floor_number == 1 and links_first and _would_strand(grid, floors, id):
@@ -1989,7 +1989,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 	if TALL_KINDS.has(CatalogueScript.base_kind(kind)):
 		result["reason"] = TALL_REPLACE
 		return result
-	var removal := _check_remove(grid, floors, floor_number, x_left, false)
+	var removal := _check_remove(grid, floors, floor_number, x_left, false, kind)
 	if removal["reason"] != OK:
 		result["reason"] = removal["reason"]
 		return result
