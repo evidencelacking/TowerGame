@@ -84,7 +84,7 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.JOIN_TOO_BIG: "A family condo is at most three condos wide",
 	RoomsScript.NOT_JOINED: "Only a family condo splits",
 	RoomsScript.JOIN_BURNED: "Repair the burned-out condo first",
-	RoomsScript.NOT_TOP: "The observation deck and helicopter pad go on the top floor, with no room above it",
+	RoomsScript.NOT_TOP: "The observation deck goes on the top floor; the helicopter pad on the top floor or a setback roof, with no room above it",
 	RoomsScript.ONE_HELIPAD: "The tower already has its helicopter pad",
 	RoomsScript.BANNED_KIND: "Not allowed in this scenario",
 	RoomsScript.FLOOR_CAP: "Above this scenario's height limit",
