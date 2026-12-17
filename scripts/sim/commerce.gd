@@ -653,19 +653,17 @@ const WORKERS_PER_OFFICE := 6
 ## A vacant (closed) shop gives none (#406): pass the Commerce that knows which are vacant.
 static func lunch_capacity(rooms: RoomsScript, commerce: Object = null) -> int:
 	var total := 0
-	for id in rooms.room_ids():
-		var kind := rooms.kind_of(id)
-		if LUNCH_KINDS.has(kind) and not (commerce != null and commerce.is_vacant(id)):
-			total += seats_per_meal(kind, int(LUNCH_KINDS[kind]))
+	for kind: String in LUNCH_KINDS:
+		var seats := seats_per_meal(kind, int(LUNCH_KINDS[kind]))
+		for id: int in rooms.ids_of_kind(kind):
+			if not (commerce != null and commerce.is_vacant(id)):
+				total += seats
 	return total
 
 
 ## Percent of office workers the lunch places cover, or -1 when there are no offices. Can exceed 100.
 static func lunch_coverage(rooms: RoomsScript, commerce: Object = null) -> int:
-	var offices := 0
-	for id in rooms.room_ids():
-		if rooms.kind_of(id) == "office":
-			offices += 1
+	var offices := rooms.ids_of_kind("office").size()
 	if offices == 0:
 		return -1
 	return lunch_capacity(rooms, commerce) * 100 / (offices * WORKERS_PER_OFFICE)

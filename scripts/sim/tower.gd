@@ -253,6 +253,8 @@ var commerce := CommerceScript.new()
 
 var _queue: Array[Command] = []
 var _parking_working: int = 0  ## Working parking spaces, found at most once a tick (derived, not saved).
+var _suite_ids: Array[int] = []  ## The suites standing at layout revision _suite_rev (derived, never saved).
+var _suite_rev: int = -1
 var _promote_scan: Dictionary = {}  ## promote_stars's room scan while it runs (derived, never saved).
 var _reach_valid: bool = false  ## False until refresh_reach has run for the current rooms (derived, not saved).
 var _reach_floors: int = -1  ## The floors.revision, route_revision and layout_revision refresh_reach last saw.
@@ -960,14 +962,24 @@ func cathedral_ready() -> bool:
 ## One pass over the rooms that count (not cut off, #368): {"kinds": kind -> count, "suites": n}. Derived per call.
 func _room_scan() -> Dictionary:
 	var kinds: Dictionary = {}
+	var lists := rooms.kind_lists()
+	for kind: String in lists:
+		var n := 0
+		for id: int in lists[kind]:
+			if not rooms.is_cut_off(id):  # a room no route reaches counts for no star (#368)
+				n += 1
+		if n > 0:
+			kinds[kind] = n
+	if _suite_rev != rooms.layout_revision:
+		_suite_ids = []
+		for id: int in rooms.room_ids():
+			if hotel.is_suite(id):
+				_suite_ids.append(id)
+		_suite_rev = rooms.layout_revision
 	var suites := 0
-	for id in rooms.room_ids():
-		if rooms.is_cut_off(id):
-			continue  # a room no route reaches counts for no star (#368)
-		if hotel.is_suite(id):
+	for id: int in _suite_ids:
+		if not rooms.is_cut_off(id):
 			suites += 1
-		var kind := rooms.kind_of(id)
-		kinds[kind] = int(kinds.get(kind, 0)) + 1
 	return {"kinds": kinds, "suites": suites}
 
 

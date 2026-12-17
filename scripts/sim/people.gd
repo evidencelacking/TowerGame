@@ -858,6 +858,26 @@ func recover_idle(i: int, recovery: int) -> void:
 		_active[i] = 0
 
 
+## Trips seam: one pass over the active people for a minute. Each idle person takes recover_idle(recovery) here, in the
+## loop, and the others (requested, moving, riding) come back as indices in ascending order, for Trips to move (#638).
+func idle_minute(recovery: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	for i in _active.size():
+		if _active[i] == 0:
+			continue
+		var b := i * FIELDS
+		if _data[b + _TRIP] != TRIP_IDLE:
+			out.append(i)
+			continue
+		var left := maxi(0, _data[b + _TRIP_LEFT] - 1)
+		var stress := clampi(_data[b + _STRESS] - recovery, 0, STRESS_MAX)
+		_data[b + _TRIP_LEFT] = left
+		_data[b + _STRESS] = stress
+		if left == 0 and stress == 0:
+			_active[i] = 0
+	return out
+
+
 ## Trips seam: counts an idle retry cooldown down.
 func cool_down(i: int) -> void:
 	_data[i * FIELDS + _TRIP_LEFT] = maxi(0, trip_left(i) - 1)

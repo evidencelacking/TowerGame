@@ -35,12 +35,11 @@ static func is_space(kind: String) -> bool:
 static func working_ids(rooms: Rooms, grid: GridScript) -> Dictionary:
 	var working: Dictionary = {}
 	var queue: Array[int] = []
-	for id in rooms.room_ids():
-		if rooms.kind_of(id) == RAMP_KIND:
-			var run := grid.run_of(id)
-			if not run.is_empty() and run[0] == TOP_FLOOR:
-				working[id] = true
-				queue.append(id)
+	for id in rooms.ids_of_kind(RAMP_KIND):
+		var run := grid.run_of(id)
+		if not run.is_empty() and run[0] == TOP_FLOOR:
+			working[id] = true
+			queue.append(id)
 	var at := 0
 	while at < queue.size():  # each id joins the queue once, so this ends
 		var run := grid.run_of(queue[at])
