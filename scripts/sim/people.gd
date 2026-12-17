@@ -89,6 +89,13 @@ var _wake_day: int = -1  ## The day of the week the _wake minutes were worked ou
 ## Per person, 1 unless they are idle with no stress and no retry cooldown, when Trips has nothing to do for them (#454).
 var _active: PackedByteArray = PackedByteArray()
 var _riding: int = 0  ## How many people are TRIP_RIDING, so Trips can skip its scans on a quiet tick.
+## Change log for the view (#529), derived: never saved or hashed, never read by the sim. Every writer of a field the view draws
+## (location, trip state, goal, stress band) appends the person's index. A reader keeps a cursor (touch_end) and asks
+## touched_since for the indexes after it; entries may repeat. Structure changes (removal, load) bump touch_rev instead, and a
+## reader that falls behind the trimmed log is told so: both mean "look at everyone".
+var touch_rev: int = 0
+var _touch_log: PackedInt32Array = PackedInt32Array()
+var _touch_base: int = 0  ## Entries trimmed from the front so far: cursors count from the start of time.
 const BREAK_END := BREAK + BREAK_LENGTH  ## The minute the break ends.
 const LUNCH_END := LUNCH + LUNCH_LENGTH  ## The minute lunch ends.
 const _NO_MORE_TODAY := Clock.MINUTES_PER_DAY  ## A wake minute no minute of the day reaches.
@@ -96,6 +103,30 @@ const _NO_MORE_TODAY := Clock.MINUTES_PER_DAY  ## A wake minute no minute of the
 
 func count() -> int:
 	return _data.size() / FIELDS
+
+
+## Notes that person i changed something the view draws (#529).
+func _touch(i: int) -> void:
+	_touch_log.append(i)
+	if _touch_log.size() > 2 * count() + 64:  # no reader keeping up: drop the older half
+		var half := _touch_log.size() / 2
+		_touch_log = _touch_log.slice(half)
+		_touch_base += half
+
+
+## Where a reader's cursor stands: pass it back to touched_since next time.
+func touch_end() -> int:
+	return _touch_base + _touch_log.size()
+
+
+## Fills out with the indexes touched since cursor (a value touch_end gave, with touch_rev unchanged since). False when the log
+## no longer reaches back that far.
+func touched_since(cursor: int, out: PackedInt32Array) -> bool:
+	if cursor < _touch_base or cursor > _touch_base + _touch_log.size():
+		return false
+	out.clear()
+	out.append_array(_touch_log.slice(cursor - _touch_base))
+	return true
 
 
 ## Adds a person living in home and working in work (room ids or NONE), starting at home (or at
@@ -200,6 +231,7 @@ func courier_target(i: int) -> int:
 func courier_go(i: int, goal: int) -> void:
 	var b := i * FIELDS
 	_data[b + _GOAL] = goal
+	_touch(i)
 	if _data[b + _TRIP] == TRIP_IDLE and goal_room(i) != _data[b + _LOCATION]:
 		_set_trip(i, TRIP_REQUESTED)
 		trip_requests.append(_data[b + _ID])
@@ -244,6 +276,7 @@ func remove_rooms(rooms: Dictionary) -> int:
 			_note(home)
 			if d[b + _LOCATION] == home:
 				d[b + _LOCATION] = NONE
+				_touch(i)
 			d[b + _HOME] = NONE
 			_wake[i] = 0
 			_unlink(home, d[b + _ID])
@@ -268,6 +301,7 @@ func remove_rooms(rooms: Dictionary) -> int:
 		kept.append_array(d.slice(run_start, end))
 		kept_active.append_array(_active.slice(run_start / FIELDS, end / FIELDS))
 	_data = kept
+	touch_rev += 1
 	# What _rebuild_index would derive, without its pass: the survivors keep their activity flags, everyone looks again, the
 	# riders go, and the id index is left to index_of (ids only ever ascend, so a binary search finds a person).
 	_active = kept_active
@@ -335,6 +369,7 @@ func house_worker(i: int, room: int) -> void:
 	var b := i * FIELDS
 	if _data[b + _LOCATION] == NONE and _data[b + _TRIP] == TRIP_IDLE:
 		_data[b + _LOCATION] = room
+		_touch(i)
 
 
 ## Housing (#83): the worker goes back to commuting from outside. Standing in the old home, they are outside at once.
@@ -344,6 +379,7 @@ func unhouse_worker(i: int) -> void:
 	set_home(i, NONE)
 	if _data[b + _LOCATION] == old and _data[b + _TRIP] == TRIP_IDLE:
 		_data[b + _LOCATION] = NONE
+		_touch(i)
 
 
 func _link(room: int, id: int) -> void:
@@ -456,6 +492,7 @@ func index_of(id: int) -> int:
 
 
 func _rebuild_index() -> void:
+	touch_rev += 1
 	_index = {}
 	_index_stale = false
 	_ids_ascend = true
@@ -584,6 +621,8 @@ func stress_of(i: int) -> int:
 ## Sets stress, clamped to 0 to STRESS_MAX.
 func set_stress(i: int, value: int) -> void:
 	var stress := clampi(value, 0, STRESS_MAX)
+	if band_of(stress) != band_of(_data[i * FIELDS + _STRESS]):
+		_touch(i)
 	_data[i * FIELDS + _STRESS] = stress
 	if stress > 0:
 		_active[i] = 1
@@ -798,6 +837,7 @@ func tick(clock: Clock) -> void:
 			goal = _goal_at(work, home, offset, day, minute)
 		if goal != d[b + _GOAL]:
 			d[b + _GOAL] = goal
+			_touch(i)
 		var room := home if goal == DEST_HOME else (NONE if goal == DEST_AWAY else (goal_room(i) if goal == DEST_LUNCH else work))
 		var settled := room == d[b + _LOCATION]
 		if not settled:
@@ -805,6 +845,7 @@ func tick(clock: Clock) -> void:
 				settled = true
 			elif d[b + _TRIP_LEFT] == 0:
 				d[b + _TRIP] = TRIP_REQUESTED
+				_touch(i)
 				_active[i] = 1
 				trip_requests.append(d[b + _ID])
 				settled = true
@@ -839,6 +880,7 @@ func _set_trip(i: int, state: int) -> void:
 	if state == TRIP_RIDING:
 		_riding += 1
 	_data[at] = state
+	_touch(i)
 	_wake[i] = 0
 	_active[i] = 1
 
@@ -850,7 +892,7 @@ func start_trip(i: int, minutes: int = 1) -> void:
 	_data[i * FIELDS + _TRIP_LEFT] = minutes
 	_data[i * FIELDS + _TRIP_TOTAL] = minutes
 	_data[i * FIELDS + _TRIP_LEG] = 0
-	_data[i * FIELDS + _LOCATION] = NONE
+	_data[i * FIELDS + _LOCATION] = NONE  # _set_trip above touched them
 
 
 func trip_leg(i: int) -> int:
@@ -935,7 +977,10 @@ func active_indices() -> PackedInt32Array:
 func recover_idle(i: int, recovery: int) -> void:
 	var b := i * FIELDS
 	var left := maxi(0, _data[b + _TRIP_LEFT] - 1)
-	var stress := clampi(_data[b + _STRESS] - recovery, 0, STRESS_MAX)
+	var was := _data[b + _STRESS]
+	var stress := clampi(was - recovery, 0, STRESS_MAX)
+	if (was >= UNEASY_FROM) != (stress >= UNEASY_FROM) or (was > ANGRY_OVER) != (stress > ANGRY_OVER):
+		_touch(i)  # the view draws the band
 	_data[b + _TRIP_LEFT] = left
 	_data[b + _STRESS] = stress
 	if left == 0 and stress == 0:
@@ -954,7 +999,10 @@ func idle_minute(recovery: int) -> PackedInt32Array:
 			out.append(i)
 			continue
 		var left := maxi(0, _data[b + _TRIP_LEFT] - 1)
-		var stress := clampi(_data[b + _STRESS] - recovery, 0, STRESS_MAX)
+		var was := _data[b + _STRESS]
+		var stress := clampi(was - recovery, 0, STRESS_MAX)
+		if (was >= UNEASY_FROM) != (stress >= UNEASY_FROM) or (was > ANGRY_OVER) != (stress > ANGRY_OVER):
+			_touch(i)  # the view draws the band
 		_data[b + _TRIP_LEFT] = left
 		_data[b + _STRESS] = stress
 		if left == 0 and stress == 0:
