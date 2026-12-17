@@ -8,6 +8,7 @@ const TestTenancy := preload("res://tests/test_tenancy.gd")
 const People := preload("res://scripts/sim/people.gd")
 const PeopleView := preload("res://scripts/view/people_view.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const BenchBig := preload("res://tools/bench_big.gd")
 
 
 static func run(check: Callable) -> void:
@@ -113,3 +114,26 @@ static func run(check: Callable) -> void:
 			check.call(same, "people view: drawn_rows row for person %d matches the accessors" % i)
 		check.call(packed.size() == drawn * People.DRAWN_ROW, "people view: drawn_rows holds one row per person drawn")
 		check.call(kept.figures(s) == PeopleView.new().figures(s), "people view: kept figures equal a fresh view's at tick %d" % s.tick)
+
+	# Change tracking (#529): a view that applies only the people the sim touched keeps the same state as one that looks at
+	# everyone, on the big tower, over the morning rush and its stress changes. Every call compares the kept view's figures
+	# with a fresh view's, and its per-person state with a view forced to scan everyone.
+	var big := BenchBig.build(42)
+	for n in 100:
+		big.step()
+	var tracked := PeopleView.new()
+	var full := PeopleView.new()
+	var used_touched := 0
+	for n in 500:
+		big.step()
+		var from_touched := tracked.figures(big)
+		if tracked._incremental:
+			used_touched += 1
+		full._rows_valid = false
+		full._touch_rev = -1
+		var from_all := full.figures(big)
+		check.call(from_touched == from_all, "people view: touched-only figures equal a full scan's at tick %d" % big.tick)
+		check.call(tracked._p_sig == full._p_sig and tracked._p_mode == full._p_mode and tracked._p_band == full._p_band and tracked._p_room == full._p_room and tracked._tracked == full._tracked, "people view: touched-only per-person state equals a full scan's at tick %d" % big.tick)
+		if n % 50 == 0:
+			check.call(from_touched == PeopleView.new().figures(big), "people view: touched-only figures equal a fresh view's at tick %d" % big.tick)
+	check.call(used_touched > 400, "people view: most calls looked only at the touched people (%d of 500)" % used_touched)
