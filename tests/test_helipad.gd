@@ -105,6 +105,36 @@ static func run(check: Callable) -> void:
 	var below := t.rooms.check_place(t.grid, t.floors, "helipad", -1, 130)
 	check.call(below["reason"] != Rooms.OK, "helipad: never below ground")
 
+	# Setback roofs (owner 2026-12-17, #409): a pad may stand on a setback with open sky; still one per tower.
+	var sb := TowerSim.new(11, 1000000000)
+	sb.floors.build_lobby(sb.ledger, 0, 1, 100, 163, 2)
+	for floor_number in range(3, 9):
+		sb.floors.fill_span(floor_number, 100, 163)
+	sb.floors.fill_span(9, 100, 131)  # the tower steps in: floors 3 to 8 are wider than floor 9
+	_put(sb, "office", 8, 100)  # a room on floor 8 over the left part makes the top floor 9 in the left part
+	_put(sb, "office", 9, 100)
+	var pad_w: int = int(Catalogue.field("helipad", "width"))
+	var under := sb.rooms.check_place(sb.grid, sb.floors, "helipad", 7, 100 + 4)
+	check.call(under["reason"] == Rooms.NOT_TOP, "setback pad: still refused where a floor stands above it (%d)" % under["reason"])
+	var open_roof := sb.rooms.check_place(sb.grid, sb.floors, "helipad", 8, 140)
+	check.call(open_roof["reason"] == Rooms.OK, "setback pad: allowed on a setback roof with open sky above (%d)" % open_roof["reason"])
+	var half_covered := sb.rooms.check_place(sb.grid, sb.floors, "helipad", 8, 131 - pad_w / 2)
+	check.call(half_covered["reason"] == Rooms.NOT_TOP, "setback pad: refused when part of its span has a floor above (%d)" % half_covered["reason"])
+	check.call(_put(sb, "helipad", 8, 140) == Rooms.OK, "setback pad: places on the setback")
+	var second := sb.rooms.check_place(sb.grid, sb.floors, "helipad", 8, 150)
+	check.call(second["reason"] == Rooms.ONE_HELIPAD, "setback pad: still one per tower (%d)" % second["reason"])
+	# It never blocks the top-rank landmark path: the cathedral's own check on the lot's top floor is the same with and without the pad.
+	var bare_sb := TowerSim.new(11, 1000000000)
+	bare_sb.floors.build_lobby(bare_sb.ledger, 0, 1, 100, 163, 2)
+	var top: int = sb.lot.top
+	for tw: TowerSim in [sb, bare_sb]:
+		tw.floors.fill_span(top, 100, 163)
+	check.call(sb.rooms.check_place(sb.grid, sb.floors, "cathedral", top, 100)["reason"] == bare_sb.rooms.check_place(bare_sb.grid, bare_sb.floors, "cathedral", top, 100)["reason"], "setback pad: the cathedral's placement on the top floor is unchanged by it")
+	# Noise beside the pad on that setback: same floor, within 2 units, not 3; and below it as before.
+	check.call(NoiseSim.level_among("hotel_single", [8, 100, 10], [["helipad", [8, 112, 16]]]) > 0, "setback pad: a hotel room beside the pad on its floor is disturbed")
+	check.call(NoiseSim.level_among("condo", [8, 100, 10], [["helipad", [8, 113, 16]]]) == 0, "setback pad: a room 3 units off is out of earshot")
+	check.call(NoiseSim.level_among("condo", [6, 120, 10], [["helipad", [8, 130, 16]]]) > 0, "setback pad: a condo 2 floors below and beside it is disturbed")
+
 	# Income: $3,000 a day (3/5 of $5,000, #586) through the ledger while reachable, none while cut off.
 	var reach := _tower(6)
 	var pad := reach.rooms.helipad_id()

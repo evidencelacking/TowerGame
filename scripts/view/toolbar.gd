@@ -66,7 +66,7 @@ const TOOL_TIPS: Dictionary = {
 	"playground": "Playground: 12 wide, from 2 stars, $90,000. Needs open sky. Lifts condo mood (+4) and sale price (+10%) within 6 floors, a draw for families. Closed in rain and in winter (Q4).",
 	"data_centre": "Data Centre: 24 wide, from 3 stars, $400,000, two staff, no residents. Can go underground. Pays a $70,000 contract each quarter, but only half without a service elevator within 3 floors. Costs $20,000 a quarter to run, $8,000 more in summer for cooling. Hums loudly for hotel rooms and condos on the next floor, and lifts office rent and co-working sales by 1% tower-wide each, up to 3%.",
 	"parking_ev": "EV Charging Bay: a parking space with a charger, from 3 stars, $30,000, costs $1,000 a quarter. Must touch the ramp or a working space. Earns $10 a day for each resident or suite guest car it charges, and every 10 bays lift condo sale prices by 2%, up to 4%.",
-	"helipad": "Helicopter Pad: one on the roof. A reachable pad cuts the fire rescue to $300,000 and half the wait, lets a VIP fly in without a parking space, and earns $5,000 a day (costs $2,000 a day). It is loud for hotels and condos up to 3 floors below.",
+	"helipad": "Helicopter Pad: one, on the roof or a setback roof with open sky. A reachable pad cuts the fire rescue to $300,000 and half the wait, lets a VIP fly in without a parking space, and earns $5,000 a day (costs $2,000 a day). It is loud for hotels and condos up to 3 floors below and beside it.",
 	"service_car": CAR_TIP,
 	"express_car": CAR_TIP + " Holds 36.",
 }

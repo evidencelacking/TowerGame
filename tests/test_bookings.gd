@@ -13,6 +13,7 @@ const People := preload("res://scripts/sim/people.gd")
 const Synergy := preload("res://scripts/sim/synergy.gd")
 const Names := preload("res://scripts/sim/names.gd")
 const Bookings := preload("res://scripts/sim/bookings.gd")
+const StarRules := preload("res://scripts/sim/star_rules.gd")
 
 const DAY_TICKS := 2550
 
@@ -47,6 +48,13 @@ static func _guests(t: TowerSim, n: int) -> void:
 		t.people.start_trip(t.people.index_of(id), 600)
 
 
+## One guest homed in each hotel room, idle and outside: the room counts as occupied, and no guest is drawn for a booking (#359).
+static func _occupy(t: TowerSim) -> void:
+	for id in t.rooms.room_ids():
+		if t.rooms.kind_of(id).begins_with("hotel_"):
+			t.people.add_person(id, People.NONE, t.rng)
+
+
 static func _book(t: TowerSim, kind: String, day: int) -> void:
 	var meal: Array = []
 	for row: Array in Commerce.MEALS:
@@ -77,18 +85,20 @@ static func run(check: Callable) -> void:
 	var t := _tower(["ballroom", "restaurant", "conference_center", "hotel_single"])
 	var b := _room(t, "ballroom")
 	var c := _room(t, "conference_center")
+	_occupy(t)
 	_book(t, "ballroom", Clock.WD1)
 	_book(t, "ballroom", Clock.WD2)
 	check.call(t.commerce.customers_today(b) == 0, "ballroom: no booking on a weekday")
 	_book(t, "ballroom", Clock.WE)
-	check.call(t.commerce.customers_today(b) == 30, "ballroom: a weekend booking with no hotel guests brings the 30 outside guests (%d)" % t.commerce.customers_today(b))
+	check.call(t.commerce.customers_today(b) >= 30 and t.commerce.customers_today(b) <= 31, "ballroom: a weekend booking brings the 30 outside guests, plus the one hotel guest if drawn (%d)" % t.commerce.customers_today(b))
 	_book(t, "conference_center", Clock.WE)
 	check.call(t.commerce.customers_today(c) == 0, "conference center: no booking at the weekend")
 	_book(t, "conference_center", Clock.WD1)
 	check.call(t.commerce.customers_today(c) == 40, "conference center: a weekday booking brings 40 delegates (%d)" % t.commerce.customers_today(c))
 
-	# Outside guests are visitors, not population.
-	check.call(t.commerce.visitors_today() == 0 and t.commerce.visitors_inside(Commerce.BALLROOM_EVENING + 10) == 0, "outside guests are not counted in the population")
+	# Outside guests count towards population (owner 2026-12-17, #359): 30 at the ballroom and 40 delegates.
+	check.call(t.commerce.visitors_today() == 70 and t.commerce.visitors_inside(Commerce.BALLROOM_EVENING + 10) == 70, "outside guests count towards the population (%d today)" % t.commerce.visitors_today())
+	check.call(t.commerce.visitors_inside(Commerce.BALLROOM_EVENING + Commerce.BALLROOM_WINDOW) == 0, "outside guests: gone when the window ends")
 
 	# Guests and income: hotel guests of the tower fill the other half, up to 30; the fee follows the guest count.
 	var g := _tower(["ballroom", "restaurant", "hotel_single"])
@@ -126,10 +136,12 @@ static func run(check: Callable) -> void:
 		assert(far.rooms.place_room(far.grid, far.floors, far.ledger, 0, Catalogue.IDS.find("ballroom"), 3, 108) == 0)
 		assert(far.rooms.place_room(far.grid, far.floors, far.ledger, 0, Catalogue.IDS.find("restaurant"), 3 + gap, 108) == 0)
 		check.call(far.rooms.service_degraded(far.grid, _room(far, "ballroom")) == (gap > 10), "needs: a kitchen %d floors away %s the ballroom" % [gap, "does not serve" if gap > 10 else "serves"])
-	var kitchen := _tower(["ballroom", "restaurant"])
+	var kitchen := _tower(["ballroom", "restaurant", "hotel_single"])
+	_occupy(kitchen)
 	_book(kitchen, "ballroom", Clock.WE)
-	check.call(kitchen.commerce.customers_today(_room(kitchen, "ballroom")) == 30, "needs: a restaurant lets the ballroom take bookings")
+	check.call(kitchen.commerce.customers_today(_room(kitchen, "ballroom")) >= 30, "needs: a restaurant lets the ballroom take bookings")
 	var hotel := _tower(["conference_center", "hotel_single"])
+	_occupy(hotel)
 	_book(hotel, "conference_center", Clock.WD2)
 	check.call(hotel.commerce.customers_today(_room(hotel, "conference_center")) == 40, "needs: a hotel room lets the conference center take bookings")
 	check.call(not Bookings.needs_met("conference_center", _tower(["conference_center", "restaurant"]).rooms), "needs: a restaurant is not a hotel")
@@ -148,19 +160,68 @@ static func run(check: Callable) -> void:
 	check.call(Synergy.rent_percent(conf_src + [["metro", [1, 100, 8]]]) == 21, "synergy: the rent lift adds to the metro's, under the cap of 30")
 	check.call(Synergy.demand_percent([8, 100, 8], conf_src) == 0, "synergy: a conference center does not touch condo prices")
 
+	# Minimum hotel occupancy (owner 2026-12-17, #359, ours: 25 percent of the reachable hotel rooms hold guests).
+	var occ := _tower(["ballroom", "restaurant", "hotel_single", "hotel_twin", "hotel_suite", "hotel_single"])
+	_book(occ, "ballroom", Clock.WE)
+	check.call(Bookings.hotel_occupancy_percent(occ.rooms, occ.people) == 0 and occ.commerce.customers_today(_room(occ, "ballroom")) == 0, "occupancy: an empty hotel takes no ballroom booking")
+	var hotels: Array[int] = []
+	for id in occ.rooms.room_ids():
+		if occ.rooms.kind_of(id).begins_with("hotel_"):
+			hotels.append(id)
+	occ.people.add_person(hotels[0], People.NONE, occ.rng)
+	check.call(Bookings.hotel_occupancy_percent(occ.rooms, occ.people) == 25, "occupancy: 1 of 4 rooms is 25 percent")
+	_book(occ, "ballroom", Clock.WE)
+	check.call(occ.commerce.customers_today(_room(occ, "ballroom")) >= 30, "occupancy: at the 25 percent minimum the ballroom is booked")
+	var thin := _tower(["conference_center", "hotel_single", "hotel_single", "hotel_single", "hotel_single", "hotel_single"])
+	for id in thin.rooms.room_ids():
+		if thin.rooms.kind_of(id) == "hotel_single":
+			thin.people.add_person(id, People.NONE, thin.rng)
+			break
+	_book(thin, "conference_center", Clock.WD1)
+	check.call(Bookings.hotel_occupancy_percent(thin.rooms, thin.people) == 20 and thin.commerce.customers_today(_room(thin, "conference_center")) == 0, "occupancy: 1 of 5 (20 percent) is under the minimum, no conference booking")
+
+	# The hotel district: 3 or more hotel rooms within 10 floors add 5 percent to the event room's takings.
+	var near := _tower(["ballroom", "restaurant", "hotel_single", "hotel_single", "hotel_single"])
+	var few := _tower(["ballroom", "restaurant", "hotel_single", "hotel_single"])
+	for tw: TowerSim in [near, few]:
+		_occupy(tw)
+		_book(tw, "ballroom", Clock.WE)
+	check.call(Bookings.district_percent(near.rooms, near.grid, _room(near, "ballroom")) == 5 and Bookings.district_percent(few.rooms, few.grid, _room(few, "ballroom")) == 0, "district: 3 hotel rooms near the ballroom give 5 percent, 2 give none")
+	check.call(Bookings.district_percent(near.rooms, near.grid, _room(near, "restaurant")) == 0, "district: only event rooms earn it")
+	var near_before := near.ledger.balance
+	var few_before := few.ledger.balance
+	near.commerce._settle(near.floors, near.rooms, near.grid, near.tenancy, near.ledger, near.messages, 0, near.rng)
+	few.commerce._settle(few.floors, few.rooms, few.grid, few.tenancy, few.ledger, few.messages, 0, few.rng)
+	var base_fee := Commerce.booked_daily(Commerce.income_for("ballroom", 30))
+	var restaurant_loss2 := Commerce.booked_daily(Commerce.income_for("restaurant", 0))
+	check.call(few.ledger.balance - few_before == base_fee + restaurant_loss2 and near.ledger.balance - near_before == Commerce.booked_daily(Commerce.income_for("ballroom", 30) * 105 / 100) + restaurant_loss2, "district: the settled takings carry the 5 percent (%d against %d)" % [near.ledger.balance - near_before, few.ledger.balance - few_before])
+
+	# A ballroom wedding adds nothing to the cathedral requirement: the top-rank gate reads only stars, population and the cathedral.
+	var gate := {"stars": 5, "population": 15000, "cathedral": false}
+	check.call(not StarRules.meets_top_rank(gate) and not StarRules.TOP_RANK.has("ballroom") and StarRules.TOP_RANK.size() == 3, "wedding: no ballroom needed or counted in the top-rank gate")
+	var venue := _tower(["ballroom", "restaurant", "hotel_single"])
+	_occupy(venue)
+	_book(venue, "ballroom", Clock.WE)
+	check.call(venue.wedding.state_ints() == _tower(["ballroom"]).wedding.state_ints() and not venue.wedding.is_scheduled(), "wedding: a booked ballroom leaves the cathedral wedding at rest")
+
 	# A fixed-seed five day run (WD1 to WD4, WE): each room trades on its own days, and a second run agrees.
 	var a := _tower(["ballroom", "restaurant", "conference_center", "hotel_single"])
 	var d := _tower(["ballroom", "restaurant", "conference_center", "hotel_single"])
 	var conf_days: Array[int] = []
 	var ball_days: Array[int] = []
-	_guests(a, 40)
-	_guests(d, 40)
 	a.clock.set_to_tick(0)
 	d.clock.set_to_tick(0)
 	for day in Clock.DAYS_PER_QUARTER:
+		var before_min := -1
 		for k in DAY_TICKS:
 			a.step()
 			d.step()
+			var minute := a.clock.minute_of_day()
+			for stop: int in [Commerce.CONFERENCE_MORNING - 30, Commerce.BALLROOM_EVENING - 30]:  # the stand-in guests are swept out now and then, so the hotel is filled again before each booking
+				if before_min < stop and minute >= stop:
+					_guests(a, 40)
+					_guests(d, 40)
+			before_min = minute
 		conf_days.append(a.commerce.customers_last_day(_room(a, "conference_center")))
 		ball_days.append(a.commerce.customers_last_day(_room(a, "ballroom")))
 	check.call(conf_days[0] > 0 and conf_days[1] > 0 and conf_days[2] > 0 and conf_days[3] > 0 and conf_days[Clock.WE] == 0, "run: the conference center trades on the weekdays only (%s)" % str(conf_days))

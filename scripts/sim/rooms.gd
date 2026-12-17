@@ -286,6 +286,12 @@ static func is_placeable(kind: String) -> bool:
 	return PLACEABLE.has(kind) or CatalogueScript.is_mod_kind(kind)
 
 
+## True when nothing is built above the pad's span on `floor_number`: the open-sky rule of outdoor spaces (#320), used for a pad on a setback (#409).
+func _pad_has_sky(floors: FloorsScript, floor_number: int, x_left: int) -> bool:
+	var width: int = CatalogueScript.field("helipad", "width")
+	return OutdoorsScript.sky_over(floors, floor_number, x_left, width)
+
+
 func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5, skip_id: int = -1) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
 	if not is_placeable(kind):
@@ -341,7 +347,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		if kind == "observation_deck" and _has_kind(kind):
 			result["reason"] = ONE_DECK
 			return result
-		if floor_number < highest_room_floor(grid):
+		if floor_number < highest_room_floor(grid) and not (kind == "helipad" and _pad_has_sky(floors, floor_number, x_left)):  # a pad may also stand on a setback roof with open sky (#320, #409)
 			result["reason"] = NOT_TOP
 			return result
 	if kind == "penthouse" and floor_number < CatalogueScript.PENTHOUSE_MIN_FLOOR:
