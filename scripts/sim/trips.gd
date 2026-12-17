@@ -25,10 +25,10 @@ const STRESS_NO_ROUTE := 30  ## Guess: stress when a trip has no route and is gi
 const NO_ROUTE_RETRY_MINUTES := 30  ## Guess: minutes before a given-up trip is requested again.
 const GROUND_FLOOR := 1
 const WARM_PAIRS := 6  ## Routes warmed per person: between home, work and outside (the daily commute, both ways).
-const WARM_LOOKS_PER_MINUTE := 60  ## Pairs the warm-up looks at in a minute (a cached one costs a lookup).
-const WARM_SEARCHES_PER_MINUTE := 4  ## Route searches a minute may hold, trips included, before the warm-up stops (#455).
+const WARM_LOOKS_PER_MINUTE := 400  ## Pairs the warm-up looks at in a minute (a cached one costs a lookup).
+const WARM_SEARCHES_PER_MINUTE := 10  ## Route searches a minute may hold, trips included, before the warm-up stops (#455).
 const CACHE_LIMIT := 100000  ## Routes kept between steps before the cache starts over: a few megabytes at most.
-const CACHE_VARIANTS := 8  ## Routes kept per pair of ends, each for a different set of waiting cars.
+const CACHE_VARIANTS := 32  ## Routes kept per pair of ends, each for a different set of waiting cars.
 const WARN_EVERY_TICKS := 2550  ## One day of ticks (the clock's six periods): the unreachable-trip warning repeats no sooner.
 
 var _last_minute: int = -1  ## Not saved: resume() sets it after a load.
@@ -317,7 +317,7 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 	if _cache.has(key):
 		variants = _cache[key]
 		for held: Array in variants:
-			if _reads_hold(held[0] as PackedInt32Array):
+			if _reads_hold(held[0] as PackedInt32Array) or _reads_hold_lenient(held):
 				_epoch[key] = held
 				if held[2] == RoutesScript.TOO_MANY_TRANSFERS:
 					blocked_transfers += 1
@@ -347,7 +347,12 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 		var found_legs: Array = found
 		if found_legs.is_empty() or found_legs[0]["kind"] != RoutesScript.ELEVATOR:
 			first = route_minutes(segment(found_legs, 0))
-	var made: Array = [unique, found, route["reason"], first]
+	var rides := PackedInt32Array()  # the waiting-car keys of the stops the route boards at
+	if found != null:
+		for leg: Dictionary in found:
+			if leg["kind"] == RoutesScript.ELEVATOR:
+				rides.append((leg["shaft"] as int) * 1000 + (leg["floor"] as int) + 100)
+	var made: Array = [unique, found, route["reason"], first, rides]
 	variants.append(made)
 	_epoch[key] = made
 	_cache[key] = variants
@@ -359,6 +364,24 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 func _reads_hold(reads: PackedInt32Array) -> bool:
 	for read: int in reads:
 		if _memo_waiting_set.has(read >> 1) != ((read & 1) == 1):
+			return false
+	return true
+
+
+## True when a held route is still the route though the cars at some stops it looked at are not as it saw them: a stop
+## whose car was waiting and no longer is only makes boarding there dearer, so a route that never boards there stays the
+## cheapest, with the same tie-breaks. A stop that was not waiting and is now could make another way cheaper: no. A
+## refusal depends on the layout alone (reachability, not cost). held is a _cache variant: [reads, route, reason, first
+## minutes, boarding keys].
+func _reads_hold_lenient(held: Array) -> bool:
+	var boards: PackedInt32Array = held[4]
+	if held[1] == null:
+		return true
+	for read: int in held[0] as PackedInt32Array:
+		var now := _memo_waiting_set.has(read >> 1)
+		if now == ((read & 1) == 1):
+			continue
+		if now or boards.has(read >> 1):
 			return false
 	return true
 
