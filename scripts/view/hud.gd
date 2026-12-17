@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Reads the sim read-only; pause and speed go to the SimDriver, never into the sim.
 
 const Clock := preload("res://scripts/sim/clock.gd")
+const FinanceScript := preload("res://scripts/sim/finance.gd")
 const Driver := preload("res://scripts/view/sim_driver.gd")
 const DemandsScript := preload("res://scripts/sim/demands.gd")
 const DEMAND_NAMES: Dictionary = {1: "security", 2: "suite", 3: "medical", 4: "recycling", 5: "parking", 6: "food", 7: "hotel rooms", 8: "restaurant or bar"}
@@ -17,6 +18,8 @@ const DAY_NAMES: Array[String] = ["WD1", "WD2", "WD3", "WD4", "WE"]
 @onready var _demands: Label = %DemandsLabel
 @onready var _slow: Label = %SlowLabel
 @onready var _pause: Button = %PauseButton
+signal needs_pressed  ## The Needs line was clicked: the owner opens the Goals window at the open demands.
+
 @onready var _speed_buttons: Array[Button] = [%Speed1Button, %Speed2Button, %Speed3Button]
 
 
@@ -24,6 +27,13 @@ func _ready() -> void:
 	_pause.pressed.connect(_toggle_pause)
 	for i in _speed_buttons.size():
 		_speed_buttons[i].pressed.connect(_driver.set_speed.bind(i))
+	_demands.mouse_filter = Control.MOUSE_FILTER_STOP
+	_demands.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_demands.tooltip_text = "Click for what each need takes."
+	_demands.gui_input.connect(func(event: InputEvent) -> void:
+		var click := event as InputEventMouseButton
+		if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
+			needs_pressed.emit())
 	_refresh()
 
 
@@ -70,6 +80,26 @@ static func format_demands(demands: DemandsScript) -> String:
 	return "Needs: " + ", ".join(names)
 
 
+## A change since last quarter as the bar shows it: "" when nothing moved, else " \u25B2 +$500" or " \u25BC -$500".
+static func trend_text(now: int, before: int, as_money: bool = false) -> String:
+	var delta := now - before
+	if delta == 0:
+		return ""
+	var mag := format_money(absi(delta)) if as_money else str(absi(delta))
+	return "  \u25B2 +%s" % mag if delta > 0 else "  \u25BC -%s" % mag
+
+
+## The ledger balance at the end of the previous quarter: the opening funds and every line booked before that quarter began (so the first quarter compares with the start).
+## Uses only what the ledger already keeps.
+static func balance_last_quarter(ledger: Object, at_tick: int) -> int:
+	var boundary: int = FinanceScript.quarter_of(at_tick) * FinanceScript.ticks_per_quarter()
+	var total := 0
+	for line: Array in ledger.lines:
+		if int(line[0]) < boundary or int(line[0]) == 0:  # the opening funds always count
+			total += int(line[1])
+	return total
+
+
 ## The permanent population: registered people, who change only on move-in and move-out (#456). The
 ## "per day" figure is gone: it counted outside visitors, who are not part of it.
 static func format_population(count: int) -> String:
@@ -103,6 +133,40 @@ static func period_text(period: int) -> String:
 ## The group split loops over every person, so it is rebuilt only when the tower or the head count changes.
 var _pop_tower: Object = null
 var _pop_count: int = -1
+## Population and stars at the end of last quarter: the sim keeps no history of them, so the bar notes them when the
+## quarter changes (view state only, not saved). The first quarter compares with the start.
+var _trend_tower: Object = null
+var _trend_quarter: int = -1
+var _trend_tick: int = 0
+const LOAD_JUMP_TICKS := 600  ## A tick change this big in one frame is a load (it fills the same tower object).
+var _pop_before: int = 0
+var _pop_latest: int = 0
+var _stars_before: int = 1
+var _stars_latest: int = 1
+
+
+## Rolls the population and stars baselines on a new quarter, or when the tower is swapped (a load).
+func _update_trend_baseline() -> void:
+	var tower: Object = _driver.tower
+	var quarter: int = FinanceScript.quarter_of(tower.tick)
+	var count: int = tower.people.count()
+	var jumped := absi(tower.tick - _trend_tick) > LOAD_JUMP_TICKS
+	_trend_tick = tower.tick
+	if tower != _trend_tower or jumped:
+		_trend_tower = tower
+		_trend_quarter = quarter
+		_pop_before = count
+		_pop_latest = count
+		_stars_before = tower.stars
+		_stars_latest = tower.stars
+		_pop_count = -1
+	elif quarter != _trend_quarter:
+		_trend_quarter = quarter
+		_pop_before = _pop_latest
+		_stars_before = _stars_latest
+		_pop_count = -1
+	_pop_latest = count
+	_stars_latest = tower.stars
 
 
 func _refresh() -> void:
@@ -113,13 +177,16 @@ func _refresh() -> void:
 	_period.tooltip_text = "Rush hours run slower on the clock (more ticks per period)." if is_rush(clock.period()) else ""
 	_period.modulate = RUSH_TINT if is_rush(clock.period()) else Color.WHITE
 	_period.mouse_filter = Control.MOUSE_FILTER_STOP
-	_money.text = format_money(_driver.tower.ledger.balance)
-	_stars.text = "Stars %s" % StarWindow.stars_text(_driver.tower) + ("  \u2605 Top rank" if _driver.tower.wedding.top_rank() else "") + ("   DEMO" if DemoMode.active() else "") + ("   Cheats used" if _driver.tower.cheated else "") + ("   Modded" if _driver.tower.modded else "") + ("   " + _driver.tower.mode_label().to_upper() if _driver.tower.mode_label() != "" else "")
+	_update_trend_baseline()
+	var money_before := balance_last_quarter(_driver.tower.ledger, _driver.tower.tick)
+	_money.text = format_money(_driver.tower.ledger.balance) + trend_text(_driver.tower.ledger.balance, money_before, true)
+	_money.tooltip_text = "Against the end of last quarter (%s)." % format_money(money_before)
+	_stars.text = "Stars %s" % StarWindow.stars_text(_driver.tower) + trend_text(_driver.tower.stars, _stars_before) + ("  \u2605 Top rank" if _driver.tower.wedding.top_rank() else "") + ("   DEMO" if DemoMode.active() else "") + ("   Cheats used" if _driver.tower.cheated else "") + ("   Modded" if _driver.tower.modded else "") + ("   " + _driver.tower.mode_label().to_upper() if _driver.tower.mode_label() != "" else "")
 	var count: int = _driver.tower.people.count()
 	if _driver.tower != _pop_tower or count != _pop_count:
 		_pop_tower = _driver.tower
 		_pop_count = count
-		_population.text = format_population(count)
+		_population.text = format_population(count) + trend_text(count, _pop_before)
 		_population.tooltip_text = population_tooltip(_driver.tower.population_breakdown())
 	var needs := format_demands(_driver.tower.demands)
 	_demands.text = needs
