@@ -38,6 +38,13 @@ const WARMUP_FRAMES := 2  ## Frames before the view is touched, so the renderer'
 const MIN_FRAME_SECONDS := 1.0 / 60.0
 const VIEW_STEPS := 30  ## Ticks the view part steps (one per sample).
 const LAYOUT_SAMPLES := 5
+const DAY_TICKS := 2550
+const ROUTE_FROM := 1  ## The lobby floor and the floor a single route query goes to (#415).
+const ROUTE_TO := 40
+const ROUTE_RUNS := 200
+const CHANGE_ROOMS := 4  ## Rooms of each kind the room-change check burns out, repairs or vacates (#529).
+const CHANGE_FRAME_LIMIT := 12
+const CHANGE_SETTLE_FRAMES := 40
 
 var _path: String = ""
 var _mixed: bool = false
@@ -46,6 +53,9 @@ var _tick_us: Dictionary = {}  ## system label -> microseconds in the tick being
 var _loop: bool = false
 var _view: bool = true
 var _ticks: int = 2550
+var _changes: bool = false  ## changes (loop mode): after the loop, time how many frames fire, repair and vacancy take to be repainted (#529).
+var _fires: int = 0  ## fire=<n>: light n fires in the tower (and its twin) before the day, to time the fire aftermath step (#459).
+var _view_at: int = -1  ## at=<minute of the day> (view part): step the copy to that clock time first, e.g. at=480 for 08:00 and the morning rush (#418).
 var _speed: int = 1
 var _overlay: String = ""  ## overlay=<name> (loop mode): a view overlay held on, to time its cost against the same run with it off.
 var _map: OverviewMap = null  ## overlay=map or map:<filter> (#489): the overview map, refreshed each frame as its _process does.
@@ -71,6 +81,8 @@ var _line: String = ""
 var _loop_ticks: int = 0
 var _loop_us: int = 0
 var _view_us: int = 0
+var _renderer_us: int = 0  ## Of the view: the renderer's _process (#529)
+var _layer_us: int = 0  ## Of the view: the thought layer's _process
 var _work_us: int = 0  ## The frames' real cost, before each is rounded up to the 60 Hz frame (#529).
 var _capped: int = 0
 var _cap: int = 0
@@ -91,6 +103,12 @@ func _initialize() -> void:
 			_view = false
 		elif arg.begins_with("ticks="):
 			_ticks = int(arg.get_slice("=", 1))
+		elif arg == "changes":
+			_changes = true
+		elif arg.begins_with("fire="):
+			_fires = int(arg.get_slice("=", 1))
+		elif arg.begins_with("at="):
+			_view_at = int(arg.get_slice("=", 1))
 		elif arg.begins_with("overlay="):
 			_overlay = arg.get_slice("=", 1)
 		elif arg.begins_with("speed="):
@@ -178,6 +196,52 @@ func _print_save_costs(t: Tower) -> void:
 	t.state_hash()
 	var t3 := Time.get_ticks_usec()
 	print("save(): %.1f ms, var_to_bytes %.1f ms (%d bytes), state_hash %.1f ms" % [(t1 - t0) / 1000.0, (t2 - t1) / 1000.0, bytes.size(), (t3 - t2) / 1000.0])
+	_print_route_cost(t)
+
+
+## One Routes.find alone, lobby to floor 40 (#415): the first query after a layout change (graph rebuilt) and the
+## steady state (graph cached), over every column pair with floor under both ends, evenly spread.
+func _print_route_cost(t: Tower) -> void:
+	var top := ROUTE_TO
+	if not t.floors.is_floor(ROUTE_FROM) or not t.floors.is_floor(top):
+		print("route: floors %d or %d missing in this tower" % [ROUTE_FROM, top])
+		return
+	var from_x: Array[int] = []
+	var to_x: Array[int] = []
+	for x in range(0, 400):
+		if t.floors.has_floor(ROUTE_FROM, x):
+			from_x.append(x)
+		if t.floors.has_floor(top, x):
+			to_x.append(x)
+	if from_x.is_empty() or to_x.is_empty():
+		print("route: no floor space on floor %d or %d" % [ROUTE_FROM, top])
+		return
+	var cold: Array[int] = []
+	var warm: Array[int] = []
+	var reason := ""
+	var legs := 0
+	for i in ROUTE_RUNS:
+		var fx: int = from_x[(i * 7) % from_x.size()]
+		var tx: int = to_x[(i * 13) % to_x.size()]
+		t.rooms.route_cache = [null, null]
+		var a := Time.get_ticks_usec()
+		var r := Routes.find(t.floors, t.rooms, t.grid, ROUTE_FROM, fx, top, tx)
+		cold.append(Time.get_ticks_usec() - a)
+		a = Time.get_ticks_usec()
+		r = Routes.find(t.floors, t.rooms, t.grid, ROUTE_FROM, fx, top, tx)
+		warm.append(Time.get_ticks_usec() - a)
+		reason = str(r["reason"])
+		legs = (r["legs"] as Array).size()
+	cold.sort()
+	warm.sort()
+	print("ROUTE find floor %d to %d (last: reason %s, %d legs, %d runs): warm graph mean %.3f ms p95 %.3f ms max %.3f; cold graph mean %.3f ms p95 %.3f ms" % [ROUTE_FROM, top, reason, legs, ROUTE_RUNS, _mean_ms(warm), warm[ROUTE_RUNS * 95 / 100] / 1000.0, warm[ROUTE_RUNS - 1] / 1000.0, _mean_ms(cold), cold[ROUTE_RUNS * 95 / 100] / 1000.0])
+
+
+func _mean_ms(us: Array[int]) -> float:
+	var total := 0
+	for v in us:
+		total += v
+	return total / 1000.0 / us.size()
 
 
 func _process(_delta_unused: float) -> bool:
@@ -191,6 +255,9 @@ func _process(_delta_unused: float) -> bool:
 		return _loop_frame()
 	if _view:  # on a third copy: the view part steps the tower and bulldozes and rebuilds rooms, which would break the twin check
 		_view_costs(_make(false))
+	if _fires > 0:
+		_light_fires(_tower)
+		_light_fires(_twin)
 	_sim_day(_tower, _ticks)
 	for _i in _ticks:
 		_twin.step()
@@ -202,15 +269,33 @@ func _process(_delta_unused: float) -> bool:
 	return true
 
 
+## Lights n fires through Fire's own starter (a seeded pick among the rooms people use), so the day has burning rooms:
+## the mood shock every SLOW_EVERY ticks, the spread, and the rooms that burn out and char (#459). Done to the tower and
+## its twin alike, so the fidelity check still compares like with like.
+func _light_fires(t: Tower) -> void:
+	for _n in _fires:
+		t.fire._start(t.grid, t.people, t.messages, t.tick)
+	print("fires lit: %d burning now (%s)" % [t.fire.burning_rooms().size(), str(t.fire.burning_rooms())])
+
+
 ## The view's per-tick costs on a live renderer: each sample steps the tower one tick first.
 func _view_costs(t: Tower) -> void:
+	if _view_at >= 0:
+		var guard := 0
+		while t.clock.minute_of_day() != _view_at and guard < DAY_TICKS:
+			t.step()
+			guard += 1
+		print("view part starts at tick %d (%02d:%02d), people inside %d" % [t.tick, t.clock.hour(), t.clock.minute_of_day() % 60, t.people.in_tower_count()])
 	var r: TowerRenderer = RendererScript.new()
 	root.add_child(r)
+	_aim_at_lobby(t, r)
 	var a := Time.get_ticks_usec()
 	r.set_tower(t)
 	r._process(MIN_FRAME_SECONDS)
 	print("renderer first _process (full layout build): %.1f ms" % [(Time.get_ticks_usec() - a) / 1000.0])
 	var fig := 0
+	var fig_count := 0
+	var fig_max := 0
 	var pick := 0
 	var pick_memo := 0
 	var memo: Dictionary = {}
@@ -226,6 +311,8 @@ func _view_costs(t: Tower) -> void:
 		a = Time.get_ticks_usec()
 		figures = r._people_view.figures(t, r._people_area())
 		fig += Time.get_ticks_usec() - a
+		fig_count += figures.size()
+		fig_max = maxi(fig_max, figures.size())
 		a = Time.get_ticks_usec()
 		IconsScript.pick(t, figures, true)
 		pick += Time.get_ticks_usec() - a
@@ -252,13 +339,47 @@ func _view_costs(t: Tower) -> void:
 		runs += d - a
 	_real_layout_changes(t, r)
 	print("view per tick (%d ticks):" % VIEW_STEPS)
-	print("  figures(): %d figures, %.2f ms" % [figures.size(), fig / 1000.0 / VIEW_STEPS])
+	print("  figures(): %d figures (mean %d, max %d), %.2f ms, camera over the lobby" % [figures.size(), fig_count / VIEW_STEPS, fig_max, fig / 1000.0 / VIEW_STEPS])
+	var digest := 0  # a fingerprint of the figures drawn: equal before and after a change that must not alter them
+	for fig_dict in figures:
+		digest = hash([digest, var_to_str(fig_dict)])
+	print("  figures digest %d" % digest)
+	var all_us := 0
+	var all_n := 0
+	for _i in VIEW_STEPS:
+		t.step()
+		a = Time.get_ticks_usec()
+		var every := r._people_view.figures(t, Rect2())
+		all_us += Time.get_ticks_usec() - a
+		all_n += every.size()
+	print("  figures() uncropped (whole tower, no camera cull): mean %d figures, %.2f ms" % [all_n / VIEW_STEPS, all_us / 1000.0 / VIEW_STEPS])
 	print("  ThoughtIcons.pick: %.2f ms (every person looked up), %.2f ms as the thought layer calls it (memo)" % [pick / 1000.0 / VIEW_STEPS, pick_memo / 1000.0 / VIEW_STEPS])
 	print("  renderer._process on a new tick (includes its own figures()): %.2f ms" % [proc / 1000.0 / VIEW_STEPS])
 	print("  layout change (_rebuild_runs + _rooms_in_use + _sync_pieces): %.2f ms" % [runs / 1000.0 / LAYOUT_SAMPLES])
 	print("    of which _rebuild_runs %.2f, _rooms_in_use %.2f, _sync_pieces %.2f ms" % [part_runs / 1000.0 / LAYOUT_SAMPLES, part_use / 1000.0 / LAYOUT_SAMPLES, part_sync / 1000.0 / LAYOUT_SAMPLES])
 	print("  population_breakdown (HUD, every frame): %.3f ms" % [hud / 1000.0 / VIEW_STEPS])
 	r.queue_free()
+
+
+## Puts the camera over the lobby: the renderer is shifted so the visible world is centred on the ground floor's columns
+## and its bottom edge sits at the ground floor. Without it the view is the top-left corner of the world, which is empty.
+func _aim_at_lobby(t: Tower, r: TowerRenderer) -> void:
+	var first := -1
+	var last := -1
+	for x in range(0, 400):
+		if t.floors.has_floor(1, x):
+			if first < 0:
+				first = x
+			last = x
+	if first < 0:
+		return
+	var size := Vector2(1152.0, 648.0)
+	var vp := r.get_viewport_rect().size if r.is_inside_tree() else Vector2.ZERO
+	if vp.x > 0.0:
+		size = vp
+	var centre_x := (first + last) * 0.5 * TowerRenderer.VC.CELL_W
+	var bottom_y := float(TowerRenderer.VC.floor_to_row(1) + 1) * TowerRenderer.VC.CELL_H
+	r.position = Vector2(size.x * 0.5 - centre_x, size.y - bottom_y)
 
 
 ## A real bulldoze and rebuild of one room, each timed as the renderer's whole _process frame (#349).
@@ -495,7 +616,10 @@ func _loop_frame() -> bool:
 	var ran := _driver.run_frame(_delta)
 	var b := Time.get_ticks_usec()
 	_renderer._process(_delta)
+	var mid := Time.get_ticks_usec()
 	_layer._process(_delta)
+	_layer_us += Time.get_ticks_usec() - mid
+	_renderer_us += mid - b
 	_overlay_frame()
 	var end := Time.get_ticks_usec()
 	var us := end - a
@@ -512,7 +636,87 @@ func _loop_frame() -> bool:
 	print("speed %d, ticks:ms per frame: %s" % [_speed, _line])
 	var target := SimDriver.BASE_TICKS_PER_SECOND * SimDriver.SPEEDS[_speed - 1]
 	print("LOOP speed %d: delivered %.1f ticks/s against %.0f; mean frame %.1f ms (work %.1f ms; view %.1f ms, %.0f%%); %d of %d frames hit the cap of %d ticks" % [_speed, _loop_ticks * 1000000.0 / _loop_us, target, _loop_us / 1000.0 / _frames, _work_us / 1000.0 / _frames, _view_us / 1000.0 / _frames, 100.0 * _view_us / maxi(_loop_us, 1), _capped, _frames, _cap])
+	print("VIEW split per frame: renderer._process %.2f ms, thought_layer._process %.2f ms, other %.2f ms" % [_renderer_us / 1000.0 / _frames, _layer_us / 1000.0 / _frames, (_view_us - _renderer_us - _layer_us) / 1000.0 / _frames])
 	if _map != null:
 		print("MAP: refresh %.2f ms a frame (%d image builds, %d mark redraws in %d frames)" % [_map_us / 1000.0 / _frames, _map.image_builds, _map.mark_draws, _frames])
+	if _changes:
+		_room_change_frames()
 	quit(0)
 	return true
+
+
+## The renderer's piece that draws room `room`, or null.
+func _piece_of(room: int) -> TowerRenderer.Piece:
+	for key: Variant in _renderer._room_pieces:
+		var candidate: TowerRenderer.Piece = _renderer._room_pieces[key]
+		for run: Array in candidate.runs:
+			if int(run[0]) == room:
+				return candidate
+	return null
+
+
+## One frame of the real loop (sim, renderer, thought layer), as _loop_frame runs it.
+func _plain_frame() -> void:
+	_driver.run_frame(MIN_FRAME_SECONDS)
+	_renderer._process(MIN_FRAME_SECONDS)
+	_layer._process(MIN_FRAME_SECONDS)
+
+
+## Frames until the piece that draws `room` has repainted since the change (its painted_frame passes the renderer's repair
+## frame at the change), counted from the change; -1 after CHANGE_FRAME_LIMIT frames.
+func _frames_until_painted(room: int) -> int:
+	var before: int = _renderer._repair_frame  # a change lays pieces out again, so the room's piece is looked up each frame
+	for n in CHANGE_FRAME_LIMIT:
+		_plain_frame()
+		var piece := _piece_of(room)
+		if piece != null and piece.painted_frame > before:
+			return n + 1
+	return -1
+
+
+## Room changes on the running tower, with the camera over the room (#529): a room that burns out, is repaired, and a
+## shop that goes vacant must be repainted within 2 frames. Each change is made between two frames, then the real
+## loop (driver steps plus renderer) runs until the piece that draws it has repainted. A repaint is the renderer's own
+## painted_frame advancing; the engine's tile render has no headless equivalent, so that step is not covered.
+func _room_change_frames() -> void:
+	_driver.set_speed(_speed - 1)
+	var results: Dictionary = {"burn out": [], "repair": [], "vacant": []}
+	var wanted: Array[String] = ["office", "retail", "condo"]
+	var done := {"burn out": 0, "repair": 0, "vacant": 0}
+	var size := Vector2(1152.0, 648.0)
+	var tried: Dictionary = {}
+	for id: int in _tower.rooms.room_ids():
+		var kind: String = _tower.rooms.kind_of(id)
+		if not (kind in wanted) or int(tried.get(kind, 0)) >= CHANGE_ROOMS:
+			continue
+		var run: Array[int] = _tower.grid.run_of(id)
+		if run.is_empty() or _tower.rooms.is_charred(id) or run[0] < 3 or run[0] > 14:
+			continue
+		var piece := _piece_of(id)
+		if piece == null:
+			continue
+		tried[kind] = int(tried.get(kind, 0)) + 1
+		root.canvas_transform = Transform2D(0.0, size * 0.5 - Vector2(piece.rect.get_center()))  # the camera over this room
+		for _i in CHANGE_SETTLE_FRAMES:
+			_plain_frame()
+			if _renderer.pending_work() == 0:
+				break
+		piece = _piece_of(id)
+		if kind == "retail":
+			_tower.commerce._vacant[id] = 0  # as Commerce.evaluate leaves a shop that drops to grade C
+			_tower.commerce.vacancy_revision += 1
+			_tower.rooms.note_changed(id)
+			results["vacant"].append(_frames_until_painted(id))
+			continue
+		_tower.rooms.charred[id] = true
+		_tower.char_room(id)
+		results["burn out"].append(_frames_until_painted(id))
+		_tower.ledger.balance = maxi(_tower.ledger.balance, 100000000)
+		var repaired := _tower.repair_room(run[0], run[1])
+		results["repair"].append(_frames_until_painted(id) if repaired == Rooms.OK else -2)
+	for what: String in results:
+		var frames: Array = results[what]
+		var worst := 0
+		for f: int in frames:
+			worst = maxi(worst, f if f > 0 else CHANGE_FRAME_LIMIT + 1)
+		print("CHANGE %-8s repainted after (frames, -1 never, -2 not repairable): %s; worst %d" % [what, str(frames), worst])
