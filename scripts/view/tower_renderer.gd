@@ -200,9 +200,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _ready() -> void:
-	TransportLook.load_setting()
-	TransportGlass.load_setting()
-	ViewSettings.load_settings()
+	TransportLook.ensure_loaded()  # once per process: re-reading the shared file for each view let another process flip the style under a view already drawn
+	TransportGlass.ensure_loaded()
+	ViewSettings.ensure_loaded()
 	_seen_style = GraphicsStyle.current()
 	_seen_see_through = TransportLook.see_through
 	_seen_glass = TransportGlass.on

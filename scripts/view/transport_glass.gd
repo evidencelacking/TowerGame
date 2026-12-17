@@ -10,10 +10,18 @@ const SECTION := "display"
 const KEY := "transport_see_through"
 
 static var on: bool = true
+static var _loaded: bool = false  ## Whether load_setting has run in this process.
+
+
+## Reads the saved option unless this process already has (see ViewSettings.ensure_loaded).
+static func ensure_loaded() -> void:
+	if not _loaded:
+		load_setting()
 
 
 ## Reads the saved option; the renderer calls it once when it starts (before the first draw).
 static func load_setting() -> void:
+	_loaded = true
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		on = bool(config.get_value(SECTION, KEY, true))

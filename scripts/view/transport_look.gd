@@ -24,10 +24,18 @@ const KEY_SEE_THROUGH := "elevators_see_through"
 ## View option (#272): draw shafts as an outline so the room behind shows. View state only: it is
 ## kept in user://settings.cfg with the other display settings, never in the tower or a save.
 static var see_through: bool = false
+static var _loaded: bool = false  ## Whether load_setting has run in this process.
+
+
+## Reads the saved option unless this process already has (see ViewSettings.ensure_loaded).
+static func ensure_loaded() -> void:
+	if not _loaded:
+		load_setting()
 
 
 ## Reads the saved option; the renderer calls it once when it starts.
 static func load_setting() -> void:
+	_loaded = true
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		see_through = bool(config.get_value(SECTION, KEY_SEE_THROUGH, false))
