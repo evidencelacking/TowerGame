@@ -152,14 +152,19 @@ static func along(legs: Array, elapsed: int, total: int) -> Array[int]:
 ## it climbs one floor, so the figure moves along the drawn tread: up goes left to right, down
 ## right to left.
 static func along_f(legs: Array, elapsed: int, total: int) -> Dictionary:
+	return along_range(legs, 0, legs.size(), elapsed, total)
+
+
+## along_f over legs[from..to) without copying them out (the moving figures call it for everyone on a trip).
+static func along_range(legs: Array, from: int, to: int, elapsed: int, total: int) -> Dictionary:
 	var weight := 0
-	for leg: Dictionary in legs:
-		weight += _leg_weight(leg)
+	for n in range(from, to):
+		weight += _leg_weight(legs[n])
 	var at := float(weight) * clampi(elapsed, 0, maxi(total, 1)) / maxi(total, 1)
 	var done := 0.0
-	for n in legs.size():
+	for n in range(from, to):
 		var w := _leg_weight(legs[n])
-		if at <= done + w or n == legs.size() - 1:
+		if at <= done + w or n == to - 1:
 			var f := 0.0 if w == 0 else clampf((at - done) / w, 0.0, 1.0)
 			return _leg_spot(legs[n], f)
 		done += w
@@ -242,9 +247,18 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 	var order := PackedInt64Array()  # person index << 24 | place in figs, sorted to give the sim's order
 	_place_rooms(figs, order)
 	var movers: Array[Dictionary] = []
+	var ground: Array[int] = []  # what every mover shares, read once a call (#418)
+	var single_lobby := true
+	var routes: Variant = null
+	if not _moving.is_empty():
+		var span: Array = tower.floors.lobby_span()
+		if not span.is_empty():
+			ground = [TripsScript.GROUND_FLOOR, span[0]]
+		single_lobby = tower.floors.lobby_spans().size() < 2
+		routes = tower.trips if "trips" in tower else null
 	for i: int in _moving:
 		var id := _p_id[i]
-		var spot := _moving_spot(tower, i)
+		var spot := _moving_spot(tower, i, ground, single_lobby, routes)
 		if spot.is_empty():
 			continue
 		var mover := _seen_of(id)
@@ -842,32 +856,36 @@ func _cleaners(tower: Object) -> Array[Dictionary]:
 	return out
 
 
-func _moving_spot(tower: Object, i: int) -> Dictionary:
+func _moving_spot(tower: Object, i: int, first: Array[int], single_lobby: bool, trips: Variant) -> Dictionary:
+	if first.is_empty():
+		return {}  # no lobby
 	var people: PeopleScript = tower.people
-	var span: Array = tower.floors.lobby_span()
-	if span.is_empty():
-		return {}
-	var first: Array[int] = [TripsScript.GROUND_FLOOR, span[0]]
-	var entry := TripsScript.entry_near(tower.floors, tower.grid, first, people.trip_from(i), people.goal_room(i))  # its own building's lobby (#623)
-	var from := _spot(tower, people.trip_from(i), entry)
-	var to := _spot(tower, people.goal_room(i), entry)
 	# The trip's own route (#636): which shaft it took hung on the cars waiting when it started, which a route found
 	# now need not match. Only a tower without a trips executor falls back to finding one.
-	var legs: Array = tower.trips.route_of(people.id_at(i)) if "trips" in tower else []
+	var legs: Array = (trips as Object).route_of(people.id_at(i)) if trips != null else []
+	var entry := first
+	if not single_lobby:
+		entry = TripsScript.entry_near(tower.floors, tower.grid, first, people.trip_from(i), people.goal_room(i))  # its own building's lobby (#623)
 	if legs.is_empty():
+		var from := _spot(tower, people.trip_from(i), entry)
+		var to := _spot(tower, people.goal_room(i), entry)
 		var key := [from, to]
 		if not route_cache.has(key):
 			var route: Dictionary = RoutesScript.find(tower.floors, tower.rooms, tower.grid, from[0], from[1], to[0], to[1])
 			route_cache[key] = route["legs"] if route["reason"] == RoutesScript.OK else []
 		legs = route_cache[key]
-	if legs.is_empty():
-		return _still(from)
+		if legs.is_empty():
+			return _still(from)
 	var leg := people.trip_leg(i)
-	legs = TripsScript.segment(legs, leg)
-	if legs.is_empty():
-		return _still(from)
+	var end := legs.size()
+	for n in range(leg, legs.size()):  # TripsScript.segment: the legs up to the first elevator
+		if legs[n]["kind"] == RoutesScript.ELEVATOR:
+			end = n
+			break
+	if end <= leg:
+		return _still(_spot(tower, people.trip_from(i), entry))
 	var total := people.trip_total(i)
-	return along_f(legs, total - people.trip_left(i), total)
+	return along_range(legs, leg, end, total - people.trip_left(i), total)
 
 
 static func _still(spot: Array[int]) -> Dictionary:
