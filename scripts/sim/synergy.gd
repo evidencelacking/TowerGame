@@ -50,7 +50,7 @@ const CARE_FLOORS := 5
 const RULES: Array = [
 	["daycare", "condo", CONDO_DEMAND, 10, 5, ANY],
 	["daycare", "condo", MOOD, 4, 5, ANY],
-	["school", "condo", CONDO_DEMAND, 14, 10, ANY],
+	["school", "condo", CONDO_DEMAND, 14, ANY, ANY],  # a school serves the whole building (owner 2026-12-17)
 	# Bookable event rooms (#359): guests dine out, delegates take offices and hotels to a better address.
 	["ballroom", "restaurant", SALES, 6, 10, ANY],
 	["ballroom", "fine_dining", SALES, 6, 10, ANY],

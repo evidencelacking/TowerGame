@@ -255,8 +255,8 @@ const WHO_LOW_MOOD := "low_mood"
 ## Bookable event rooms (#359, own design, unverified; see bookings.gd). A ballroom is booked on weekend evenings
 ## (18:00 to 23:00), a conference center on weekdays (09:00 to 17:00), once per window, automatically while their needs
 ## are met. Guests: up to "tower_guests" of the tower's hotel guests (each with BOOKING_GUEST_PERCENT) plus a fixed
-## "outside" crowd who arrive by the lobby. Outside guests are visitors: they are not counted in the population
-## (nothing is added to _visitors_in). The fee is the tier for the guest count; a day with no booking earns and costs nothing.
+## "outside" crowd who arrive by the lobby. Outside guests count towards the population while they stay, as the street's
+## visitors do (added to _visitors_in and _visitors_today; owner 2026-12-17, #359). The fee is the tier for the guest count; a day with no booking earns and costs nothing.
 const BALLROOM_EVENING := 1080  ## 18:00.
 const BALLROOM_WINDOW := 300  ## to 23:00.
 const CONFERENCE_MORNING := 540  ## 09:00.
@@ -264,7 +264,7 @@ const CONFERENCE_WINDOW := 480  ## to 17:00.
 const BOOKING_GUEST_PERCENT := 60
 ## The party hall (#500, own design, unverified): one party every day (weekends too) from 14:00 to 18:00, booked automatically
 ## while a reachable hotel room stands. Up to 20 hotel guests come (each with BOOKING_GUEST_PERCENT) plus 10 from outside, 30 seats;
-## the fee is the tier for the guest count. Outside guests are visitors (not population), as for the ballroom.
+## the fee is the tier for the guest count. Outside guests are visitors, not population (the owner's population answer covers the ballroom and conference center only, #359).
 const PARTY_AFTERNOON := 840  ## 14:00.
 const PARTY_WINDOW := 240  ## to 18:00.
 ## The bowling alley and the arcade (#324, our own design, every number an unverified tunable). Each visitor pays a fee at
@@ -824,7 +824,7 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	if day != Clock.WE and bool(PROFILES[kind].get("weekends", false)):
 		return
 	if bool(PROFILES[kind].get("booking", false)):
-		_serve_booking(kind, shops, rooms, grid, people, rng)
+		_serve_booking(kind, shops, rooms, grid, people, rng, window, at_minute)
 		return
 	if kind == PoolLifeScript.KIND and PoolLifeScript.is_cleaning(at_minute, PoolLifeScript.has_housekeeping(rooms)):
 		return  # the pool is drained and being scrubbed: nobody swims
@@ -1012,13 +1012,14 @@ func _theatre_boost(kind: String, window: int, served: Dictionary, floors: Floor
 
 
 ## An automatic booking (#359): each open room of the kind, while its needs are met, takes its guests for the window.
-## Hotel guests inside the tower come by a seeded draw up to the room's share; the outside crowd is fixed and is not
-## counted as population.
-func _serve_booking(kind: String, shops: Array[int], rooms: RoomsScript, grid: GridScript, people: PeopleScript, rng: Object) -> void:
-	if not BookingsScript.needs_met(kind, rooms):
+## Hotel guests inside the tower come by a seeded draw up to the room's share; the outside crowd is fixed and counts as
+## visitors towards the population. The ballroom and conference center also need a minimum hotel occupancy (bookings.gd).
+func _serve_booking(kind: String, shops: Array[int], rooms: RoomsScript, grid: GridScript, people: PeopleScript, rng: Object, window: int, at_minute: int) -> void:
+	if not BookingsScript.needs_met(kind, rooms) or not BookingsScript.occupancy_met(kind, rooms, people):
 		return
 	var profile: Dictionary = PROFILES[kind]
 	var taken: Dictionary = {}
+	var outside := 0
 	for shop in shops:
 		if rooms.service_degraded(grid, shop):  # the ballroom without a kitchen within 10 floors takes no booking
 			continue
@@ -1035,7 +1036,15 @@ func _serve_booking(kind: String, shops: Array[int], rooms: RoomsScript, grid: G
 				continue
 			taken[i] = true
 			guests += 1
-		_today[shop] = customers_today(shop) + mini(int(profile["seats"]), guests + int(profile["outside"]))
+		var seated := mini(int(profile["seats"]), guests + int(profile["outside"]))
+		_today[shop] = customers_today(shop) + seated
+		outside += maxi(seated - guests, 0)
+	if outside > 0 and BookingsScript.EVENT_KINDS.has(kind):  # outside guests of the ballroom and conference center count towards population while they stay, like the street's visitors (owner 2026-12-17, #359)
+		_visitors_today += outside
+		if at_minute >= _visitors_until:
+			_visitors_in = 0
+		_visitors_in += outside
+		_visitors_until = maxi(_visitors_until, at_minute + window)
 
 
 func _settle(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript, ledger: LedgerScript, messages: MessagesScript, at_tick: int, rng: Object = null) -> void:
@@ -1057,6 +1066,8 @@ func _settle(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy
 			amount = pool_takings(customers_today(id))
 		if ENTRY_FEES.has(rooms.kind_of(id)):
 			amount = entry_takings(rooms.kind_of(id), customers_today(id))
+		if amount > 0 and BookingsScript.EVENT_KINDS.has(rooms.kind_of(id)):  # the hotel district (#359)
+			amount += amount * BookingsScript.district_percent(rooms, grid, id) / 100
 		if amount > 0:  # gardens feed restaurants (synergy.gd)
 			amount += amount * SynergyScript.sales_percent(rooms.kind_of(id), grid.run_of(id), sources) / 100
 		if amount > 0 and DINING_FAMILY.has(rooms.kind_of(id)):  # a varied dining scene draws more

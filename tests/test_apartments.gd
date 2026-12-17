@@ -146,6 +146,24 @@ static func run(check: Callable) -> void:
 	_move_in(p, _room(p, "apartment"), 2)
 	check.call(empty_pop == 0 and p.population() == 2 and int(p.population_breakdown()["now"]["residents"]) == 2, "population: two apartment residents count as 2 residents in the tower (%d)" % p.population())
 
+	# Couples and children (#379, owner 2026-12-17; new): two flatmates may couple, and the couple has one child beyond
+	# the two places, never more.
+	var fam := _tower()
+	var fam_room := _room(fam, "apartment")
+	_move_in(fam, fam_room, 2)
+	fam.life.couple_percent = 100
+	fam.life.child_percent = 100
+	fam.life.couple_up(fam)
+	check.call(fam.life.couple_count() == 1, "family: two apartment flatmates become a couple")
+	for n in 6:
+		fam.life.have_children(fam)
+	check.call(fam.people.homes_in(fam_room) == 3 and fam.life.story_count() >= 0, "family: the couple has one child and stops at 3 (%d)" % fam.people.homes_in(fam_room))
+	var kids := 0
+	for i in fam.people.count():
+		if fam.life.is_child(fam.people.id_at(i)):
+			kids += 1
+	check.call(kids == 1, "family: exactly one child was born (%d)" % kids)
+
 	# A fixed-seed run of three days: residents arrive, rent comes in, and two runs agree; the tower saves and loads.
 	var x := _tower()
 	var y := _tower()

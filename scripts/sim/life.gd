@@ -21,6 +21,7 @@ extends RefCounted
 const NamesScript := preload("res://scripts/sim/names.gd")
 const SimRngScript := preload("res://scripts/sim/sim_rng.gd")
 const ApartmentsScript := preload("res://scripts/sim/apartments.gd")
+const APARTMENT_CHILD_EXTRA := 1  ## A couple in an apartment may have this many children beyond its 2 places (#379, owner 2026-12-17; ours).
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const MessagesScript := preload("res://scripts/sim/messages.gd")
@@ -88,6 +89,11 @@ func couple_count() -> int:
 
 func is_child(id: int) -> bool:
 	return _kids.has(id)
+
+
+## The children's ids in the order they were born (a copy).
+func child_ids() -> Array[int]:
+	return _kids.duplicate()
 
 
 func is_promoted(id: int) -> bool:
@@ -178,7 +184,21 @@ func _residents(people: PeopleScript, room: int) -> int:
 
 
 func _has_place(t: Object, room: int) -> bool:
-	return CatalogueScript.is_condo(t.rooms.kind_of(room)) and not t.rooms.is_charred(room) and t.rooms.is_sold(room) and t.people.homes_in(room) < t.rooms.people_in(room)
+	return _family_home(t, room) and t.people.homes_in(room) < t.rooms.people_in(room)
+
+
+## Extra places for children only: an apartment's two places go to adults, so a couple there may still have one child.
+func _child_extra(t: Object, room: int) -> int:
+	return APARTMENT_CHILD_EXTRA if t.rooms.kind_of(room) == ApartmentsScript.KIND else 0
+
+
+## True for a home a family can live in: a sold condo of any size, or a rented apartment (#379, owner 2026-12-17).
+## Not charred. Assisted living is seniors only and stays out.
+func _family_home(t: Object, room: int) -> bool:
+	var kind: String = t.rooms.kind_of(room)
+	if t.rooms.is_charred(room):
+		return false
+	return (CatalogueScript.is_condo(kind) and t.rooms.is_sold(room)) or kind == ApartmentsScript.KIND
 
 
 ## Makes two people a couple (lower id first). Public so tests can set one up.
@@ -235,7 +255,7 @@ func couple_up(t: Object) -> void:
 		var room: int = work if work != PeopleScript.NONE else rows[b + 1]
 		if not eligible.has(room):
 			var kind: String = t.rooms.kind_of(room) if room != PeopleScript.NONE else ""
-			eligible[room] = kind == "office" or CatalogueScript.is_condo(kind)
+			eligible[room] = kind == "office" or CatalogueScript.is_condo(kind) or kind == ApartmentsScript.KIND
 		var id := rows[b]
 		if eligible[room] and not coupled.has(id) and _band(kids, seed_value, id) == NamesScript.BAND_ADULT:
 			if not by_room.has(room):
@@ -305,7 +325,7 @@ func have_children(t: Object) -> void:
 		if ia == -1 or ib == -1:
 			continue
 		var home: int = t.people.home_of(ia)
-		if home == PeopleScript.NONE or home != t.people.home_of(ib) or not (CatalogueScript.is_condo(t.rooms.kind_of(home)) and t.rooms.is_sold(home) and int(homes.get(home, 0)) < t.rooms.people_in(home)):
+		if home == PeopleScript.NONE or home != t.people.home_of(ib) or not (_family_home(t, home) and int(homes.get(home, 0)) < t.rooms.people_in(home) + _child_extra(t, home)):
 			continue
 		var chance := child_percent + (FAMILY_CHILD_BONUS if CatalogueScript.condo_units(t.rooms.kind_of(home)) >= 2 else 0)
 		if t.rng.next_below(100) < chance:

@@ -32,7 +32,7 @@ const RANGE_FLOORS := 1  ## Sources and buffers reach this many floors above and
 const RANGE_UNITS := 2  ## ...and this many empty units sideways (0 = touching or overlapping).
 const FALLOFF_PER_STEP := 1  ## A source loses this much per floor and per sideways unit of distance.
 ## Sources that reach further than RANGE_FLOORS, and only downward from themselves (#409): the helicopter pad
-## disturbs hotel rooms and condos up to 3 floors below it, with the usual falloff per floor.
+## disturbs hotel rooms and condos up to 3 floors below it and beside it (the same floor, within RANGE_UNITS), with the usual falloff.
 const REACH_BELOW: Dictionary = {"helipad": 3}
 const ASSISTED_FACTOR := 2  ## Assisted living feels noise this many times over (#378, tunable).
 const MAX_LEVEL := 10  ## Noise level never exceeds this.
@@ -75,7 +75,7 @@ static func level_among(kind: String, run: Array, others: Array) -> int:
 		var reach := RANGE_FLOORS
 		var floor_there: int = there[0]
 		if REACH_BELOW.has(other_kind):  # a roof source: only rooms below it, within its own reach
-			if floor_here >= floor_there:
+			if floor_here > floor_there:  # same floor counts: beside a pad on a setback (#409)
 				continue
 			reach = REACH_BELOW[other_kind]
 		# distance(), inline: this loop is the cost of a cold noise cache.

@@ -54,7 +54,7 @@ const EXPECTED: Array = [
 	["conference_center", 400000, 3, true, 0, ""],
 	["apartment", 50000, 2, true, 0, ""],
 	["studio", 50000, 1, true, 0, ""],
-	["penthouse", 140000, 1, true, 0, ""],
+	["penthouse", 200000, 1, true, 0, ""],
 	["assisted", 70000, 3, true, 0, ""],
 	["emergency_room", 700000, 4, true, 0, ""],
 	["operating_room", 900000, 4, true, 0, ""],

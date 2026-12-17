@@ -286,6 +286,12 @@ static func is_placeable(kind: String) -> bool:
 	return PLACEABLE.has(kind) or CatalogueScript.is_mod_kind(kind)
 
 
+## True when nothing is built above the pad's span on `floor_number`: the open-sky rule of outdoor spaces (#320), used for a pad on a setback (#409).
+func _pad_has_sky(floors: FloorsScript, floor_number: int, x_left: int) -> bool:
+	var width: int = CatalogueScript.field("helipad", "width")
+	return OutdoorsScript.sky_over(floors, floor_number, x_left, width)
+
+
 func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_number: int, x_left: int, stars: int = 5, skip_id: int = -1) -> Dictionary:
 	var result := {"reason": OK, "cost": 0, "floor_units": 0}
 	if not is_placeable(kind):
@@ -341,7 +347,7 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		if kind == "observation_deck" and _has_kind(kind):
 			result["reason"] = ONE_DECK
 			return result
-		if floor_number < highest_room_floor(grid):
+		if floor_number < highest_room_floor(grid) and not (kind == "helipad" and _pad_has_sky(floors, floor_number, x_left)):  # a pad may also stand on a setback roof with open sky (#320, #409)
 			result["reason"] = NOT_TOP
 			return result
 	if kind == "penthouse" and floor_number < CatalogueScript.PENTHOUSE_MIN_FLOOR:
@@ -1888,7 +1894,7 @@ func check_bulldoze(grid: GridScript, floors: FloorsScript, floor_number: int, x
 ## bulldoze the link wins: bulldoze it first, then click again for the room behind. Replace
 ## (links_first false) swaps rooms, so it picks the room if there is one and a link only where
 ## no room is. Returns the same as check_bulldoze.
-func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x: int, links_first: bool) -> Dictionary:
+func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x: int, links_first: bool, upgrade_to: String = "") -> Dictionary:
 	var result := {"reason": OK, "refund": 0, "room_id": 0, "occupants": 0}
 	if not lot.is_floor(floor_number):
 		result["reason"] = BAD_FLOOR
@@ -1909,7 +1915,7 @@ func _check_remove(grid: GridScript, floors: FloorsScript, floor_number: int, x:
 		result["reason"] = NOT_A_ROOM
 		return result
 	var kind := kind_of(id)
-	if not CatalogueScript.field(kind, "removable"):
+	if not CatalogueScript.field(kind, "removable") and not (kind == "medical" and CatalogueScript.is_hospital(upgrade_to)):  # the medical center upgrades in place to a hospital room (#377)
 		result["reason"] = PERMANENT
 		return result
 	if floor_number == 1 and links_first and _would_strand(grid, floors, id):
@@ -1989,7 +1995,7 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 	if TALL_KINDS.has(CatalogueScript.base_kind(kind)):
 		result["reason"] = TALL_REPLACE
 		return result
-	var removal := _check_remove(grid, floors, floor_number, x_left, false)
+	var removal := _check_remove(grid, floors, floor_number, x_left, false, kind)
 	if removal["reason"] != OK:
 		result["reason"] = removal["reason"]
 		return result
