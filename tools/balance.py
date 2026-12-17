@@ -20,8 +20,13 @@ DOC = ROOT / "docs" / "balance.md"
 
 READING = """## Reading this
 
-- Each row is the state at the end of that game year (20 game days, 51,000 ticks). Funds are dollars; population
+- Each row is the state at the end of that game year (20 game days, 51,000 ticks). Money is dollars; population
   is the permanent population the star rules read.
+- Year-end Funds are only what the builder left unspent (it spends everything above a one-quarter reserve), so a
+  year with more build days shows lower Funds even when the economy is better. Read Income and Net worth instead.
+  Income is that year's total earned money (rent, sales, hotel, shop, contracts, charging, solar, windfalls) from
+  the ledger. Net worth is Funds plus the catalogue build cost of everything bought so far (rooms, floors, shafts,
+  cars; no depreciation, and the builder never demolishes). Spent on building is that year's purchases.
 - The builder (#508) plays like a careful player: a 36-column lobby one floor high, one shaft built to full reach at
   once, rooms placed beside floor that already runs to a shaft (so none is cut off), only a running-cost reserve held
   back, lunch places while they cover under 100 percent of the workers, a service shaft and housekeeping stations for
@@ -84,16 +89,17 @@ def parse(text):
     runs = {}
     for line in text.splitlines():
         parts = line.strip().split("|")
-        if parts[0] == "ROW" and len(parts) == 7:
+        if parts[0] == "ROW" and len(parts) == 10:
             run = runs.setdefault(parts[1], {"rows": [], "notes": []})
-            run["rows"].append([int(parts[2]), int(parts[3]), int(parts[4]), int(parts[5]), parts[6]])
+            run["rows"].append([int(parts[2]), int(parts[3]), int(parts[4]), int(parts[5]), parts[6],
+                                int(parts[7]), int(parts[8]), int(parts[9])])
         elif parts[0] == "NOTE" and len(parts) >= 3:
             runs.setdefault(parts[1], {"rows": [], "notes": []})["notes"].append("|".join(parts[2:]))
     return runs
 
 
 def first_year_with(rows, stars):
-    for year, _funds, _people, got, _status in rows:
+    for year, _funds, _people, got, *_rest in rows:
         if got >= stars:
             return f"year {year}"
     return "not reached"
@@ -107,9 +113,10 @@ def render(runs):
         if name not in runs:
             continue
         run = runs[name]
-        out += [f"## {name}", "", "| Year | Funds | Population | Stars | Status |", "|---|---|---|---|---|"]
-        for year, funds, people, stars, status in run["rows"]:
-            out.append(f"| {year} | ${funds:,} | {people:,} | {stars} | {status} |")
+        out += [f"## {name}", "", "| Year | Income | Net worth | Spent on building | Funds | Population | Stars | Status |",
+                "|---|---|---|---|---|---|---|---|"]
+        for year, funds, people, stars, status, income, worth, spent in run["rows"]:
+            out.append(f"| {year} | ${income:,} | ${worth:,} | ${spent:,} | ${funds:,} | {people:,} | {stars} | {status} |")
         out.append("")
         for note in run["notes"]:
             out.append(f"- {note}")
