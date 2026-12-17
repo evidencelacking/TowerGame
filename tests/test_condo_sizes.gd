@@ -1,6 +1,6 @@
 extends RefCounted
 ## Condo sizes (#369): a studio (10 wide, 1 resident, $50,000), the standard condo (unchanged) and a penthouse
-## (24 wide, 5 residents, $140,000, only above floor 20). Every place that treats a condo specially treats all three
+## (24 wide, 5 residents, $200,000, only above floor 20). Every place that treats a condo specially treats all three
 ## alike: sale and refund, grocery complaint, synergy, families, population. Our own design; every number a tunable.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
@@ -12,6 +12,7 @@ const Rent := preload("res://scripts/sim/rent.gd")
 const Complaints := preload("res://scripts/sim/complaints.gd")
 const Synergy := preload("res://scripts/sim/synergy.gd")
 const TestCondos := preload("res://tests/test_condos.gd")
+const VipScript := preload("res://scripts/sim/vip.gd")
 
 const DAY_TICKS := 2550
 const SIZES: Array[String] = ["studio", "condo", "penthouse"]
@@ -63,7 +64,7 @@ static func old_tower_hash() -> int:
 
 static func run(check: Callable) -> void:
 	# Catalogue: cost, width and residents per size; the condo is exactly what it was; the new kinds come last.
-	var want := {"studio": [50000, 10, 1], "condo": [80000, 16, 3], "penthouse": [140000, 24, 5]}
+	var want := {"studio": [50000, 10, 1], "condo": [80000, 16, 3], "penthouse": [200000, 24, 5]}
 	for kind: String in SIZES:
 		var row: Dictionary = Catalogue.row(kind)
 		check.call([int(row["cost"]), int(row["width"]), int(row["people"])] == want[kind], "%s: cost, width and residents" % kind)
@@ -132,6 +133,38 @@ static func run(check: Callable) -> void:
 		c.life.have_children(c)
 	check.call(c.people.count() == 3, "condo: a couple stops at 3 residents (%d)" % c.people.count())
 	check.call(int(p.population_breakdown()["overall"]["residents"]) == 5, "penthouse: residents count in the population")
+
+	# VIP hook (#369, owner 2026-12-17; new): a sold penthouse not graded C eases the tower line by 15 (150 to 135).
+	var vp := _tower("penthouse")
+	TestCondos._at(vp, 10 * 60, 0)
+	var vhome_p := _home(vp)
+	var vstd := _tower("condo")
+	TestCondos._at(vstd, 10 * 60, 0)
+	check.call(VipScript.good_line(vstd.rooms, vstd.people, vstd.grades) == 150, "vip: no penthouse leaves the tower line at 150")
+	check.call(vp.rooms.is_sold(vhome_p) and VipScript.good_line(vp.rooms, vp.people, vp.grades) == 135, "vip: a sold penthouse eases the tower line to 135")
+	# A condo beside the home drags the tower down to quality 140; the home itself stays at the neutral B.
+	var pair: Array = []
+	for kind in ["penthouse", "condo"]:
+		var m := _tower(kind)
+		var fl := _floor_of(kind)
+
+		m.floors.fill_span(fl, 100, 163)
+		assert(m.rooms.place_room(m.grid, m.floors, m.ledger, 0, Catalogue.IDS.find("condo"), fl, 140) == 0, "second condo places")
+		TestCondos._at(m, 10 * 60, 0)
+		var homes: Array = m.rooms.room_ids().filter(func(id: int) -> bool: return m.rooms.kind_of(id) == kind)
+		var other: Array = m.rooms.room_ids().filter(func(id: int) -> bool: return m.rooms.kind_of(id) == "condo" and id != homes[0])
+		for i in m.people.count():
+			m.grades._tripped[m.people.id_at(i)] = true
+			if m.people.home_of(i) == other[0]:
+				m.grades._tripped[m.people.id_at(i)] = true
+				m.people.set_stress(i, 0)
+		var bad_room: int = other[0]
+		m.grades.add_modifier(func(room: int) -> int: return 180 if room == bad_room else 124)
+		pair.append([m, homes[0]])
+	var pm: TowerSim = pair[0][0]
+	var cm: TowerSim = pair[1][0]
+	check.call(VipScript.tower_quality(pm.rooms, pm.people, pm.grades) < 150 and VipScript.verdict_reasons(pm.rooms, pm.people, pm.grades, pair[0][1]) == 0, "vip: a tower under 150 but over 135 gets a good verdict with a penthouse")
+	check.call(VipScript.tower_quality(cm.rooms, cm.people, cm.grades) < 150 and VipScript.verdict_reasons(cm.rooms, cm.people, cm.grades, pair[1][1]) != 0, "vip: the same tower is a bad verdict with a condo instead")
 
 	# Grocery complaint: enough homes of any mix and no grocery complain; one fewer does not.
 	for mix: Array in [["studio"], ["penthouse"], ["studio", "condo", "penthouse"]]:
