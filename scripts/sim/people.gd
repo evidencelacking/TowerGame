@@ -78,7 +78,10 @@ var _last_minute: int = -1  ## The last minute of day the plan was checked at.
 ## this list instead of scanning everyone every tick (#459). Grades drains it every tick and load clears it, so a
 ## request is never carried across a save.
 var trip_requests: Array[int] = []
-var _data: Array[int] = []  ## Flat: FIELDS ints per person, in id order.
+var _data: PackedInt64Array = PackedInt64Array()  ## Flat: FIELDS ints per person, in id order.
+var _by_room: Dictionary = {}  ## Room id -> ids of the people whose home or work it is (twice for both), so a room's removal reads only them (#459). Derived.
+var _index_stale: bool = false  ## Set by remove_rooms instead of rebuilding _index: index_of then binary-searches the ascending ids (#459).
+var _ids_ascend: bool = true  ## Every id is above the one before it, as of the last full rebuild (adds keep it so).
 var _index: Dictionary = {}  ## Person id -> index into _data / FIELDS. Derived (rebuilt on load and removal), not saved.
 ## Derived, never saved or hashed (#454). Both are conservative: a stale 1 or 0 only costs a visit, never a result.
 var _wake: PackedInt32Array = PackedInt32Array()  ## Per person: tick() may skip them while the minute of day is below this (0: look now). Only ever set for a person tick() has found settled.
@@ -104,7 +107,9 @@ func add_person(home: int, work: int, rng: Object) -> int:
 	var goal := DEST_HOME if home != NONE else DEST_WORK
 	var offset: int = rng.next_below(ARRIVAL_SPREAD + 1)
 	_index[id] = count()
-	_data.append_array([id, home, work, offset, goal, TRIP_IDLE, start, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
+	_link(home, id)
+	_link(work, id)
+	_data.append_array(PackedInt64Array([id, home, work, offset, goal, TRIP_IDLE, start, 0, 0, 0, NONE, 0, MOOD_START, 0]))
 	_wake.append(0)
 	_active.append(0)
 	_note(home)
@@ -141,7 +146,8 @@ func add_guest(room: int, rng: Object) -> int:
 	_next_id += 1
 	var offset: int = rng.next_below(ARRIVAL_SPREAD + 1)
 	_index[id] = count()
-	_data.append_array([id, room, NONE, offset, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
+	_link(room, id)
+	_data.append_array(PackedInt64Array([id, room, NONE, offset, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0]))
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -155,7 +161,8 @@ func add_audience(room: int) -> int:
 	var id := _next_id
 	_next_id += 1
 	_index[id] = count()
-	_data.append_array([id, room, NONE, 0, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
+	_link(room, id)
+	_data.append_array(PackedInt64Array([id, room, NONE, 0, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0]))
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -171,7 +178,7 @@ func add_courier(room: int) -> int:
 	var id := _next_id
 	_next_id += 1
 	_index[id] = count()
-	_data.append_array([id, NONE, NONE, COURIER_BASE + room, DEST_PARCEL, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0] as Array[int])
+	_data.append_array(PackedInt64Array([id, NONE, NONE, COURIER_BASE + room, DEST_PARCEL, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0]))
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -208,40 +215,74 @@ func remove_room(room: int) -> int:
 ## remove_room for every room id in rooms (a Dictionary used as a set), in one pass and one index rebuild: the same people go
 ## and the survivors keep their order. Hotel check-outs on a rush tick use it instead of one pass per room (#467).
 func remove_rooms(rooms: Dictionary) -> int:
-	var kept: Array[int] = []
+	# Only the people the rooms touch, found through _by_room and put back in index order, so the notes, the RNG-free result and
+	# the survivors' order are what a pass over everyone gave (#459).
+	var at: Dictionary = {}  # index -> true
+	for room: int in rooms:
+		for id: int in _by_room.get(room, []):
+			var i := index_of(id)
+			if i >= 0:
+				at[i] = true
+	for room: int in rooms:
+		_by_room.erase(room)
+	if at.is_empty():
+		return 0
+	var order: Array = at.keys()
+	order.sort()
+	var kept := PackedInt64Array()
+	var kept_active := PackedByteArray()
 	var removed := 0
+	var riders_gone := 0
 	var run_start := 0  ## Start of the run of survivors not yet copied.
-	var end := _data.size()
-	var b := 0
-	while b < end:
-		var gone := rooms.has(_data[b + _WORK]) or (rooms.has(_data[b + _HOME]) and _data[b + _WORK] == NONE)
-		if not gone and rooms.has(_data[b + _HOME]):  # a worker housed in a condo (#83): their home goes, they stay and commute from outside
-			_note(_data[b + _HOME])
-			if _data[b + _LOCATION] == _data[b + _HOME]:
-				_data[b + _LOCATION] = NONE
-			_data[b + _HOME] = NONE
-			_wake[b / FIELDS] = 0
+	var d := _data
+	for i: int in order:
+		var b: int = i * FIELDS
+		var work := d[b + _WORK]
+		var home := d[b + _HOME]
+		var gone := rooms.has(work) or (rooms.has(home) and work == NONE)
+		if not gone and rooms.has(home):  # a worker housed in a condo (#83): their home goes, they stay and commute from outside
+			_note(home)
+			if d[b + _LOCATION] == home:
+				d[b + _LOCATION] = NONE
+			d[b + _HOME] = NONE
+			_wake[i] = 0
+			_unlink(home, d[b + _ID])
 		if gone:
 			removed += 1
-			_note(_data[b + _HOME])
-			_note(_data[b + _WORK])
+			if d[b + _TRIP] == TRIP_RIDING:
+				riders_gone += 1
+			_note(home)
+			_note(work)
+			if not rooms.has(home):
+				_unlink(home, d[b + _ID])
+			if not rooms.has(work):
+				_unlink(work, d[b + _ID])
 			if b > run_start:
-				kept.append_array(_data.slice(run_start, b))
+				kept.append_array(d.slice(run_start, b))
+				kept_active.append_array(_active.slice(run_start / FIELDS, i))
 			run_start = b + FIELDS
-		b += FIELDS
 	if removed == 0:
 		return 0
+	var end := d.size()
 	if run_start < end:
-		kept.append_array(_data.slice(run_start, end))
+		kept.append_array(d.slice(run_start, end))
+		kept_active.append_array(_active.slice(run_start / FIELDS, end / FIELDS))
 	_data = kept
-	_rebuild_index()
+	# What _rebuild_index would derive, without its pass: the survivors keep their activity flags, everyone looks again, the
+	# riders go, and the id index is left to index_of (ids only ever ascend, so a binary search finds a person).
+	_active = kept_active
+	_wake = PackedInt32Array()
+	_wake.resize(kept.size() / FIELDS)
+	_wake_day = -1
+	_riding -= riders_gone
+	_index_stale = true
 	return removed
 
 
 ## Removes the people whose ids are keys of ids (a Dictionary used as a set), in one pass and one index rebuild; the survivors
 ## keep their order. The theatre's audience leaves this way once it is back outside (#557). Returns how many went.
 func remove_persons(ids: Dictionary) -> int:
-	var kept: Array[int] = []
+	var kept := PackedInt64Array()
 	var removed := 0
 	var run_start := 0
 	var end := _data.size()
@@ -269,7 +310,7 @@ func remove_person(i: int) -> void:
 	var b := i * FIELDS
 	_note(_data[b + _HOME])
 	_note(_data[b + _WORK])
-	var kept: Array[int] = []
+	var kept := PackedInt64Array()
 	kept.append_array(_data.slice(0, b))
 	kept.append_array(_data.slice(b + FIELDS))
 	_data = kept
@@ -280,6 +321,9 @@ func remove_person(i: int) -> void:
 func set_home(i: int, room: int) -> void:
 	_note(_data[i * FIELDS + _HOME])
 	_note(room)
+	var id := _data[i * FIELDS + _ID]
+	_unlink(_data[i * FIELDS + _HOME], id)
+	_link(room, id)
 	_data[i * FIELDS + _HOME] = room
 	_wake[i] = 0
 
@@ -300,6 +344,23 @@ func unhouse_worker(i: int) -> void:
 	set_home(i, NONE)
 	if _data[b + _LOCATION] == old and _data[b + _TRIP] == TRIP_IDLE:
 		_data[b + _LOCATION] = NONE
+
+
+func _link(room: int, id: int) -> void:
+	if room == NONE:
+		return
+	var ids: Array = _by_room.get(room, [])
+	ids.append(id)
+	_by_room[room] = ids
+
+
+func _unlink(room: int, id: int) -> void:
+	if room == NONE:
+		return
+	var ids: Array = _by_room.get(room, [])
+	ids.erase(id)  # the first occurrence: a person who has the room twice is linked twice
+	if ids.is_empty():
+		_by_room.erase(room)
 
 
 func _note(room: int) -> void:
@@ -375,11 +436,30 @@ func home_counts() -> Dictionary:
 
 ## Index of the person with this id, or -1.
 func index_of(id: int) -> int:
-	return _index.get(id, -1)
+	if not _index_stale:
+		return _index.get(id, -1)
+	if not _ids_ascend:
+		_rebuild_index()
+		return _index.get(id, -1)
+	var lo := 0
+	var hi := _data.size() / FIELDS - 1
+	while lo <= hi:
+		var mid := (lo + hi) >> 1
+		var at := _data[mid * FIELDS + _ID]
+		if at == id:
+			return mid
+		if at < id:
+			lo = mid + 1
+		else:
+			hi = mid - 1
+	return -1
 
 
 func _rebuild_index() -> void:
 	_index = {}
+	_index_stale = false
+	_ids_ascend = true
+	_by_room = {}
 	var n := count()
 	_wake = PackedInt32Array()
 	_wake.resize(n)
@@ -392,6 +472,10 @@ func _rebuild_index() -> void:
 		var id := _data[b + _ID]
 		if not _index.has(id):  # a repeated id keeps its first person, as the scan did
 			_index[id] = i
+		_link(_data[b + _HOME], id)
+		_link(_data[b + _WORK], id)
+		if i > 0 and id <= _data[b - FIELDS + _ID]:
+			_ids_ascend = false
 		var trip := _data[b + _TRIP]
 		if trip == TRIP_RIDING:
 			_riding += 1
@@ -886,7 +970,7 @@ func cool_down(i: int) -> void:
 ## Flat ints for hashing and saving: next id, last minute, count, then the people.
 func state_ints() -> Array[int]:
 	var ints: Array[int] = [_next_id, _last_minute, count()]
-	ints.append_array(_data)
+	ints.append_array(Array(_data))
 	return ints
 
 
@@ -921,7 +1005,7 @@ static func valid_ints(ints: Array) -> bool:
 func load_ints(ints: Array) -> void:
 	_next_id = ints[0]
 	_last_minute = ints[1]
-	_data = []
+	_data = PackedInt64Array()
 	trip_requests.clear()
 	for i in range(3, ints.size()):
 		_data.append(ints[i])
