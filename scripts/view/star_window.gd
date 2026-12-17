@@ -35,6 +35,11 @@ static func group(n: int) -> String:
 	return ("-" if n < 0 else "") + out
 
 
+## "4.5" while the half step stands (#377), else the whole number. The HUD and the Goals window both use it.
+static func stars_text(t: Object) -> String:
+	return "4.5" if t.half_star() else str(t.stars)
+
+
 ## The panel lines for a tower: the next star's requirements, the open demands, then the active
 ## events. Pure: reads the sim, changes nothing.
 static func lines_for(t: Object) -> Array[String]:
@@ -235,7 +240,7 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	_shown_tick = tower.tick
-	panel.show_info("Goals (stars now %d)" % tower.stars, lines_for(tower))
+	panel.show_info("Goals (stars now %s)" % stars_text(tower), lines_for(tower))
 
 
 func _input(event: InputEvent) -> void:
