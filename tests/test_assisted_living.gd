@@ -64,6 +64,15 @@ static func _target(t: TowerSim, who: int) -> int:
 	return t.mood.target(t.rooms, t.grid, t.grades, t.people, counts, t.people.index_of(who))
 
 
+## The change a mood factor gives a person, or 0 for none.
+static func _factor(t: TowerSim, who: int, reason: int) -> int:
+	var counts := Mood.floor_counts(t.people, t.grid, t.floors)
+	for factor: Array in t.mood.factors(t.rooms, t.grid, t.grades, t.people, counts, t.people.index_of(who)):
+		if factor[0] == reason:
+			return factor[1]
+	return 0
+
+
 static func _has_factor(t: TowerSim, who: int, reason: int) -> bool:
 	var counts := Mood.floor_counts(t.people, t.grid, t.floors)
 	for factor: Array in t.mood.factors(t.rooms, t.grid, t.grades, t.people, counts, t.people.index_of(who)):
@@ -167,13 +176,13 @@ static func run(check: Callable) -> void:
 	var bare := _tower()
 	var ba: int = Apartments.add_senior(bare, _room(bare, "assisted"))
 	var bare_target := _target(bare, ba)
-	check.call(_has_factor(bare, ba, Mood.REASON_CARE) and Mood.CARE_PENALTY == 15 and Mood.REASON_NAMES.size() > Mood.REASON_CARE, "care: without a clinic the residents lose 15 mood, named in the mood list")
+	check.call(not _has_factor(bare, ba, Mood.REASON_CARE) and Mood.CARE_BONUS == 10 and Mood.REASON_NAMES.size() > Mood.REASON_CARE, "care: no clinic is no penalty (a bonus, not a requirement; owner 2026-12-17), named in the mood list")
 	check.call(bare.complaint_reasons(_room(bare, "assisted")).has(Complaints.NO_CARE) and Complaints.label(Complaints.NO_CARE) != "", "care: without a clinic the room has a complaint")
 	for kind: String in ["clinic", "medical"]:
 		var near := _tower([[kind, 5, 130]])
 		var na: int = Apartments.add_senior(near, _room(near, "assisted"))
-		check.call(not _has_factor(near, na, Mood.REASON_CARE) and not near.complaint_reasons(_room(near, "assisted")).has(Complaints.NO_CARE), "care: a %s two floors up clears the penalty and the complaint" % kind)
-		check.call(_target(near, na) >= bare_target + Mood.CARE_PENALTY, "care: mood is at least 15 higher with a %s (%d against %d)" % [kind, _target(near, na), bare_target])
+		check.call(_factor(near, na, Mood.REASON_CARE) == Mood.CARE_BONUS and not near.complaint_reasons(_room(near, "assisted")).has(Complaints.NO_CARE), "care: a %s two floors up gives a +10 mood bonus and clears the complaint" % kind)
+		check.call(_target(near, na) >= bare_target, "care: mood is no lower with a %s (%d against %d)" % [kind, _target(near, na), bare_target])
 	var far := _tower([["clinic", 10, 130]])
 	check.call(far.complaint_reasons(_room(far, "assisted")).has(Complaints.NO_CARE), "care: a clinic seven floors up is too far")
 	var condo := _tower([["condo", 3, 130]])

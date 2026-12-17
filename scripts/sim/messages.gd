@@ -92,6 +92,7 @@ const STORY_ASKED := 95  ## a: StoryArcs.pack (template, step, ask kind), b: pac
 const STORY_STALLED := 96  ## a, b: as STORY_ASKED. The ask was missed once: the story rests and asks again later.
 const STORY_ENDED := 97  ## a: StoryArcs.pack (template, step, 1 if a sad ending), b: pack_cast. The story ended early.
 const FOURTH_REFUND := 89  ## a: dollars paid back. The roof deck was gone at 17:00 (or on the moved night): the host fee is refunded (#574).
+const PETTY_CRIME := 98  ## a: room id (home of an unplaced child). Petty crime, more of it while children have no school or daycare place (#370).
 const ROOM_DIRTY := 34  ## a: room id. Hotel guests checked out; the room needs cleaning (#147).
 
 const CAP := 500  ## Entries kept; the oldest drop first.
