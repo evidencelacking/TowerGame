@@ -6,6 +6,7 @@ extends RefCounted
 const Mixed := preload("res://tools/bench_mixed.gd")
 const TestHallIndex := preload("res://tests/test_hall_index.gd")
 
+const SAMPLE := 3000  ## Cache entries the held-route check looks at.
 const TICKS := 1000  ## From 8:48: the morning arrivals, the day and the first lunch.
 const PINNED := -8070513964695271189  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #606 (couriers at lunch). Earlier: re-pinned for #83 (lunch walkers). state_hash after TICKS on bench_mixed seed 42, recorded on main at c3d16cc. Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
 
@@ -18,8 +19,41 @@ static func run(check: Callable) -> void:
 	check.call(t.trips._cache.size() > 0, "trips cached the routes it found")
 	var got := t.state_hash()
 	check.call(got == PINNED, "state_hash after the morning rush matches the pinned value (got %d)" % got)
+	_held_routes_are_current(t, check)
 	var queued: Array[int] = t.rooms.queued_ids()
 	check.call(TestHallIndex.index_matches(t.rooms), "the hall-queue index holds exactly the queued people (%d)" % queued.size())
 	var again := Tower.new()
 	var loaded := again.load_state(t.save())
 	check.call(loaded and TestHallIndex.index_matches(again.rooms) and again.rooms.queued_ids() == queued, "a loaded tower rebuilds the hall-queue index")
+
+
+## Every cached route that Trips would still hand out for the cars waiting now (the exact check or the lenient one)
+## is the route a fresh search gives. Bounded: at most SAMPLE entries, each with at most CACHE_VARIANTS variants.
+static func _held_routes_are_current(t: Tower, check: Callable) -> void:
+	var trips: Trips = t.trips
+	trips._memo_waiting_set = {}
+	for key: int in t.rooms.waiting_keys():
+		trips._memo_waiting_set[key] = true
+	var checked := 0
+	var lenient_only := 0
+	var wrong := 0
+	var keys: Array = trips._cache.keys()
+	for n in mini(keys.size(), SAMPLE):
+		var key: int = keys[n]
+		var to_x := key % 1024
+		var rest := key / 1024
+		var to_floor := rest % 256 - 16
+		rest /= 256
+		var from_x := rest % 1024
+		var from_floor := rest / 1024 - 16
+		for held: Array in trips._cache[key]:
+			var exact: bool = trips._reads_hold(held[0] as PackedInt32Array)
+			if not exact and not trips._reads_hold_lenient(held):
+				continue
+			var fresh: Dictionary = Routes.find(t.floors, t.rooms, t.grid, from_floor, from_x, to_floor, to_x, false, trips._memo_waiting_set)
+			checked += 1
+			lenient_only += 0 if exact else 1
+			if fresh["reason"] != held[2] or (held[1] != null and str(fresh["legs"]) != str(held[1])):
+				wrong += 1
+	check.call(checked > 0 and wrong == 0, "held routes equal a fresh search (%d checked, %d only by the lenient rule, %d wrong)" % [checked, lenient_only, wrong])
+

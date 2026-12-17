@@ -541,15 +541,7 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 			if not ties:
 				break
 			continue
-		var base := 0  # a ride's boarding cost: a car waiting at this stop, or not
-		if node_shaft[node] != 0:
-			var wait_key := node_shaft[node] * 1000 + node_floor[node] + 100
-			if waiting.has(wait_key):
-				base = ELEVATOR_WAITING_COST
-				reads.append(wait_key * 2 + 1)
-			else:
-				base = ELEVATOR_BASE_COST
-				reads.append(wait_key * 2)
+		var base := 0  # a ride's boarding cost: a car waiting at this stop, or not; read only when a ride is tried from here
 		# Which edge rows apply: the query's, the walking and stairs ones, and the rides when this state may start one.
 		var may_ride := not limit_transfers or es == 0 or (es == 2 and floors.is_lobby_floor(node_floor[node]))
 		var part := 0
@@ -566,6 +558,14 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 			part += 1
 			var at := 0
 			var end := row.size()
+			if part == 3 and end > 0 and node_shaft[node] != 0:  # the ride rows: the cars at this stop matter only now
+				var wait_key := node_shaft[node] * 1000 + node_floor[node] + 100
+				if waiting.has(wait_key):
+					base = ELEVATOR_WAITING_COST
+					reads.append(wait_key * 2 + 1)
+				else:
+					base = ELEVATOR_BASE_COST
+					reads.append(wait_key * 2)
 			while at < end:
 				var target := row[at]
 				var kind := row[at + 2]
