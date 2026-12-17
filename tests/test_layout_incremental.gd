@@ -11,6 +11,7 @@ const Command := preload("res://scripts/sim/tower.gd").Command
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const PeopleView := preload("res://scripts/view/people_view.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
+const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const TestRooms := preload("res://tests/test_rooms.gd")
 
 const FRAME := 1.0 / 60.0
@@ -78,6 +79,20 @@ static func _busy_office(tower: Tower, renderer: TowerRenderer) -> Array[int]:
 
 
 static func run(check: Callable) -> void:
+	# The style is pinned: before the fix each new view re-read user://settings.cfg, which another Godot
+	# process may rewrite at any moment, so a fresh view could come up in the other style than the kept one.
+	ViewSettings.ensure_loaded()
+	var was_detailed: bool = ViewSettings.detailed_graphics
+	ViewSettings.detailed_graphics = not was_detailed
+	var probe := await _view(Mixed.build(7))
+	check.call(ViewSettings.detailed_graphics == (not was_detailed), "layout incremental: a new view keeps the style this process already has, not the saved file's")
+	await _stop(probe)
+	ViewSettings.detailed_graphics = false
+	await _run_steps(check)
+	ViewSettings.detailed_graphics = was_detailed
+
+
+static func _run_steps(check: Callable) -> void:
 	var tower := Mixed.build(42)
 	for _i in WARM_TICKS:
 		tower.step()
