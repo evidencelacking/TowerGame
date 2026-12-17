@@ -67,6 +67,7 @@ const MESSAGE_SOUNDS: Dictionary = {
 	MessagesScript.VIP_GOOD: [&"Events", ["Yay1"]],
 	MessagesScript.VIP_BAD: [&"Events", ["Dunno"]],
 	MessagesScript.CASINO_INCIDENT: [&"Events", ["Dunno"]],
+	MessagesScript.PETTY_CRIME: [&"Events", ["Dunno"]],
 	MessagesScript.GUEST_UNREACHED: [&"Events", ["Dunno"]],
 	MessagesScript.TRIP_UNREACHABLE: [&"Events", ["Dunno"]],
 }
