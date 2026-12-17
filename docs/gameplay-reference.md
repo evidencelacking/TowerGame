@@ -51,6 +51,7 @@ sources agree on. Anything else is *unverified*: we pick a value, label it, and 
 | 2026-12-12 | Assisted living (#378, gameplay review): default rent $3,000 to $2,500 (rent levels $1,500, $2,000, $2,500, $3,500) |
 | 2026-12-12 | Metro (#361, gameplay review): the digest row now matches the built station (400 wide, $3,000,000, star 3) |
 | 2026-12-11 | Ours, unverified (#621, gameplay review): four lots chosen at new game and saved. Classic 400 wide, B10 to 100 (the original, and the default; older saves load as it); Wide 600 x B10 to 100; Tall 400 x B10 to 130; Grand 600 x B10 to 130. Sky lobbies every 15 floors up to the highest at least 10 below the top (Tall 15 to 120); the cathedral and the top rank go on the lot's top floor; the metro spans the lot's width; local shafts keep the 30-floor limit; the top rank keeps 15,000 on every lot and is labelled with a bigger lot ("top rank (Tall)"). Scenarios play on Classic |
+| 2026-12-17 | Metro footprint (#32, superseded by #325/#361): one whole basement floor on any empty basement, not the original's 3 floors with the bottom at B10, so building on B10 can no longer lock the metro out |
 
 ## Time
 
@@ -227,7 +228,7 @@ happens from its own seeded stream and opens a manual card (#472 to #474):
 | Raising a condo's price before it has transport sells it at the higher price (V) | Fix for now: no sale until the condo is reachable (owner, 2026-11-11) |
 | Only the first 128 shops and food venues draw their own customers (V) | Not replicated (owner, 2026-12-04): no 128-shop limit; every shop draws customers up to the 512 per-tower cap |
 | A multi-floor escalator on the ground lobby blocks one directly below (V) | Bug; don't replicate |
-| Building on B10 blocks the metro forever (K) | Don't replicate; reserve or warn |
+| Building on B10 blocks the metro forever (K) | Not replicated (owner, #32): the metro takes any empty basement floor, so B10 needs no reserve |
 | Leaving the game running overnight earns fortunes (K) | Background and fast-forward play are fine |
 
 ## What players found hard (our improvement targets)
@@ -235,7 +236,7 @@ happens from its own seeded stream and opens a manual card (#472 to #474):
 - Changing rent room by room ("my arm hurts"), so a bulk rent tool.
 - Messages flash past too fast, so a message log.
 - Crashes cost progress, so autosave.
-- Hidden rules (why tenants leave, permanent rooms, B10) surprise players, so explain them in
+- Hidden rules (why tenants leave, permanent rooms) surprise players, so explain them in
   the UI before placement.
 - The elevator panel is hard to read, so a clearer panel with a preview.
 - The 3-star stage is a wall: the medical, recycling, parking, VIP and suite demands arrive at once.
