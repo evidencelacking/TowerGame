@@ -49,6 +49,7 @@ const CHANGE_SETTLE_FRAMES := 40
 var _path: String = ""
 var _mixed: bool = false
 var _big: bool = false
+var _lot: int = 0  ## lot=classic|wide|tall|grand for the big fixture (#621)
 var _tick_us: Dictionary = {}  ## system label -> microseconds in the tick being timed
 var _loop: bool = false
 var _view: bool = true
@@ -99,6 +100,12 @@ func _initialize() -> void:
 			_big = true
 		elif arg == "loop":
 			_loop = true
+		elif arg.begins_with("lot="):
+			_lot = ["classic", "wide", "tall", "grand"].find(arg.get_slice("=", 1))
+			if _lot < 0:
+				print("FAIL: lot= is classic, wide, tall or grand")
+				_exit_code = 2
+				return
 		elif arg == "noview":
 			_view = false
 		elif arg.begins_with("ticks="):
@@ -157,7 +164,7 @@ func _make(report: bool) -> Tower:
 			built.step()
 		return built
 	if _big:
-		var built := BenchBig.build(BIG_SEED)
+		var built := BenchBig.build(BIG_SEED, _lot)
 		for _i in BIG_WARMUP:
 			built.step()
 		return built
