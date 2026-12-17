@@ -7,7 +7,7 @@ extends RefCounted
 ## lowest rent level the same rules apply (#36). A vacancy refills over the following days.
 ## Rent comes in on the daily/quarterly cycle in Rent.collect; the renter mood factor is in Mood.
 ## Residents are ordinary people (home = the room), so population, mood and Life.leave_town cover them.
-## Couples and children are condo-only (Life); apartments are flatmates. All numbers are unverified tunables.
+## Couples form and have children in apartments as in condos (Life, owner 2026-12-17), up to the 2 places, plus one child place (Life.APARTMENT_CHILD_EXTRA). All numbers are unverified tunables.
 ## Integers only; the seeded Tower RNG; nothing here is saved (it reads People and Rooms).
 
 const PeopleScript := preload("res://scripts/sim/people.gd")

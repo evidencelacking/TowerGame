@@ -13,7 +13,8 @@ extends RefCounted
 ##
 ## Verdict (owner ruling, #173): good when the suite is not graded C and the tower's quality is
 ## at least GOOD_FROM (the B line). Tower quality is the average quality of every graded room (offices,
-## condos, hotel rooms; Grades.quality), by integer division. A vacant suite reads as the neutral B
+## condos, hotel rooms; Grades.quality), by integer division. A sold penthouse not graded C eases the tower line
+## by PENTHOUSE_EASE (#369, good_line). A vacant suite reads as the neutral B
 ## until guests have stayed in it, so in practice the tower's quality decides. No random draw is used.
 ##
 ## The arrival is a full event (#219). When a suite is found the VIP does not simply check in: an arrival notice
@@ -57,6 +58,7 @@ const VISIT_MINUTE := 1080  ## 18:00: the VIP arrives (the hotel's check-in wind
 const VISIT_WINDOW := 120  ## A tick may skip minutes, so a visit may start up to this many minutes late.
 const VERDICT_MINUTE := 600  ## 10:00 the next morning: the VIP leaves and gives a verdict.
 const GOOD_FROM := 150  ## Tower quality must reach this (the B line, which is acceptable) for a good verdict.
+const PENTHOUSE_EASE := 15  ## A sold penthouse not graded C lowers the tower line by this much (#369, owner 2026-12-17; ours).
 const SEED_SALT := 0x56495020  ## "VIP ".
 const AIR_PERCENT := 50  ## Chance a visit arrives by helicopter when a reachable pad stands (#409).
 const KIND := 103  ## The event kind id in Events.kinds (fire is 101, threat 102).
@@ -284,14 +286,24 @@ static func forgiven_by_discount(reasons: int) -> bool:
 	return reasons == WHY_SUITE_TRAVEL or reasons == WHY_TOWER_TRAVEL
 
 
+## The tower-quality line for a verdict: GOOD_FROM, eased by PENTHOUSE_EASE when a sold penthouse is not graded C
+## (the VIP sees a well-kept top home; #369). Integers only.
+static func good_line(rooms: RoomsScript, people: PeopleScript, grades: GradesScript) -> int:
+	for id in rooms.room_ids():  # a finite list
+		if rooms.kind_of(id) == "penthouse" and rooms.is_sold(id) and grades.grade(rooms, people, id) != GradesScript.GRADE_C:
+			return GOOD_FROM - PENTHOUSE_EASE
+	return GOOD_FROM
+
+
 ## The WHY_* factors that made the verdict bad, 0 when it is good: the suite graded C and the tower's quality under
 ## GOOD_FROM, each split by whether travel stress alone explains it. Exactly the two tests the verdict uses.
 static func verdict_reasons(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, suite: int) -> int:
 	var why := 0
+	var line := good_line(rooms, people, grades)
 	if grades.grade(rooms, people, suite) == GradesScript.GRADE_C:
 		var travel := grades.average_stress(rooms, people, suite)
 		why |= WHY_SUITE_TRAVEL if travel >= 0 and PeopleScript.STRESS_MAX - travel < GOOD_FROM else WHY_SUITE_OTHER
-	if tower_quality(rooms, people, grades) < GOOD_FROM:
+	if tower_quality(rooms, people, grades) < line:
 		var total := 0
 		var count := 0
 		for id in rooms.room_ids():  # a finite list
@@ -299,7 +311,7 @@ static func verdict_reasons(rooms: RoomsScript, people: PeopleScript, grades: Gr
 				var travel := grades.average_stress(rooms, people, id)
 				total += PeopleScript.STRESS_MAX - travel if travel >= 0 else GradesScript.NEUTRAL_QUALITY
 				count += 1
-		why |= WHY_TOWER_TRAVEL if count > 0 and total / count < GOOD_FROM else WHY_TOWER_OTHER
+		why |= WHY_TOWER_TRAVEL if count > 0 and total / count < line else WHY_TOWER_OTHER
 	return why
 
 
