@@ -170,7 +170,7 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 		return
 	var entry: Array[int] = [GROUND_FLOOR, floors.lobby_span()[0]]  # left-edge entry, outside the tower
 	var searches_before := _searches
-	for i in people.active_indices():  # everyone else is idle with nothing to ease, for whom this minute changes nothing (#454)
+	for i in people.idle_minute(STRESS_RECOVERY_PER_MINUTE):  # idle people ease inside it; everyone else is idle with nothing to ease, for whom this minute changes nothing (#454)
 		match people.trip_state(i):
 			PeopleScript.TRIP_REQUESTED:
 				people.add_stress(i, STRESS_PER_WAIT_MINUTE)
@@ -182,7 +182,7 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 			PeopleScript.TRIP_RIDING:
 				pass  # queued for a car (stress above, at STRESS_PER_QUEUE_MINUTE) or riding one
 			_:
-				people.recover_idle(i, STRESS_RECOVERY_PER_MINUTE)
+				pass  # idle: eased inside idle_minute
 	_warm_routes(searches_before, floors, rooms, grid, people, entry)
 
 

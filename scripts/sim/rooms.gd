@@ -136,6 +136,8 @@ var links := GridScript.new()
 var lot := LotScript.new()
 ## Bumps on every change to what Routes reads: the room list, stairs, escalators, shafts and their stops (#415). Derived: not saved or hashed.
 var layout_revision: int = 0
+var _kind_lists: Dictionary = {}  ## kind_lists()'s cache.
+var _kind_lists_rev: int = -1  ## The layout_revision _kind_lists is for.
 ## Routes' cached static graph, one per staff flag (#415). Derived: not saved or hashed. Owned by Routes.
 var route_cache: Array = [null, null]
 ## Noise's per-layout cache (#416): the key it was built for and the answers. Derived: not saved or hashed. Owned by Noise.
@@ -209,6 +211,28 @@ func has_room(id: int) -> bool:
 
 ## Ids of every placed room, ascending.
 ## Cached (derived, not saved) until a room is placed or removed: callers must not mutate the result.
+## Room ids by kind (kind_of's names), each list ascending, rebuilt only when the layout changes. For the scans that
+## count rooms of a kind every few ticks (#638). Callers only read it.
+func kind_lists() -> Dictionary:
+	if _kind_lists_rev != layout_revision:
+		_kind_lists = {}
+		for id: int in room_ids():
+			var kind := kind_of(id)
+			if not _kind_lists.has(kind):
+				_kind_lists[kind] = [] as Array[int]
+			(_kind_lists[kind] as Array[int]).append(id)
+		_kind_lists_rev = layout_revision
+	return _kind_lists
+
+
+## The ids of one kind, ascending (see kind_lists).
+func ids_of_kind(kind: String) -> Array[int]:
+	var lists := kind_lists()
+	if lists.has(kind):
+		return lists[kind]
+	return [] as Array[int]
+
+
 func room_ids() -> Array[int]:
 	if not _ids_cache_valid:
 		var fresh: Array[int] = []  # a new array, so a caller iterating the old one while rooms change is unaffected
@@ -1446,14 +1470,19 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 		return BAD_CALL
 	if _queue.has(person_id):
 		return BAD_CALL
-	var result := place_call(shaft_id, floor_number, CarsScript.dir_to(floor_number, dest_floor))
-	if result == OK:
-		var entry: Array = [person_id, shaft_id, floor_number, dest_floor]
-		_queue[person_id] = entry
-		_index_entry(entry)
-		if rush_report != null:
-			rush_report.on_join(person_id, shaft_id)
-	return result
+	# Both floors are stops of the shaft, so the stop past floor_number that place_call looks for exists (the destination is
+	# one): the call is placed here without place_call's second round of stop checks (#638).
+	var dir := CarsScript.dir_to(floor_number, dest_floor)
+	var call_key := _hall_key(shaft_id, floor_number, dir)
+	if not _call_count.has(call_key):
+		_calls.append([shaft_id, floor_number, dir, -1])
+		_call_count[call_key] = 1
+	var entry: Array = [person_id, shaft_id, floor_number, dest_floor]
+	_queue[person_id] = entry
+	_index_entry(entry)
+	if rush_report != null:
+		rush_report.on_join(person_id, shaft_id)
+	return OK
 
 
 ## A person was dropped from a hall queue without boarding (#582).
