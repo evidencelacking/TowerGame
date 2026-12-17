@@ -1,4 +1,4 @@
-# Tower Game
+# SkyTower
 
 A vertical tower-building simulation: place offices, homes, shops and elevators, keep tenants
 happy, and grow the tower floor by floor. Built with Godot 4 and statically typed GDScript.
@@ -6,7 +6,7 @@ It is early work: the repo currently holds the project skeleton and workflow too
 
 ## Homage notice
 
-Tower Game is an original fan homage inspired by SimTower (1994). It is not affiliated with or
+SkyTower is an original fan homage inspired by SimTower (1994). It is not affiliated with or
 endorsed by the owners of that game. No original code, art, sound or text is used.
 
 ## Run and test

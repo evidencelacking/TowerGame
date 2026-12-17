@@ -5,7 +5,7 @@ extends RefCounted
 ## into the tower (and the sim stays one deterministic tick loop).
 ##
 ## When it looks: the goal's non-money parts (stars, a room on a floor the lobby reaches, people) are judged once a day, on the tick a day starts;
-## anything about funds (a goal's funds_over, a fail floor) is judged only on the tick a quarter starts and at the
+## anything about funds or built hotel rooms (a goal's funds_over or hotel_rooms, a fail floor) is judged only on the tick a quarter starts and at the
 ## deadline, which is a quarter start. Never every tick, never mid-quarter, so one bad week cannot lose a game.
 ## The goal wins the moment it holds; at a quarter start a held goal wins before a fail floor or the deadline can lose.
 ##
@@ -93,11 +93,11 @@ func days_left(clock: ClockScript) -> int:
 
 ## Judges the goal. Call on a tick a day starts (clock.day_started); `balance` is read for the funds parts only at a
 ## quarter start. Does nothing unless active. Returns the new status.
-func judge(clock: ClockScript, stars: int, population: int, top_floor: int, balance: int) -> int:
+func judge(clock: ClockScript, stars: int, population: int, top_floor: int, balance: int, hotel_rooms: int = 0) -> int:
 	if not is_active() or not counts:
 		return status
 	var at_boundary := clock.quarter_started
-	if _goal_met(stars, population, top_floor, balance, at_boundary):
+	if _goal_met(stars, population, top_floor, balance, at_boundary, hotel_rooms):
 		_end(WON, clock, stars, population, balance)
 	elif at_boundary:
 		if _has("fail_funds_below") and balance < int(_field("fail_funds_below")):
@@ -107,8 +107,8 @@ func judge(clock: ClockScript, stars: int, population: int, top_floor: int, bala
 	return status
 
 
-func _goal_met(stars: int, population: int, top_floor: int, balance: int, at_boundary: bool) -> bool:
-	if not (_has("stars") or _has("floor") or _has("population") or _has("funds_over")):
+func _goal_met(stars: int, population: int, top_floor: int, balance: int, at_boundary: bool, hotel_rooms: int = 0) -> bool:
+	if not (_has("stars") or _has("floor") or _has("population") or _has("funds_over") or _has("hotel_rooms")):
 		return false  # a row with no goal can only be lost
 	if _has("stars") and stars < int(_field("stars")):
 		return false
@@ -118,6 +118,9 @@ func _goal_met(stars: int, population: int, top_floor: int, balance: int, at_bou
 		return false
 	if _has("funds_over"):
 		if not at_boundary or balance <= int(_field("funds_over")):
+			return false
+	if _has("hotel_rooms"):
+		if not at_boundary or hotel_rooms < int(_field("hotel_rooms")):
 			return false
 	return true
 

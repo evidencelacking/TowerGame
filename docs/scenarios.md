@@ -9,7 +9,7 @@ shows the date, the score and "Keep playing"; a loss card offers "Keep playing f
 
 | Scenario | Start | Goal | Deadline | Limits and fail |
 |---|---|---|---|---|
-| Hotel boom | empty, $2,000,000 | 3 stars | 16 quarters (day 80) | at most 5 offices |
+| Hotel boom | empty, $2,000,000 | 2 stars and 150 built hotel rooms (single, twin, suite; judged at quarter starts) | 16 quarters (day 80) | at most 8 offices |
 | Rescue | prebuilt 2-star tower, about 470 people, -$300,000 | 3 stars | 6 quarters (day 30) | lost below -$1,000,000 at a quarter start |
 | Skyline | empty, $2,000,000 | a room on floor 60 the lobby reaches, 500 people, funds above zero | 16 quarters (day 80) | none |
 
@@ -49,3 +49,5 @@ Start was, and Rescue was started through the same pending-scenario path the but
 
 Hotel boom: the builder stalls once its ground floors fill (one-off condo sales leave nothing to fund a wing), so the
 longer deadline did not help it. Rescue: the builder wins one day inside the deadline.
+
+Hotel boom after the 2-stars-and-150-rooms retune (#583), scripted builder, seed 42: all four strategies lose on day 80 (offices and condos reach 2 stars with 441 and 387 people and no hotel room; hotels and mixed stall at 1 star, 204 and 54 people). The builder swaps offices for condos at the cap and stalls, so this is a builder limit, not proof the goal is unwinnable; the gameplay review's winning run (hotels, day 67) used a different builder setup.

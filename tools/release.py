@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds the Windows release: exports headless and zips build/TowerGame-<version>-windows.zip.
+"""Builds the Windows release: exports headless and zips build/SkyTower-<version>-windows.zip.
 
 Needs Godot's export templates for the exact Godot version installed. This script never
 downloads anything; if they are missing it says what to install and exits non-zero.
@@ -54,7 +54,7 @@ def main():
     game_version = project_version()
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
-    exe = build / "TowerGame.exe"
+    exe = build / "SkyTower.exe"
     exe.unlink(missing_ok=True)
     result = subprocess.run(
         [godot, "--headless", "--path", str(ROOT), "--export-release", PRESET, str(exe)],
@@ -65,9 +65,9 @@ def main():
         print(output[-3000:])
         print("Export failed.")
         return 1
-    archive = build / f"TowerGame-{game_version}-windows.zip"
+    archive = build / f"SkyTower-{game_version}-windows.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(exe, "TowerGame.exe")
+        z.write(exe, "SkyTower.exe")
     print(f"Built {archive} ({archive.stat().st_size // 1024} KB)")
     return 0
 

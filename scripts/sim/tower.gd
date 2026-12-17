@@ -405,6 +405,14 @@ func population() -> int:
 	return people.in_tower_count() + commerce.visitors_inside(clock.minute_of_day())
 
 
+## Built hotel rooms (single, twin and suite count one each), for the hotel_rooms scenario goal.
+func hotel_room_count() -> int:
+	var n := 0
+	for kind: String in ScenarioTable.HOTEL_KINDS:
+		n += rooms.ids_of_kind(kind).size()
+	return n
+
+
 ## The highest floor holding a room the lobby's routes reach (a scenario's floor goal, #583): a room cut off from the
 ## lobby does not count, so a spire nobody can climb is not a skyscraper. 0 for a tower with none.
 func reached_top_floor() -> int:
@@ -913,7 +921,7 @@ func _run_systems() -> void:
 	if StarRulesScript.is_check_tick(tick):
 		promote_stars()
 	if clock.day_started and scenario.is_active():  # once a day: the scenario judges its goal (#583)
-		scenario.judge(clock, stars, permanent_population(), reached_top_floor(), ledger.balance)
+		scenario.judge(clock, stars, permanent_population(), reached_top_floor(), ledger.balance, hotel_room_count())
 
 
 ## Fills the caches the daily evaluation reads, one stage on each call and only when what they read has changed since, so a
