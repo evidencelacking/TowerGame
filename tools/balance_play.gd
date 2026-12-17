@@ -72,7 +72,19 @@ var _short_kind: Dictionary = {}  ## Kinds that were short of funds, counted per
 var _last_day_end: String = ""
 
 
-## Plays `strategy` for `years` game years from `seed_value` (funds < 0: the normal starting funds). Returns {"rows": [[year, funds, people, stars, status]],
+const INCOME_KINDS: Array[int] = [Ledger.INCOME, Ledger.SALE, Ledger.HOTEL, Ledger.SHOP, Ledger.WINDFALL, Ledger.CONTRACT, Ledger.CHARGING, Ledger.SAVING]  ## Every ledger kind that is money earned.
+
+
+## Ledger amounts summed by kind from line index `first` to the end.
+func _kind_sums(first: int) -> Dictionary:
+	var sums := {}
+	for i in range(first, _t.ledger.lines.size()):
+		var line: Array = _t.ledger.lines[i]
+		sums[line[2]] = int(sums.get(line[2], 0)) + int(line[1])
+	return sums
+
+
+## Plays `strategy` for `years` game years from `seed_value` (funds < 0: the normal starting funds). Returns {"rows": [[year, funds, people, stars, status, income, net worth, spent on building]],
 ## "notes": [String], "hash": int}. status is "ok", "bankrupt" (funds below zero: the run stops there) or "stalled".
 static func play(strategy: String, years: int = YEARS, seed_value: int = SEED, funds: int = -1, max_days: int = -1) -> Dictionary:
 	var run: RefCounted = (load("res://tools/balance_play.gd") as GDScript).new()
@@ -89,8 +101,10 @@ func _setup(strategy: String, seed_value: int, funds: int) -> void:
 func _play(strategy: String, years: int, seed_value: int, funds: int, max_days: int = -1) -> Dictionary:
 	_setup(strategy, seed_value, funds)
 	var rows: Array = []
+	var built_total := 0  ## Build cost of everything bought so far (catalogue prices from the ledger's charges, no depreciation).
 	for year in range(1, years + 1):
 		var status := "ok"
+		var year_line := _t.ledger.lines.size()
 		for day in (DAYS_PER_YEAR if max_days < 0 else mini(max_days, DAYS_PER_YEAR)):
 			_build_day()
 			for _i in DAY_TICKS:
@@ -102,7 +116,13 @@ func _play(strategy: String, years: int, seed_value: int, funds: int, max_days: 
 				break
 		if status == "ok" and _quiet_days >= STALL_DAYS:
 			status = "stalled"
-		rows.append([year, _t.ledger.balance, _t.permanent_population(), _t.stars, status])
+		var year_sums := _kind_sums(year_line)
+		var year_income := 0
+		for k: int in INCOME_KINDS:
+			year_income += int(year_sums.get(k, 0))
+		var year_spent := -int(year_sums.get(Ledger.CHARGE, 0))
+		built_total += year_spent
+		rows.append([year, _t.ledger.balance, _t.permanent_population(), _t.stars, status, year_income, _t.ledger.balance + built_total, year_spent])
 		if status == "bankrupt":
 			_notes.append("bankrupt in year %d" % year)
 			break
