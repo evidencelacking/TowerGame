@@ -267,6 +267,7 @@ static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 		Msg.RUSH_REPORT: return rush_report_text(a, b)
 		Msg.FOURTH_REFUND: return "Fourth of July: the roof deck is gone, so the $%d hosting fee is paid back and the city sets off its own show" % a
 		Msg.FOURTH_TAKINGS: return "Fourth of July: the fireworks brought %d extra customers and onlookers to your shops, roofs, decks and lobby%s" % [a, " (your roof show)" if b == 1 else ""]
+		Msg.PETTY_CRIME: return "Petty crime in the tower: children with no school place are running wild"
 		Msg.ROOM_DIRTY: return "A hotel room needs cleaning"
 		Msg.PESTS_WARNING: return "A dirty hotel room will get pests soon"
 		Msg.PESTS_FOUND: return "Pests in a hotel room: demolish it to clear them"
