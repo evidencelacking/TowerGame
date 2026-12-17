@@ -1025,6 +1025,12 @@ func _demand_extras() -> Dictionary:
 	return {"day": HotelScript.night_of(clock), "population": permanent_population(), "parking_working": _parking_spaces(), "recycling_short": 1 if recycling.short() else 0, "lunch_coverage": CommerceScript.lunch_coverage(rooms, commerce), "nye_rooms": 1 if new_year.rooms_short() else 0, "nye_food": 1 if new_year.food_wanted() else 0}
 
 
+## The visible 4.5-star half step (#377, owner 2026-12-17): at 4 stars with the hospital wing serving. Derived from
+## existing state, never saved or hashed, and read by no gate (stars stays an int 1 to 5).
+func half_star() -> bool:
+	return stars == 4 and HospitalScript.wing_serving(rooms, grid)
+
+
 ## Raises stars to what the tower now earns and logs one message per star gained. Never lowers.
 ## Runs every StarRules.CHECK_EVERY ticks; public so tests can call it at any tick. The cheap
 ## population test goes first so the room scan only runs when the next star is within reach.
