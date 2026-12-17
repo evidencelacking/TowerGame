@@ -72,6 +72,10 @@ var _night: bool = false
 var _pass: int = 0
 var _prev_rows := PackedInt32Array()  ## The sim's rows of the last call: a stretch of them unchanged holds nobody to work out again.
 var _rows_valid: bool = false  ## False when the signatures were reset, so every row is looked at once more.
+var _touch_rev: int = -1  ## People.touch_rev as of the last call; another value means look at everyone.
+var _touch_at: int = 0  ## People.touch_end as of the last call.
+var _touch_buf := PackedInt32Array()
+var _incremental: bool = false  ## The last call looked only at the people the sim touched.
 var _tracked: int = 0  ## People with a mode other than MODE_NONE.
 var _moving: Dictionary = {}  ## Person index -> true, for those moving.
 var _hotel: Dictionary = {}  ## Person index -> true, for those resting in a hotel room.
@@ -222,24 +226,18 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 		_p_sig.fill(-1)
 		_rows_valid = false
 	_pass += 1
-	var rows := people.drawn_rows()
-	var row_count := rows.size() / PeopleScript.DRAWN_ROW
-	if _rows_valid and _prev_rows.size() == rows.size():  # people hardly change between ticks: skip the stretches that match
-		var span := SCAN_STRETCH * PeopleScript.DRAWN_ROW
-		for from: int in range(0, rows.size(), span):
-			var to := mini(from + span, rows.size())
-			if rows.slice(from, to) != _prev_rows.slice(from, to):
-				_scan(tower, people, rows, from, to, minute, night)
+	var touched := PackedInt32Array()  # the people the sim changed since the last call, when only they need a look (#529)
+	if _rows_valid and _touch_rev == people.touch_rev and people.touched_since(_touch_at, _touch_buf):
+		touched = _touch_buf
+		_incremental = true
 	else:
-		_scan(tower, people, rows, 0, rows.size(), minute, night)
-	_prev_rows = rows
-	_rows_valid = true
-	if _tracked != row_count:  # someone drawn last time is not any more
-		for at: int in range(0, rows.size(), PeopleScript.DRAWN_ROW):
-			_p_stamp[rows[at]] = _pass
-		for i: int in _p_mode.size():
-			if _p_mode[i] != MODE_NONE and _p_stamp[i] != _pass:
-				_drop(i)
+		_incremental = false
+	_touch_rev = people.touch_rev
+	_touch_at = people.touch_end()
+	if _incremental:
+		_scan_touched(tower, people, touched, minute, night)
+	else:
+		_scan_all(tower, people, minute, night)
 	_recheck_hotel(tower, minute)
 	_keep_suites(tower)
 	_keep_visible(area)
@@ -288,6 +286,50 @@ func figures(tower: Object, area: Rect2 = Rect2()) -> Array[Dictionary]:
 	return out
 
 
+## Works out everyone from the sim's rows: those whose signature differs from the last call's (#451).
+func _scan_all(tower: Object, people: PeopleScript, minute: int, night: bool) -> void:
+	var rows := people.drawn_rows()
+	var row_count := rows.size() / PeopleScript.DRAWN_ROW
+	if _rows_valid and _prev_rows.size() == rows.size():  # people hardly change between ticks: skip the stretches that match
+		var span := SCAN_STRETCH * PeopleScript.DRAWN_ROW
+		for from: int in range(0, rows.size(), span):
+			var to := mini(from + span, rows.size())
+			if rows.slice(from, to) != _prev_rows.slice(from, to):
+				_scan(tower, people, rows, from, to, minute, night)
+	else:
+		_scan(tower, people, rows, 0, rows.size(), minute, night)
+	_prev_rows = rows
+	_rows_valid = true
+	if _tracked != row_count:  # someone drawn last time is not any more
+		for at: int in range(0, rows.size(), PeopleScript.DRAWN_ROW):
+			_p_stamp[rows[at]] = _pass
+		for i: int in _p_mode.size():
+			if _p_mode[i] != MODE_NONE and _p_stamp[i] != _pass:
+				_drop(i)
+
+
+## Works out only the people the sim says it changed since the last call (#529): every writer of what is drawn marks them, so
+## the rest keep what they had. The result is the same as _scan_all's (tests/test_people_view.gd compares them).
+func _scan_touched(tower: Object, people: PeopleScript, touched: PackedInt32Array, minute: int, night: bool) -> void:
+	_prev_rows = PackedInt32Array()  # no longer the last call's rows
+	for i: int in touched:
+		var state := people.trip_state(i)
+		var room := people.location_of(i)
+		if room == PeopleScript.NONE and state == PeopleScript.TRIP_IDLE:  # not drawn
+			if _p_mode[i] != MODE_NONE:
+				_drop(i)
+			continue
+		var work := people.work_of(i)
+		var goal := people.goal_of(i)
+		var stress := people.stress_of(i)
+		var band := 2 if stress > PeopleScript.ANGRY_OVER else (1 if stress >= PeopleScript.UNEASY_FROM else 0)
+		var sig := ((((((room + 1) << 24 | (work + 1)) << 4 | (goal + 1)) << 2) | state) << 2) | band
+		if _p_sig[i] == sig:
+			continue
+		_p_sig[i] = sig
+		_apply(tower, people, i, people.id_at(i), state, room, work, goal, band, minute, night)
+
+
 ## Works out those of rows from..to (a multiple of DRAWN_ROW) whose signature differs from the last call's.
 func _scan(tower: Object, people: PeopleScript, rows: PackedInt32Array, from: int, to: int, minute: int, night: bool) -> void:
 	for at: int in range(from, to, PeopleScript.DRAWN_ROW):
@@ -298,7 +340,7 @@ func _scan(tower: Object, people: PeopleScript, rows: PackedInt32Array, from: in
 		if _p_sig[i] == sig:
 			continue
 		_p_sig[i] = sig
-		_apply(tower, people, rows, at, band, minute, night)
+		_apply(tower, people, i, rows[at + 1], rows[at + 2], rows[at + 3], rows[at + 4], rows[at + 5], band, minute, night)
 
 
 ## Sizes the per-person arrays to the head count. People added at the end (the ids and the count grew
@@ -377,12 +419,9 @@ func _reset_people() -> void:
 	_suite_tenants = -1
 
 
-## Works out the person at rows[at], whose state, rooms, goal or mood band differ from the last call: where
+## Works out person i, whose state, rooms, goal or mood band differ from the last call: where
 ## they are kept now (moving, resting on a room's list, or nowhere).
-func _apply(tower: Object, people: PeopleScript, rows: PackedInt32Array, at: int, band: int, minute: int, night: bool) -> void:
-	var i := rows[at]
-	var id := rows[at + 1]
-	var state := rows[at + 2]
+func _apply(tower: Object, people: PeopleScript, i: int, id: int, state: int, room: int, work: int, goal: int, band: int, minute: int, night: bool) -> void:
 	match _p_mode[i]:
 		MODE_NONE:
 			_tracked += 1
@@ -403,8 +442,6 @@ func _apply(tower: Object, people: PeopleScript, rows: PackedInt32Array, at: int
 		_p_mode[i] = MODE_MOVING
 		_moving[i] = true
 		return
-	var room := rows[at + 3]
-	var work := rows[at + 4]
 	if _p_room[i] != room or _p_work[i] != work:
 		var changed := _seen_of(id)
 		if changed.room != room or changed.work != work:
@@ -419,7 +456,6 @@ func _apply(tower: Object, people: PeopleScript, rows: PackedInt32Array, at: int
 		return
 	var seen := _seen_of(id)
 	var staying: bool = valid == 2 and tower.hotel.state_of(room) == HotelScript.STAYING
-	var goal := rows[at + 5]
 	var works_here := work == room
 	var waiting := state == PeopleScript.TRIP_REQUESTED
 	_p_base[i] = ((goal + 1) * 2 + int(works_here)) * 2 + int(waiting)
