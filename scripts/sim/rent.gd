@@ -42,6 +42,7 @@ const BAD_LEVEL := 4  ## Not 0 to 3.
 
 var _rooms: RoomsScript  ## For the grade modifier. Not a back-reference to Tower: that would be a leak cycle.
 var _levels: Dictionary = {}  ## Room id -> level, only for rooms set to a non-default level.
+var revision: int = 0  ## Bumped whenever a level changes, so a cache of grade modifiers knows to refresh (derived, not saved).
 
 
 func _init(rooms: RoomsScript = null) -> void:
@@ -94,12 +95,14 @@ func set_rent(rooms: RoomsScript, room: int, level: int) -> int:
 		_levels.erase(room)
 	else:
 		_levels[room] = level
+	revision += 1
 	return OK
 
 
 ## Forgets a room's level (it was bulldozed or replaced).
 func remove_room(room: int) -> void:
 	_levels.erase(room)
+	revision += 1
 
 
 ## One day's share of a quarterly rent (#261): a fifth each day (Clock.DAYS_PER_QUARTER), and the last day of the quarter
@@ -152,6 +155,7 @@ static func valid_ints(ints: Array) -> bool:
 
 
 func load_ints(ints: Array) -> void:
+	revision += 1
 	_levels.clear()
 	for k in range(1, ints.size(), 2):
 		_levels[ints[k]] = ints[k + 1]

@@ -144,6 +144,7 @@ const EVENTS_AT := 8  ## festival.tick's search for a place to open its card (#4
 const PARADE_AT := 0  ## parade.tick's retry for room to open its card (#542).
 const FOURTH_AT := 1  ## fourth.tick's retry for room to open its card (#552).
 const NEW_YEAR_AT := 9  ## new_year.tick's scan of the hotel for rooms still dirty on New Year's Day (#541).
+const WARM_AT := 9  ## warm_layout_caches: one of the evaluation's layout caches a slow tick, after the layout changes (#455).
 
 var tick: int = 0
 ## The lot (#621, Lot): the tower's width and top floor, fixed when the tower is built and saved with it. Grid, floors and
@@ -171,6 +172,8 @@ var trips := TripsScript.new()
 var grades := GradesScript.new()
 ## Rest-period evaluation: A brings a friend, C leaves (see Evaluation). Saved: red-day counts.
 var evaluation := EvaluationScript.new()
+var _warm_stage: int = 0  ## Which cache warm_layout_caches fills next. Not saved.
+var _warm_keys: Array[Array] = [[], [], []]  ## The key each stage last filled for.
 ## Complaints from C rooms lower nearby tenants (see WordOfMouth). Derived from grades, so not saved.
 var word_of_mouth := WordOfMouthScript.new()
 ## Rent level per room and quarterly rent collection (see Rent). Saved: the non-default levels.
@@ -308,6 +311,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	complaints.clock = clock
 	complaints.commerce = commerce
 	complaints.new_year = new_year
+	grades.modifier_key = complaints.modifier_key
 	hotel.pests = pests
 	hotel.new_year = new_year
 	hotel.reserved_room = vip.reserved_suite
@@ -858,6 +862,8 @@ func _run_systems() -> void:
 		housekeeping.tick(clock, floors, grid, SLOW_EVERY)
 	if _slow_due(RECYCLING_AT):
 		recycling.tick(clock, population())
+	if _slow_due(WARM_AT):
+		warm_layout_caches()
 	if clock.day_started:  # rent comes in daily (#261); the quarter's last day pays the remainder
 		districts.rebuild(grid, rooms)  # a district lifts rent, so it is found first, and today's news is posted (#295)
 		districts.announce(messages, tick)
@@ -890,6 +896,7 @@ func _run_systems() -> void:
 	events.tick(clock, stars, tick)
 	fire.tick(clock, events, grid, people, messages, tick)
 	threat.tick(events, grid, messages, tick)
+	mood.settle(false)  # the merge of the last shock, left to this tick (#459)
 	if _slow_due(MOOD_AT) or fire.started or threat.started:  # when an event starts, then refreshed on the cadence (#459)
 		if not fire.burning_rooms().is_empty():
 			mood.note_event(MoodScript.FIRE_SHOCK, people)
@@ -906,6 +913,23 @@ func _run_systems() -> void:
 		promote_stars()
 	if clock.day_started and scenario.is_active():  # once a day: the scenario judges its goal (#583)
 		scenario.judge(clock, stars, permanent_population(), reached_top_floor(), ledger.balance)
+
+
+## Fills the caches the daily evaluation reads, one stage on each call and only when what they read has changed since, so a
+## change to the tower is paid for over a few slow ticks and not all on the evaluation's first tick (#455). Derived data
+## only: changes no result, and the evaluation's own step 0 still fills what is missing.
+func warm_layout_caches() -> void:
+	var key := complaints.modifier_key()
+	if _warm_keys[_warm_stage] != key:
+		_warm_keys[_warm_stage] = key
+		match _warm_stage:
+			0:
+				complaints.warm()
+			1:
+				mood.warm(rooms, grid)
+			2:
+				grades.warm_modifiers(rooms)
+	_warm_stage = (_warm_stage + 1) % 3
 
 
 ## True on this tick for a slow system with the given offset (see SLOW_EVERY).
@@ -1033,6 +1057,8 @@ func evaluate_step(k: int) -> void:
 			districts.rebuild(grid, rooms)  # the mood step after it reads the districts as they stand now (#295)
 			complaints.warm()
 			word_of_mouth.warm()
+			mood.warm(rooms, grid)
+			grades.warm_modifiers(rooms)
 		1:
 			parcels.refresh(rooms, grid, people)  # who the parcel rooms serve now, for the mood term (#606)
 			mood.update(rooms, grid, floors, grades, people)

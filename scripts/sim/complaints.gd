@@ -86,6 +86,15 @@ func attach(grades: GradesScript, rooms: RoomsScript, grid: GridScript, people: 
 	grades.add_modifier(new_year_stress)
 
 
+## What the grade modifiers above read besides the room, as ints: the same key means the same stress for every room, so Grades
+## may keep each room's total across evaluations (#455). Anything a modifier reads must be in it.
+func modifier_key() -> Array[int]:
+	var vacancies: int = commerce.vacancy_revision if commerce != null else 0
+	var weekend := 1 if clock != null and clock.is_weekend() else 0
+	var penalty := 1 if new_year != null and new_year.penalty_active() else 0
+	return [_grid.get_instance_id(), _grid.revision, _rooms.get_instance_id(), _rooms.layout_revision, _rent.get_instance_id(), _rent.revision, vacancies, weekend, penalty]
+
+
 ## Extra stress for a room from noise (the Grades modifier).
 func noise_stress(room: int) -> int:
 	return NoiseScript.stress_for(NoiseScript.noise_at(_grid, _rooms, room))

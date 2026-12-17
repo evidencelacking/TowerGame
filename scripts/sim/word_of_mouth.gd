@@ -70,21 +70,31 @@ func stress_for(room: int) -> int:
 ## is memoised in the tables) and each room only looks at the few on the floors beside it. Capped at
 ## MAX_COMPLAINERS as the loop is. The caller holds _busy.
 func _batch_complainers(batch: EvalTablesScript, room: int, here: Array[int]) -> int:
-	_ensure_index()
 	if not batch.source_c_ready:
+		_ensure_index()  # only the build reads the floor index
 		batch.source_c.clear()
+		batch.source_runs.clear()
 		for f: int in _by_floor:
 			for other: int in _by_floor[f]:
 				if _source_grade(other) == GradesScript.GRADE_C:
 					if not batch.source_c.has(f):
 						batch.source_c[f] = [] as Array[int]
 					batch.source_c[f].append(other)
+					batch.source_runs[other] = _grid.run_of(other)  # read once, not for every room that looks
 		batch.source_c_ready = true
+	var by_floor: Dictionary = batch.source_c
+	if by_floor.is_empty():
+		return 0
+	var runs: Dictionary = batch.source_runs
 	var complainers := 0
-	for f in range(here[0] - NEIGHBOUR_FLOORS, here[0] + NEIGHBOUR_FLOORS + 1):
-		for other: int in batch.source_c.get(f, [] as Array[int]):
-			if other != room and _near(here, _grid.run_of(other)):
-				complainers += 1
+	var f := here[0] - NEIGHBOUR_FLOORS
+	var top := here[0] + NEIGHBOUR_FLOORS
+	while f <= top:
+		if by_floor.has(f):
+			for other: int in by_floor[f]:
+				if other != room and _near(here, runs[other]):
+					complainers += 1
+		f += 1
 	return mini(complainers, MAX_COMPLAINERS)
 
 

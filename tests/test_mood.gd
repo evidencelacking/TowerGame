@@ -178,3 +178,25 @@ static func run(check: Callable) -> void:
 	var lines := "\n".join(PersonInfo.lines_for(info))
 	check.call(info["mood"] == w.people.mood_of(0) and lines.contains("Mood: %d" % info["mood"]), "mood: the person window shows the mood")
 	check.call(not (info["mood_reasons"] as Array).is_empty() and lines.contains(MoodScript.REASON_NAMES[info["mood_reasons"][0][0]]), "mood: the person window names the top reason")
+
+	# The merge of a later shock is left to settle (#459): the list and its keys come out as if every shock were merged at once,
+	# whenever and however much of it a tick settled, and the keys serve the view before anyone settles.
+	var late := TestEvaluation._pair("condo")
+	var people_n: int = late.people.count()
+	var eager: Array[int] = []
+	for i in people_n:
+		late.people._data[PeopleScript.FIELDS * i + PeopleScript._LOCATION] = PeopleScript.NONE
+		late.people._data[PeopleScript.FIELDS * i + PeopleScript._TRIP] = PeopleScript.TRIP_IDLE
+	late.people._data[PeopleScript.FIELDS * 0 + PeopleScript._LOCATION] = late.people.home_of(0)
+	late.mood.note_event(MoodScript.FIRE_SHOCK, late.people)
+	eager.append(late.people.id_at(0))
+	late.mood.settle(false)  # a tick's share only
+	for i in people_n:
+		late.people._data[PeopleScript.FIELDS * i + PeopleScript._LOCATION] = late.people.home_of(i) if i > 0 else PeopleScript.NONE
+		late.people._data[PeopleScript.FIELDS * i + PeopleScript._TRIP] = PeopleScript.TRIP_IDLE
+	late.mood.note_event(MoodScript.FIRE_SHOCK, late.people)  # the second shock sees person 0 outside and the rest in
+	for i in range(1, people_n):
+		eager.append(late.people.id_at(i))
+	check.call(late.mood.state_ints() == ([MoodScript.FIRE_SHOCK, eager.size()] as Array[int]) + eager, "mood: a later shock merges to the same list as shocks merged at once")
+	late.mood.note_event(MoodScript.FIRE_SHOCK, late.people)
+	check.call(late.mood._shocked_has(late.people.id_at(0), null) and late.mood.state_ints().size() == 2 + eager.size(), "mood: a repeated shock adds no one twice")
