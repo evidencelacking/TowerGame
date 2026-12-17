@@ -35,6 +35,10 @@ var base_stress: Dictionary = {}
 ## Floor -> the rooms on it whose source grade is C, valid when source_c_ready (word of mouth, #452).
 var source_c: Dictionary = {}
 var source_c_ready: bool = false
+## Room id -> its run, for the rooms in source_c (read once when source_c is built).
+var source_runs: Dictionary = {}
+## True once Grades has checked its kept modifier totals against the layout key for this batch (#455).
+var modifiers_checked: bool = false
 ## Ids of the people shocked by an event since the last evaluation (empty when there was none).
 var shocked: Dictionary = {}
 ## The days in a row a mood must be low for notice (as given to build).
@@ -72,6 +76,7 @@ static func build(rooms: RoomsScript, grid: GridScript, people: PeopleScript, gr
 	w_n.resize(size)
 	h_stress.resize(size)
 	h_n.resize(size)
+	var trips: Dictionary = grades_of.tripped_set()  # one dictionary read per person, not a call and then the read
 	b = 0
 	while b < n:
 		var work := int(rows[b + 2])
@@ -87,7 +92,7 @@ static func build(rooms: RoomsScript, grid: GridScript, people: PeopleScript, gr
 			mood_sum[home] += mood
 			mood_count[home] += 1
 			low_flag[home] |= low
-		if grades_of.tripped(int(rows[b])):
+		if trips.has(rows[b]):
 			var stress := int(rows[b + 3])
 			if work != PeopleScript.NONE:
 				w_stress[work] += stress

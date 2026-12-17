@@ -78,6 +78,8 @@ const HOSPITAL_REACH := 6  ## Floors within which a hospital room finds the room
 ## are appended last. Loaded once, on first use.
 ## User mods (#627) append their kinds after the built-ins, in mod-name order, so no built-in index ever moves.
 static var IDS: Array[String] = Data.ids().duplicate()
+## base_kind of every id in IDS, by index, so Rooms.kind_of is one array read (#455). Rebuilt with IDS.
+static var BASES: Array[String] = IDS.duplicate()
 static var _builtin_count: int = IDS.size()
 
 ## The sold homes (#369): the standard condo and the two sizes added after it. Anything that treats a condo
@@ -117,6 +119,7 @@ static func apply_mods(mod_names: Array[String], rows: Dictionary, new_kinds: Ar
 	_behaves = behaves.duplicate()
 	_mod_display = display.duplicate()
 	_fingerprint = fingerprint
+	_rebuild_bases()
 
 
 ## Back to the built-in catalogue.
@@ -128,6 +131,13 @@ static func reset() -> void:
 	_behaves = {}
 	_mod_display = {}
 	_fingerprint = 0
+	_rebuild_bases()
+
+
+static func _rebuild_bases() -> void:
+	BASES.clear()
+	for id in IDS:
+		BASES.append(base_kind(id))
 
 
 ## Names of the mods the active catalogue was built from; empty for the built-in one.

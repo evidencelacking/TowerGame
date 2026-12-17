@@ -67,17 +67,54 @@ var parcels: RefCounted = null
 var step_pct: int = 100  ## Difficulty (#380): percent of STEP. Set by Tower, not saved.
 ## Ids of the people who were inside the tower while an event was on since the last evaluation. Saved.
 var _shocked: Array[int] = []
-## The same ids as keys, so membership is one lookup (#448). Derived: rebuilt on load, cleared with the array.
+## The same ids as keys, so membership is one lookup (#448). Derived: rebuilt on load, cleared with the array. It
+## holds the first _set_n ids of _shocked (settle() makes the rest).
 var _shocked_set: Dictionary = {}
+var _set_n: int = 0
+## Who was inside at a shock after the first, not yet merged into _shocked. A shock only reads who is inside on its own
+## tick; the merge (a lookup per person) is left to settle(), which every reader of _shocked runs first, so the tick of
+## a fire's shock does not also pay for it (#459). Derived: always empty when saved, cleared with the array.
+var _pending: Array[int] = []
+var _pending_at: int = 0  ## How many of _pending are merged already.
+const SETTLE_CHUNK := 250  ## Most ids a tick's settle() handles; a reader's settle(true) takes the rest.
 
 
 ## Records an event shock (the larger of today's shocks counts) against everyone inside the tower now.
 func note_event(amount: int, people: PeopleScript) -> void:
 	shock = maxi(shock, amount)
-	for id in people.inside_ids():
+	settle(true)
+	var inside := people.inside_ids()
+	if _shocked.is_empty():  # the first shock of a spell: everyone inside is new (ids are unique), so the list is taken whole
+		_shocked = inside
+	else:
+		_pending = inside
+
+
+## Makes _shocked_set and _shocked what they would be had every shock been merged on its own tick. Tower runs it every
+## tick for a limited number of ids (all = false), so a shock's merge is spread over the ticks after it and returns at
+## once when there is nothing to do; everything that reads the list or the keys runs it first with all = true, so
+## no result changes.
+func settle(all: bool = true) -> void:
+	var budget := 1 << 30 if all else SETTLE_CHUNK
+	var n := _shocked.size()
+	while _set_n < n and budget > 0:
+		_shocked_set[_shocked[_set_n]] = true
+		_set_n += 1
+		budget -= 1
+	if _set_n < n:
+		return
+	var m := _pending.size()
+	while _pending_at < m and budget > 0:
+		var id := _pending[_pending_at]
+		_pending_at += 1
+		budget -= 1
 		if not _shocked_set.has(id):
 			_shocked_set[id] = true
 			_shocked.append(id)
+			_set_n += 1
+	if _pending_at >= m and m > 0:
+		_pending = []
+		_pending_at = 0
 
 
 ## The room whose conditions a person lives in: where they work, else where they live.
@@ -144,8 +181,88 @@ func _room_terms(rooms: RoomsScript, grid: GridScript, grades: GradesScript, peo
 	return found
 
 
+## What the layout alone gives a room's people, summed (#455): the noise, renting and neighbour terms of _room_terms, and the
+## floor its run is on (_NO_FLOOR when it has none). They read only the room's kind and run, the noise levels and the
+## rooms that are a source (tables.others), so they are kept per room while the grid, the room list and those sources stay
+## as they are, and every evaluation after the first on a layout skips them.
+const _NO_FLOOR := -1099511627776
+const _NOT_A_ROOM := -2199023255552
+var _static_key: Array[int] = []
+var _static_others: Array = []
+var _static_sums: Dictionary = {}  ## Room id -> that sum.
+var _static_floors: Dictionary = {}  ## Room id -> floor of its run, or _NO_FLOOR.
+
+
+func _keep_static(rooms: RoomsScript, grid: GridScript, others: Array) -> void:
+	var key: Array[int] = [grid.get_instance_id(), grid.revision, rooms.get_instance_id(), rooms.layout_revision]
+	if key != _static_key or others != _static_others:
+		_static_key = key
+		_static_others = others
+		_static_sums = {}
+		_static_floors = {}
+
+
+## Fills the kept layout terms for every room ahead of the evaluation's mood step (Tower.evaluate_step 0), so the first
+## evaluation after the layout changes does not pay for them on top of its own work. Changes no result.
+func warm(rooms: RoomsScript, grid: GridScript) -> void:
+	var others := SynergyScript.others_of(grid, rooms)
+	_keep_static(rooms, grid, others)
+	for room in rooms.room_ids():
+		_static_entry(rooms, grid, room, others)
+
+
+func _static_entry(rooms: RoomsScript, grid: GridScript, room: int, others: Array) -> void:
+	if _static_sums.has(room):
+		return
+	var kind := rooms.kind_of(room)
+	var kept := 0
+	var floor_number := _NO_FLOOR
+	if kind != "":
+		kept -= mini(NoiseScript.noise_at(grid, rooms, room) * NOISE_PER_LEVEL, NOISE_MAX)
+		var run := grid.run_of(room)
+		if kind == "apartment":
+			kept -= RENTER_PENALTY
+		if not run.is_empty():
+			floor_number = run[0]
+			kept += SynergyScript.mood_delta("condo" if CatalogueScript.is_rental(kind) else kind, run, others)
+			if kind == "assisted" and not SynergyScript.has_care(run, others):
+				kept -= CARE_PENALTY
+	else:
+		floor_number = _NOT_A_ROOM  # not a room: no terms at all
+	_static_sums[room] = kept
+	_static_floors[room] = floor_number
+
+
+## The sum of _room_terms' changes for a room (the same ints, added in a different order), without building the list.
+func _room_sum(rooms: RoomsScript, grid: GridScript, grades: GradesScript, people: PeopleScript, counts: Dictionary, room: int, tables: EvalTablesScript) -> int:
+	if room == PeopleScript.NONE:
+		return 0
+	_static_entry(rooms, grid, room, tables.others)
+	var floor_number: int = _static_floors[room]
+	if floor_number == _NOT_A_ROOM:
+		return 0
+	var sum: int = _static_sums[room]
+	var grade := grades.grade(rooms, people, room)
+	if grade == GradesScript.GRADE_A:
+		sum += GRADE_A_BONUS
+	elif grade == GradesScript.GRADE_C:
+		sum -= GRADE_C_PENALTY
+	if floor_number != _NO_FLOOR:
+		if parcels != null and parcels.is_served(room):
+			sum += parcels.MOOD_BONUS
+		if districts != null and districts.has_room(room):
+			sum += districts.mood_bonus(room)
+		var over: int = counts.get(floor_number, 0) - CROWD_FREE
+		if over > 0:
+			sum -= mini(over / CROWD_STEP * CROWD_PER_STEP, CROWD_MAX)
+	return sum
+
+
 func _shocked_has(id: int, tables: EvalTablesScript) -> bool:
-	return tables.shocked.has(id) if tables != null else _shocked_set.has(id)
+	if tables != null:
+		return tables.shocked.has(id)
+	settle()
+	return _shocked_set.has(id)
 
 
 ## The factors on person i as [reason, change] pairs (changes are not zero), worst first.
@@ -183,9 +300,11 @@ func update(rooms: RoomsScript, grid: GridScript, floors: FloorsScript, grades: 
 	var rows := people.eval_rows()  # one copy for the counts, the tables and the loop below: nothing changes a person until the loop
 	var counts := floor_counts(people, grid, floors, rows)
 	var tables := EvalTablesScript.build(rooms, grid, people, grades, leave_days, rows)
+	settle()
 	for id in _shocked:
 		tables.shocked[id] = true
 	grades.batch = tables
+	_keep_static(rooms, grid, tables.others)
 	var recovery := SynergyScript.recovery_bonus(tables.others)  # clinics: moods rise faster
 	# The same sum target() gives, from one packed pass over the people (#452): the room's terms add up once per room.
 	var stride := PeopleScript.EVAL_ROW
@@ -199,10 +318,7 @@ func update(rooms: RoomsScript, grid: GridScript, floors: FloorsScript, grades: 
 		var work := rows[b + 2]
 		var room: int = work if work != PeopleScript.NONE else rows[b + 1]
 		if not room_sums.has(room):
-			var sum := 0
-			for factor in _room_terms(rooms, grid, grades, people, counts, room, tables):
-				sum += factor[1]
-			room_sums[room] = sum
+			room_sums[room] = _room_sum(rooms, grid, grades, people, counts, room, tables)
 		var total: int = BASE - mini(int(rows[b + 3]) * TRAVEL_MAX / PeopleScript.STRESS_MAX, TRAVEL_MAX) + int(room_sums[room])
 		if event and tables.shocked.has(rows[b]):
 			total -= shock
@@ -216,6 +332,9 @@ func update(rooms: RoomsScript, grid: GridScript, floors: FloorsScript, grades: 
 	shock = 0
 	_shocked.clear()
 	_shocked_set.clear()
+	_set_n = 0
+	_pending = []
+	_pending_at = 0
 
 
 ## Average mood of the people who work or live in a room, or -1 if there are none. tables (EvalTables,
@@ -243,6 +362,7 @@ static func gave_notice(people: PeopleScript, room: int, tables: EvalTablesScrip
 
 
 func state_ints() -> Array[int]:
+	settle()
 	var ints: Array[int] = [shock, _shocked.size()]
 	ints.append_array(_shocked)
 	return ints
@@ -259,6 +379,9 @@ func load_ints(ints: Array) -> void:
 	shock = ints[0]
 	_shocked.clear()
 	_shocked_set.clear()
+	_pending = []
+	_pending_at = 0
 	for k in range(2, ints.size()):
 		_shocked.append(ints[k])
 		_shocked_set[ints[k]] = true
+	_set_n = _shocked.size()

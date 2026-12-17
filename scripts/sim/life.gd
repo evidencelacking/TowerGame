@@ -19,6 +19,7 @@ extends RefCounted
 ## so tests can force them. All unverified and tunable.
 
 const NamesScript := preload("res://scripts/sim/names.gd")
+const SimRngScript := preload("res://scripts/sim/sim_rng.gd")
 const ApartmentsScript := preload("res://scripts/sim/apartments.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
@@ -198,18 +199,25 @@ static func _set_of(ids: Array[int]) -> Dictionary:
 	return found
 
 
-## Same answer as age_band, read from a set of the children.
-func _age_band_in(kids: Dictionary, t: Object, id: int) -> int:
-	if kids.has(id):
-		return NamesScript.BAND_YOUNG
+## Gets the band cache ready for this seed and returns the seed: the cache is only good for one seed, and is kept small. The
+## daily passes call it once, then _band for each person (a pure function of the seed and id, so when the cache is cleared
+## cannot change an answer).
+func _bands_for(t: Object) -> int:
 	var seed_value: int = t.names.name_seed
-	if seed_value != _bands_seed or _bands.size() > BANDS_MAX:  # the cache is only good for one seed, and is kept small
+	if seed_value != _bands_seed or _bands.size() > BANDS_MAX:
 		_bands.clear()
 		_bands_seed = seed_value
-	if _bands.has(id):
-		return _bands[id]
-	var band := NamesScript.age_band(seed_value, id)
-	_bands[id] = band
+	return seed_value
+
+
+## Same answer as age_band, read from a set of the children.
+func _band(kids: Dictionary, seed_value: int, id: int) -> int:
+	if kids.has(id):
+		return NamesScript.BAND_YOUNG
+	var band: int = _bands.get(id, -1)
+	if band < 0:
+		band = NamesScript.age_band(seed_value, id)
+		_bands[id] = band
 	return band
 
 
@@ -217,17 +225,19 @@ func couple_up(t: Object) -> void:
 	var by_room := {}  # room -> ids of uncoupled adults, in id order
 	var kids := _set_of(_kids)
 	var coupled := _set_of(_couples)
+	var seed_value := _bands_for(t)
 	var rows: PackedInt64Array = t.people.eval_rows()  # one packed pass, and the kind test once per room (#452)
 	var eligible := {}  # room -> true when its people may couple
 	var b := 0
-	while b < rows.size():
-		var work := int(rows[b + 2])
-		var room := work if work != PeopleScript.NONE else int(rows[b + 1])
+	var n := rows.size()
+	while b < n:
+		var work := rows[b + 2]
+		var room: int = work if work != PeopleScript.NONE else rows[b + 1]
 		if not eligible.has(room):
 			var kind: String = t.rooms.kind_of(room) if room != PeopleScript.NONE else ""
 			eligible[room] = kind == "office" or CatalogueScript.is_condo(kind)
-		var id := int(rows[b])
-		if eligible[room] and not coupled.has(id) and _age_band_in(kids, t, id) == NamesScript.BAND_ADULT:
+		var id := rows[b]
+		if eligible[room] and not coupled.has(id) and _band(kids, seed_value, id) == NamesScript.BAND_ADULT:
 			if not by_room.has(room):
 				by_room[room] = [] as Array[int]
 			by_room[room].append(id)
@@ -309,17 +319,20 @@ func promote(t: Object) -> void:
 	var chosen: Array[int] = []
 	var kids := _set_of(_kids)
 	var promoted := _set_of(_promoted)
+	var seed_value := _bands_for(t)
+	var rng: SimRngScript = t.rng
 	var rows: PackedInt64Array = t.people.eval_rows()
 	var offices := {}  # room -> true for an office
 	var b := 0
-	while b < rows.size():
-		var work := int(rows[b + 2])
+	var n := rows.size()
+	while b < n:
+		var work := rows[b + 2]
 		if work != PeopleScript.NONE:
 			if not offices.has(work):
 				offices[work] = t.rooms.kind_of(work) == "office"
-			var id := int(rows[b])
-			if offices[work] and _age_band_in(kids, t, id) == NamesScript.BAND_ADULT and not promoted.has(id):
-				if t.rng.next_below(100) < promotion_percent:
+			var id := rows[b]
+			if offices[work] and _band(kids, seed_value, id) == NamesScript.BAND_ADULT and not promoted.has(id):
+				if rng.next_below(100) < promotion_percent:
 					chosen.append(id)
 		b += PeopleScript.EVAL_ROW
 	for id in chosen:
@@ -332,17 +345,20 @@ func promote(t: Object) -> void:
 func retire(t: Object) -> void:
 	var chosen: Array[int] = []
 	var kids := _set_of(_kids)
+	var seed_value := _bands_for(t)
+	var rng: SimRngScript = t.rng
 	var rows: PackedInt64Array = t.people.eval_rows()
 	var offices := {}
 	var b := 0
-	while b < rows.size():
-		var work := int(rows[b + 2])
+	var n := rows.size()
+	while b < n:
+		var work := rows[b + 2]
 		if work != PeopleScript.NONE:
 			if not offices.has(work):
 				offices[work] = t.rooms.kind_of(work) == "office"
-			if offices[work] and _age_band_in(kids, t, int(rows[b])) == NamesScript.BAND_SENIOR:
-				if t.rng.next_below(100000) < retire_per_100000:
-					chosen.append(int(rows[b]))
+			if offices[work] and _band(kids, seed_value, rows[b]) == NamesScript.BAND_SENIOR:
+				if rng.next_below(100000) < retire_per_100000:
+					chosen.append(rows[b])
 		b += PeopleScript.EVAL_ROW
 	for id in chosen:
 		var i: int = t.people.index_of(id)

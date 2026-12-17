@@ -73,6 +73,9 @@ static func step(t: Tower, mark: Callable) -> void:
 	if t._slow_due(Tower.RECYCLING_AT):
 		t.recycling.tick(t.clock, t.population())
 	mark.call("recycling")
+	if t._slow_due(Tower.WARM_AT):
+		t.warm_layout_caches()
+	mark.call("warm layout caches")
 	if t.clock.day_started:
 		t.districts.rebuild(t.grid, t.rooms)
 		t.districts.announce(t.messages, t.tick)
@@ -114,6 +117,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.fire.tick(t.clock, t.events, t.grid, t.people, t.messages, t.tick)
 	t.threat.tick(t.events, t.grid, t.messages, t.tick)
 	mark.call("events/fire/threat")
+	t.mood.settle(false)
 	if t._slow_due(Tower.MOOD_AT) or t.fire.started or t.threat.started:
 		if not t.fire.burning_rooms().is_empty():
 			t.mood.note_event(MoodScript.FIRE_SHOCK, t.people)
@@ -130,6 +134,8 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.districts.rebuild(t.grid, t.rooms)
 		t.complaints.warm()
 		t.word_of_mouth.warm()
+		t.mood.warm(t.rooms, t.grid)
+		t.grades.warm_modifiers(t.rooms)
 		mark.call("eval 0: warm caches")
 	elif eval_step == 1:
 		t.parcels.refresh(t.rooms, t.grid, t.people)

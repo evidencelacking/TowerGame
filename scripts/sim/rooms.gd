@@ -259,9 +259,10 @@ func _erase_kind(id: int) -> void:
 ## The kind whose sim rules a placed room follows ("office", "condo"), or "" if id is not a room. For a built-in room
 ## that is its catalogue id; for a mod kind (#627) it is its behaves_like kind, so every rule keyed on a kind name applies.
 func kind_of(id: int) -> String:
-	if not _kind_of.has(id):
+	var index: int = _kind_of.get(id, -1)
+	if index < 0:
 		return ""
-	return CatalogueScript.base_kind(CatalogueScript.IDS[_kind_of[id]])
+	return CatalogueScript.BASES[index]
 
 
 ## The catalogue id a room was built as. The same as kind_of except for a mod kind (#627): read its own numbers

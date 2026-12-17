@@ -44,6 +44,12 @@ var _order: Array[int] = []  ## The same ids in the order first seen, for saving
 var _modifiers: Array[Callable] = []
 ## Modifiers that read other rooms' grades (word of mouth): applied after the rest, which a batch memoises per room.
 var _late_modifiers: Array[Callable] = []
+## Gives the ints every non-late modifier reads besides the room (Complaints.modifier_key), or is not valid. While valid, a
+## batch keeps each room's modifier total for as long as the key is the same (#455). add_modifier turns it off, since the
+## key can not speak for a modifier it does not know.
+var modifier_key: Callable = Callable()
+var _kept_key: Array[int] = []
+var _kept_sums: Dictionary = {}  ## Room id -> the sum of the non-late modifiers, for _kept_key.
 ## While set (a mood update or an evaluation is running), average_stress reads these tables instead of scanning everyone (#416).
 var batch: EvalTablesScript = null
 
@@ -51,6 +57,11 @@ var batch: EvalTablesScript = null
 ## True once the person has made a trip.
 func tripped(id: int) -> bool:
 	return _tripped.has(id)
+
+
+## The people who have made a trip, as keys, for a pass that asks about everyone (EvalTables.build): read only.
+func tripped_set() -> Dictionary:
+	return _tripped
 
 
 ## Marks people who have asked for a trip as having made their first trip. Takes People.trip_requests, so it costs
@@ -84,6 +95,25 @@ func add_modifier(modifier: Callable, late: bool = false) -> void:
 		_late_modifiers.append(modifier)
 	else:
 		_modifiers.append(modifier)
+		modifier_key = Callable()
+		_kept_sums.clear()
+
+
+## Fills the kept modifier totals for every graded room ahead of an evaluation, so the first one after the layout changes
+## does not pay for them on top of its own work (#455). Changes no result: the modifiers are pure reads.
+func warm_modifiers(rooms: RoomsScript) -> void:
+	if not modifier_key.is_valid():
+		return
+	var key: Array[int] = modifier_key.call()
+	if key != _kept_key:
+		_kept_key = key
+		_kept_sums = {}
+	for room in rooms.room_ids():
+		if _GRADED.has(rooms.kind_of(room)) and not _kept_sums.has(room):
+			var sum := 0
+			for modifier in _modifiers:
+				sum += modifier.call(room)
+			_kept_sums[room] = sum
 
 
 ## True for room kinds that are graded by stress.
@@ -145,8 +175,24 @@ func quality(rooms: RoomsScript, people: PeopleScript, room: int) -> int:
 	if batch != null and batch.base_stress.has(room):
 		average = batch.base_stress[room]
 	else:
-		for modifier in _modifiers:
-			average += modifier.call(room)
+		if batch != null and modifier_key.is_valid():
+			if not batch.modifiers_checked:
+				batch.modifiers_checked = true
+				var key: Array[int] = modifier_key.call()
+				if key != _kept_key:
+					_kept_key = key
+					_kept_sums = {}
+			if _kept_sums.has(room):
+				average += _kept_sums[room]
+			else:
+				var sum := 0
+				for modifier in _modifiers:
+					sum += modifier.call(room)
+				_kept_sums[room] = sum
+				average += sum
+		else:
+			for modifier in _modifiers:
+				average += modifier.call(room)
 		if batch != null:
 			batch.base_stress[room] = average  # the average and every modifier but the late ones, until the stress tables change
 	for modifier in _late_modifiers:
