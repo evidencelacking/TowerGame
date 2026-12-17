@@ -11,6 +11,9 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
 
 func _ready() -> void:
+	if SelfCheck.run():  # release smoke test (#625, #496)
+		get_tree().quit()
+		return
 	RenderingServer.set_default_clear_color(SKY)
 	UiSkin.apply(ViewSettingsScript.detailed_graphics)  # the toolbar's _ready has loaded the saved setting
 	var demo := DemoMode.active()

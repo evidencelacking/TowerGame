@@ -4,6 +4,7 @@
   python tools/perf.py save=<path> [ticks=2550] [noview]   per-system day profile of a save (#419)
   python tools/perf.py mixed [ticks=2550] [noview]         the same on the mixed fixture
   python tools/perf.py big [ticks=2550] [noview]           the same on the huge fixture (about 100 floors, 5,000+ people, #447)
+  python tools/perf.py big lot=grand [noview]               the huge fixture on another lot (classic, wide, tall, grand; #621)
   python tools/perf.py loop save=<path>|mixed|big speed=1|2|3 [frames=120 warmup=500] [changes]   real frame loop
 
 On a save: [at=<minute of day>] steps the view part to that clock time (at=720 is noon) with the camera over the lobby, and

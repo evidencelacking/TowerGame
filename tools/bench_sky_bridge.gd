@@ -10,6 +10,8 @@ const LotScript := preload("res://scripts/sim/lot.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 
 const TOP := 29  ## A local shaft spans at most 30 floors: stops 1 to TOP - 1, machine room above.
+const TOP_TWO := 31  ## With bridges=2 the towers reach floor 31, so the shafts stop at 30 and a second sky lobby fits there.
+const BRIDGE_FLOORS: Array[int] = [15, 30]
 const START_TICK := 580  ## About 8:48 on a weekday, just before the morning arrivals.
 const CARS := 4  ## Cars per shaft.
 const OFFICE_WIDTH := 9
@@ -21,11 +23,16 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("ticks="):
 			ticks = int(arg.get_slice("=", 1))
-	var two := _build(false)
-	var one := _build(true)
+	var bridges := 1
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("bridges="):
+			bridges = clampi(int(arg.get_slice("=", 1)), 1, BRIDGE_FLOORS.size())
+	var top := TOP if bridges == 1 else TOP_TWO
+	var two := _build(0, top)
+	var one := _build(bridges, top)
 	print("no bridge:   %d offices, %d shafts, bridges %s" % [_offices(two), two.rooms.shaft_count(), two.floors.bridge_floors()])
 	print("with bridge: %d offices, %d shafts, bridges %s" % [_offices(one), one.rooms.shaft_count(), one.floors.bridge_floors()])
-	if two.floors.lobby_spans().size() != 2 or one.floors.bridge_count() != 1 or two.floors.bridge_count() != 0 or _offices(two) < MIN_OFFICES or _offices(one) < MIN_OFFICES:
+	if two.floors.lobby_spans().size() != 2 or one.floors.bridge_count() != bridges or two.floors.bridge_count() != 0 or _offices(two) < MIN_OFFICES or _offices(one) < MIN_OFFICES:
 		push_error("the towers did not come up")
 		quit(1)
 		return
@@ -48,8 +55,8 @@ func _initialize() -> void:
 
 
 ## A Grand tower with two buildings (a lobby over [100, 199] and [224, 323], three local shafts each, offices on floors 3 to
-## TOP - 1) and a sky lobby on floor 15 in each; with_bridge adds the bridge on floor 15.
-func _build(with_bridge: bool) -> TowerSim:
+## TOP - 1) and a sky lobby on floor 15 in each; `bridges` adds a bridge on each of the first n floors.
+func _build(bridges: int, top: int) -> TowerSim:
 	var t := TowerSim.new(42, 2000000000, TowerSim.DifficultyScript.DEFAULT, LotScript.GRAND)
 	t.stars = 5
 	var local := CatalogueScript.IDS.find("local_shaft")
@@ -60,21 +67,23 @@ func _build(with_bridge: bool) -> TowerSim:
 		if t.floors.build_lobby(t.ledger, 0, 1, left, right, 2, t.grid) != 0:
 			push_error("lobby %s refused" % [span])
 			continue
-		for f in range(2, TOP + 1):
+		for f in range(2, top + 1):
 			t.floors.fill_span(f, left, right)
 		for offset in [8, 40, 72]:
-			var made := t.rooms.place_shaft(t.grid, t.floors, t.ledger, 0, local, 1, TOP - 1, left + offset)
+			var made := t.rooms.place_shaft(t.grid, t.floors, t.ledger, 0, local, 1, top - 1, left + offset)
 			if made != 0:
 				push_error("shaft at %d refused: %d" % [left + offset, made])
-		var sky := t.floors.build_lobby(t.ledger, 0, 15, left, left + 30, 1, t.grid)
-		if sky != 0:
-			push_error("sky lobby refused: %d" % sky)
-		for f in range(3, TOP):
+		for sky_floor in BRIDGE_FLOORS.slice(0, maxi(bridges, 1)):
+			var sky := t.floors.build_lobby(t.ledger, 0, sky_floor, left, left + 30, 1, t.grid)
+			if sky != 0:
+				push_error("sky lobby %d refused: %d" % [sky_floor, sky])
+		for f in range(3, top):
 			var x := left
 			while x + OFFICE_WIDTH <= right + 1:
 				x += OFFICE_WIDTH if t.rooms.place_room(t.grid, t.floors, t.ledger, 0, office, f, x) == 0 else 1
-	if with_bridge and t.floors.build_bridge(t.ledger, 0, 15) != 0:
-		push_error("bridge refused")
+	for bridge_floor in BRIDGE_FLOORS.slice(0, bridges):
+		if t.floors.build_bridge(t.ledger, 0, bridge_floor) != 0:
+			push_error("bridge on %d refused" % bridge_floor)
 	for id in t.rooms.shaft_ids():
 		var stops: Array[int] = t.rooms.stops_of(id)
 		if stops.is_empty():
