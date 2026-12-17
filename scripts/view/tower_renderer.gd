@@ -38,6 +38,7 @@ const BRIDGE_ROOF_H := 4  ## Pixels of roof beam on a sky bridge (#624).
 const GAP_LAWN_H: int = 6  ## Pixels of lawn on the ground line in the open gap between two buildings (#623).
 const GAP_POST_H: int = 8  ## ...and of the fence posts standing on it.
 const MARGIN: int = 4000  ## Sky and ground extend this far past the tower, in pixels.
+const TENANT_MEMO_TICKS: int = 12  ## How old the shared tenanted-rooms result may be for the renderer's periodic check (two checks), so it is not worked out afresh on every one (#529).
 const IN_USE_CHECK_TICKS: int = 6  ## How often the set of rooms in use is compared; a change redraws the static layer.
 const STATIC_REFRESH_TICKS: int = 60  ## Redraw even when nothing moved, so sim state (dirty, vacant) shows within this.
 const FIGURE_W: int = VC.FIGURE_W
@@ -165,6 +166,7 @@ var _pending: Dictionary = {}  ## Piece -> true: noted as changed, waiting to be
 var _counts_frame: int = -1  ## The process frame _plan_workers and _plan_homes were counted in.
 var _plan_homes: Dictionary = {}  ## Rental room id -> residents, counted with _plan_workers.
 var _plan_broken: Array[int] = []
+var _plan_broken_key: Array[int] = []  ## What _plan_broken was found for: the tower, its rooms' layout revision and its floors' revision.
 var _frame_due: int = 0  ## Tick at which the frame pieces (shafts and so on) are marked stale again.
 var _dynamic_view: SubViewport = null
 var figures_version: int = 0  ## Counts the times the figures were built, so a layer on top can follow a camera move while paused.
@@ -444,7 +446,10 @@ func _sync_pieces(layout: bool = false) -> void:
 			piece.rect = _canvas
 			piece.node.z_index = FRAME_Z[layer_name]
 			_frame_pieces.append(piece)
-	_plan_broken = Parking.broken_ids(tower.rooms, tower.grid)  # cut-off parking is crossed out
+	var broken_key: Array[int] = [tower.get_instance_id(), tower.rooms.get_instance_id(), tower.rooms.layout_revision, tower.floors.revision]
+	if broken_key != _plan_broken_key:  # parking is derived from the placed rooms alone: found again only when they change (#529)
+		_plan_broken_key = broken_key
+		_plan_broken = Parking.broken_ids(tower.rooms, tower.grid)  # cut-off parking is crossed out
 	var changed := _changed_floors()
 	_refresh_tenants(layout, changed)
 	var tenants_now := _tenant_version
@@ -509,7 +514,7 @@ func _refresh_tenants(layout: bool, changed: Array[int]) -> void:
 					_tenants[id] = true
 					_tenant_version += 1
 		return
-	var fresh := Suites.tenanted_memo(tower, 0).duplicate()  # a copy: _tenants takes additions above
+	var fresh := Suites.tenanted_memo(tower, TENANT_MEMO_TICKS).duplicate()  # a copy: _tenants takes additions above; a tenancy change joins or splits a suite within a second, as the people view's own 24-tick memo already allows
 	_tenant_seen.clear()
 	for id: int in tower.rooms.room_ids():
 		_tenant_seen[id] = true

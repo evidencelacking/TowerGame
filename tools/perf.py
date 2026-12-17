@@ -4,7 +4,12 @@
   python tools/perf.py save=<path> [ticks=2550] [noview]   per-system day profile of a save (#419)
   python tools/perf.py mixed [ticks=2550] [noview]         the same on the mixed fixture
   python tools/perf.py big [ticks=2550] [noview]           the same on the huge fixture (about 100 floors, 5,000+ people, #447)
-  python tools/perf.py loop save=<path>|mixed|big speed=1|2|3 [frames=120 warmup=500]   real frame loop
+  python tools/perf.py loop save=<path>|mixed|big speed=1|2|3 [frames=120 warmup=500] [changes]   real frame loop
+
+On a save: [at=<minute of day>] steps the view part to that clock time (at=720 is noon) with the camera over the lobby, and
+[fire=<n>] lights n fires before the day to time the fire steps (#459). The save part also times one Routes.find, lobby to floor
+40 (#415). `changes` (loop) times how many frames a burn-out, a repair and a vacancy take to repaint (#529). Time a copy of the
+owner's save, never the original: copy %APPDATA%\\Godot\\app_userdata\\Tower Game\\autosave_N.sav aside and pass its path.
 
 Builds a 60-floor tower with a dozen elevators and several hundred people, headless, and prints the
 mean and p95 milliseconds of a sim tick, the view's figures, thought-icon picking, the renderer's

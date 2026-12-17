@@ -119,11 +119,12 @@ static func step(t: Tower, mark: Callable) -> void:
 			t.mood.note_event(MoodScript.FIRE_SHOCK, t.people)
 		if t.threat.is_active():
 			t.mood.note_event(MoodScript.THREAT_SHOCK, t.people)
+	mark.call("fire: mood shock")
 	for id in t.fire.take_burned():
 		t.char_room(id)
 	for id in t.threat.take_destroyed():
 		t.destroy_room(id)
-	mark.call("fire aftermath")
+	mark.call("fire: char and destroy rooms")
 	var eval_step := EvaluationScript.step_due(t.clock)  # Tower.evaluate_step, split to time each step
 	if eval_step == 0:
 		t.districts.rebuild(t.grid, t.rooms)
