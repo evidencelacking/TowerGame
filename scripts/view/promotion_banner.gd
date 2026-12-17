@@ -67,6 +67,12 @@ func check() -> void:
 	var info := _promotion.observe(tower)
 	if not info.is_empty():
 		announce(info["stars"], info["unlocks"])
+	var half := _promotion.observe_half(tower)
+	if half != "":
+		_headline.text = half
+		_unlocks.text = ""
+		_panel.visible = true
+		_left = SHOW_SECONDS
 
 
 func announce(stars: int, ids: Array) -> void:

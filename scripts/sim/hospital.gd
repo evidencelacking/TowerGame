@@ -50,6 +50,22 @@ static func working(rooms: RoomsScript, grid: GridScript, kind: String) -> Array
 	return found
 
 
+## True while the whole wing works (#377 half star): each of the four kinds has a working room, and no hospital room
+## stands burned out, cut off or with a failed need (a missing dependency blocks service, so it blocks this too).
+## Derived and stateless: it reads the rooms and changes nothing.
+static func wing_serving(rooms: RoomsScript, grid: GridScript) -> bool:
+	var seen := 0
+	for kind: String in [ER, OPERATING, IMAGING, WARD]:
+		if working(rooms, grid, kind).is_empty():
+			return false
+		seen += 1
+	for id in rooms.room_ids():
+		var kind := rooms.kind_of(id)
+		if (kind == ER or kind == OPERATING or kind == IMAGING or kind == WARD) and (rooms.is_charred(id) or rooms.is_cut_off(id) or rooms.service_degraded(grid, id)):
+			return false
+	return seen == 4
+
+
 ## People who would turn up at the emergency room today: those whose mood is below PATIENT_MOOD_BELOW.
 static func tower_patients(people: PeopleScript) -> int:
 	var n := 0

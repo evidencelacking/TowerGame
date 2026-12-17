@@ -17,6 +17,8 @@ const StarRules := preload("res://scripts/sim/star_rules.gd")
 const Toolbar := preload("res://scripts/view/toolbar.gd")
 const RoomLook := preload("res://scripts/view/room_look.gd")
 const RoomInfo := preload("res://scripts/view/room_info.gd")
+const StarWindowHalf := preload("res://scripts/view/star_window.gd")
+const PromotionHalf := preload("res://scripts/view/promotion.gd")
 
 const DAY_TICKS := 2550
 const KINDS: Array[String] = ["emergency_room", "operating_room", "imaging", "patient_ward"]
@@ -194,3 +196,31 @@ static func run(check: Callable) -> void:
 	check.call(from_er > 0 and x.state_hash() == y.state_hash(), "seeded run: patients pay the emergency room's account and two runs agree (%d)" % from_er)
 	var copy := TowerSim.new(1, 1)
 	check.call(copy.load_state(x.save()) and copy.state_hash() == x.state_hash(), "save: a tower with the hospital survives save and load")
+
+	# The visible 4.5-star half step (#377, owner 2026-12-17): derived, at 4 stars with the whole wing serving.
+	var wing: Array = [["emergency_room", 3, 110], ["operating_room", 9, 110], ["imaging", 4, 110], ["patient_ward", 10, 110]]
+	var half := _tower(wing)
+	half.stars = 4
+	var half_hash := half.state_hash()
+	check.call(half.half_star() and StarWindowHalf.stars_text(half) == "4.5" and half.state_hash() == half_hash, "half star: 4 stars with a full serving wing shows 4.5 and leaves the state hash alone")
+	check.call(StarWindowHalf.lines_for(half).size() > 0 and half.stars == 4, "half star: stars stays the integer 4")
+	var three := _tower(wing)
+	three.stars = 3
+	check.call(not three.half_star() and StarWindowHalf.stars_text(three) == "3", "half star: not earned at 3 stars with a full wing")
+	var five := _tower(wing)
+	five.stars = 5
+	check.call(not five.half_star() and StarWindowHalf.stars_text(five) == "5", "half star: not shown at 5 stars")
+	var partial := _tower([["emergency_room", 3, 110], ["operating_room", 9, 110], ["imaging", 4, 110]])
+	partial.stars = 4
+	check.call(not partial.half_star() and StarWindowHalf.stars_text(partial) == "4", "half star: a wing missing its ward does not earn it")
+	var far_wing := _tower([["emergency_room", 3, 110], ["operating_room", 10, 110], ["imaging", 4, 110], ["patient_ward", 11, 110]])
+	far_wing.stars = 4
+	check.call(not far_wing.half_star(), "half star: a wing with an unmet need does not earn it")
+	# Notices: reached, then lost when a dependency is removed; a fresh tower is adopted silently.
+	var promo := PromotionHalf.new()
+	var live := _tower(wing)
+	check.call(promo.observe_half(live) == "", "half star: first sight of a tower is silent")
+	live.stars = 4
+	check.call(promo.observe_half(live) == PromotionHalf.HALF_GAINED and promo.observe_half(live) == "", "half star: reaching it says so once")
+	check.call(live.rooms.bulldoze(live.grid, live.floors, live.ledger, 0, 3, 110) == 0 and not live.half_star() and StarWindowHalf.stars_text(live) == "4", "half star: removing the emergency room loses it")
+	check.call(promo.observe_half(live) == PromotionHalf.HALF_LOST and promo.observe_half(live) == "", "half star: losing it says so once")

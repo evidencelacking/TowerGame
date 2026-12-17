@@ -8,8 +8,27 @@ extends RefCounted
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const ToolbarScript := preload("res://scripts/view/toolbar.gd")
 
+const HALF_GAINED := "Half a star more: the hospital wing is working"
+const HALF_LOST := "The half star is lost: the hospital wing stopped working"
+
+var _half_id: int = 0
 var _tower_id: int = 0
 var _shown: int = 0
+var _half_shown: bool = false
+
+
+## Half-step notice (#377): "" when nothing changed, else a line for the banner. A new or loaded tower is adopted silently.
+## Call after observe, which resets the memory for a new tower.
+func observe_half(tower: Object) -> String:
+	var now: bool = tower.half_star()
+	if _half_id != tower.get_instance_id():
+		_half_id = tower.get_instance_id()
+		_half_shown = now
+		return ""
+	if now == _half_shown:
+		return ""
+	_half_shown = now
+	return HALF_GAINED if now else HALF_LOST
 
 
 ## Call once per frame with the tower. Returns {} when nothing is new, or
