@@ -1987,11 +1987,11 @@ func floors_of(grid: GridScript, id: int) -> Array[int]:
 
 ## Checks a replace without changing anything: the room covering (floor_number, x_left) goes and
 ## a new room of kind (a catalogue id) takes its place with its left edge at x_left. Returns
-## {"reason", "cost", "refund", "net", "room_id", "floor_units"}: cost is the new room's price plus
-## missing floor units, refund is a sold condo's payback, and net is cost + refund, the one amount
+## {"reason", "cost", "refund", "credit", "net", "room_id", "floor_units"}: cost is the new room's price plus
+## missing floor units, refund is a sold condo's payback, credit is half a replaced medical center's cost (#377), and net is cost + refund - credit, the one amount
 ## the replace charges. The new placement is judged on a copy of the grid with the old room gone.
 func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: String, floor_number: int, x_left: int, stars: int = 5) -> Dictionary:
-	var result := {"reason": OK, "cost": 0, "refund": 0, "net": 0, "room_id": 0, "floor_units": 0}
+	var result := {"reason": OK, "cost": 0, "refund": 0, "credit": 0, "net": 0, "room_id": 0, "floor_units": 0}
 	if TALL_KINDS.has(CatalogueScript.base_kind(kind)):
 		result["reason"] = TALL_REPLACE
 		return result
@@ -2014,7 +2014,11 @@ func check_replace(grid: GridScript, floors: FloorsScript, balance: int, kind: S
 	var placed := check_place(after, floors, kind, floor_number, x_left, stars, id)
 	result["cost"] = placed["cost"]
 	result["floor_units"] = placed["floor_units"]
-	result["net"] = placed["cost"] + removal["refund"]
+	var credit := 0
+	if kind_of(id) == "medical" and CatalogueScript.is_hospital(kind):
+		credit = CatalogueScript.cost("medical") / 2  # the old medical center is credited at half its cost (#377, owner 2026-12-17)
+	result["credit"] = credit
+	result["net"] = placed["cost"] + removal["refund"] - credit
 	if placed["reason"] == OK and floor_number == 1:
 		var span: Array[int] = []  # the new room counts as a ground shop in the post-replace layout (#561)
 		if GROUND_KINDS.has(CatalogueScript.base_kind(kind)):

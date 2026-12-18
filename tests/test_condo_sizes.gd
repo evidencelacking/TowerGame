@@ -13,6 +13,8 @@ const Complaints := preload("res://scripts/sim/complaints.gd")
 const Synergy := preload("res://scripts/sim/synergy.gd")
 const TestCondos := preload("res://tests/test_condos.gd")
 const VipScript := preload("res://scripts/sim/vip.gd")
+const NoiseScript := preload("res://scripts/sim/noise.gd")
+const MessageLog := preload("res://scripts/view/message_log.gd")
 
 const DAY_TICKS := 2550
 const SIZES: Array[String] = ["studio", "condo", "penthouse"]
@@ -134,15 +136,39 @@ static func run(check: Callable) -> void:
 	check.call(c.people.count() == 3, "condo: a couple stops at 3 residents (%d)" % c.people.count())
 	check.call(int(p.population_breakdown()["overall"]["residents"]) == 5, "penthouse: residents count in the population")
 
-	# VIP hook (#369, owner 2026-12-17; new): a sold penthouse not graded C eases the tower line by 15 (150 to 135).
+	# VIP hook (#369, owner 2026-12-17): a sold, reachable, quiet penthouse lets its owner host the VIP, a visible
+	# +10 line, once at most; a sold one that is noisy or cut off is a visible -5 line; no sold penthouse, no line.
 	var vp := _tower("penthouse")
-	TestCondos._at(vp, 10 * 60, 0)
-	var vhome_p := _home(vp)
 	var vstd := _tower("condo")
 	TestCondos._at(vstd, 10 * 60, 0)
-	check.call(VipScript.good_line(vstd.rooms, vstd.people, vstd.grades) == 150, "vip: no penthouse leaves the tower line at 150")
-	check.call(vp.rooms.is_sold(vhome_p) and VipScript.good_line(vp.rooms, vp.people, vp.grades) == 135, "vip: a sold penthouse eases the tower line to 135")
-	# A condo beside the home drags the tower down to quality 140; the home itself stays at the neutral B.
+	check.call(VipScript.GOOD_FROM == 150, "vip: the good line is back at 150")
+	check.call(VipScript.penthouse_adjust(vp.rooms, vp.grid) == 0 and VipScript.penthouse_adjust(vstd.rooms, vstd.grid) == 0, "vip: no sold penthouse, no line")
+	TestCondos._at(vp, 10 * 60, 0)
+	var vhome_p := _home(vp)
+	check.call(vp.rooms.is_sold(vhome_p) and VipScript.penthouse_adjust(vp.rooms, vp.grid) == 10, "vip: a sold quiet reachable penthouse gives +10")
+	check.call(MessageLog.vip_penthouse_line(VipScript.penthouse_flag(10)) == ". Penthouse owner hosts: +10 quality", "vip: the verdict shows the bonus line")
+	# Two good penthouses: the bonus applies once.
+	var two := _tower("penthouse")
+	two.rooms.place_room(two.grid, two.floors, two.ledger, 0, Catalogue.IDS.find("penthouse"), 21, 140)
+	TestCondos._at(two, 10 * 60, 0)
+	var sold_count := 0
+	for id in two.rooms.room_ids():
+		if two.rooms.kind_of(id) == "penthouse" and two.rooms.is_sold(id):
+			sold_count += 1
+	check.call(sold_count == 2 and VipScript.penthouse_adjust(two.rooms, two.grid) == 10, "vip: two good penthouses give the +10 once (%d sold)" % sold_count)
+	# A noisy one: a source beside the home disturbs it.
+	var noisy := _tower("penthouse")
+	assert(noisy.rooms.place_room(noisy.grid, noisy.floors, noisy.ledger, 0, Catalogue.IDS.find("nightclub"), 20, 110) == 0, "nightclub below places")
+	TestCondos._at(noisy, 10 * 60, 0)
+	var nh := _home(noisy)
+	check.call(noisy.rooms.is_sold(nh) and NoiseScript.noise_at(noisy.grid, noisy.rooms, nh) > 0, "vip: the noisy penthouse is sold and disturbed (%d)" % NoiseScript.noise_at(noisy.grid, noisy.rooms, nh))
+	check.call(VipScript.penthouse_adjust(noisy.rooms, noisy.grid) == -5, "vip: a noisy sold penthouse gives -5")
+	check.call(MessageLog.vip_penthouse_line(VipScript.penthouse_flag(-5)).contains("-5 quality"), "vip: the verdict shows the penalty line")
+	# Cut off: a sold penthouse with no route gives the penalty too.
+	vp.rooms.cut_off[vhome_p] = true
+	check.call(VipScript.penthouse_adjust(vp.rooms, vp.grid) == -5, "vip: a cut-off sold penthouse gives -5")
+	vp.rooms.cut_off.erase(vhome_p)
+	# The boundary: a tower at 140 passes with the bonus (140 + 10 = 150) and fails with the penalty or no penthouse.
 	var pair: Array = []
 	for kind in ["penthouse", "condo"]:
 		var m := _tower(kind)
@@ -163,8 +189,8 @@ static func run(check: Callable) -> void:
 		pair.append([m, homes[0]])
 	var pm: TowerSim = pair[0][0]
 	var cm: TowerSim = pair[1][0]
-	check.call(VipScript.tower_quality(pm.rooms, pm.people, pm.grades) < 150 and VipScript.verdict_reasons(pm.rooms, pm.people, pm.grades, pair[0][1]) == 0, "vip: a tower under 150 but over 135 gets a good verdict with a penthouse")
-	check.call(VipScript.tower_quality(cm.rooms, cm.people, cm.grades) < 150 and VipScript.verdict_reasons(cm.rooms, cm.people, cm.grades, pair[1][1]) != 0, "vip: the same tower is a bad verdict with a condo instead")
+	check.call(VipScript.tower_quality(pm.rooms, pm.people, pm.grades) < 150 and VipScript.verdict_reasons(pm.rooms, pm.people, pm.grades, pair[0][1], pm.grid) == 0, "vip: a tower under 150 but over 140 gets a good verdict with a hosting penthouse")
+	check.call(VipScript.tower_quality(cm.rooms, cm.people, cm.grades) < 150 and VipScript.verdict_reasons(cm.rooms, cm.people, cm.grades, pair[1][1], cm.grid) != 0, "vip: the same tower is a bad verdict with a condo instead")
 
 	# Grocery complaint: enough homes of any mix and no grocery complain; one fewer does not.
 	for mix: Array in [["studio"], ["penthouse"], ["studio", "condo", "penthouse"]]:

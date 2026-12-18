@@ -13,8 +13,9 @@ extends RefCounted
 ##
 ## Verdict (owner ruling, #173): good when the suite is not graded C and the tower's quality is
 ## at least GOOD_FROM (the B line). Tower quality is the average quality of every graded room (offices,
-## condos, hotel rooms; Grades.quality), by integer division. A sold penthouse not graded C eases the tower line
-## by PENTHOUSE_EASE (#369, good_line). A vacant suite reads as the neutral B
+## condos, hotel rooms; Grades.quality), by integer division. A sold penthouse adds a visible line to the verdict
+## (#369, penthouse_adjust): its owner hosts the VIP (PENTHOUSE_BONUS quality, at most once) when it is reachable and
+## quiet, otherwise a sold one that is noisy or cut off costs PENTHOUSE_PENALTY. A vacant suite reads as the neutral B
 ## until guests have stayed in it, so in practice the tower's quality decides. No random draw is used.
 ##
 ## The arrival is a full event (#219). When a suite is found the VIP does not simply check in: an arrival notice
@@ -50,6 +51,7 @@ const MessagesScript := preload("res://scripts/sim/messages.gd")
 const EventsScript := preload("res://scripts/sim/events.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
+const NoiseScript := preload("res://scripts/sim/noise.gd")
 const Rng := preload("res://scripts/sim/sim_rng.gd")
 
 const VISIT_STARS := 3  ## No VIP comes before this star rating (the suite itself needs 3 stars).
@@ -58,7 +60,10 @@ const VISIT_MINUTE := 1080  ## 18:00: the VIP arrives (the hotel's check-in wind
 const VISIT_WINDOW := 120  ## A tick may skip minutes, so a visit may start up to this many minutes late.
 const VERDICT_MINUTE := 600  ## 10:00 the next morning: the VIP leaves and gives a verdict.
 const GOOD_FROM := 150  ## Tower quality must reach this (the B line, which is acceptable) for a good verdict.
-const PENTHOUSE_EASE := 15  ## A sold penthouse not graded C lowers the tower line by this much (#369, owner 2026-12-17; ours).
+const PENTHOUSE_BONUS := 10  ## Quality added when a sold, reachable, quiet penthouse's owner hosts the VIP; once at most (#369, owner 2026-12-17; ours).
+const PENTHOUSE_PENALTY := 5  ## Quality taken off when sold penthouses exist but none is both quiet and reachable (#369; tunable, ours).
+const FLAG_PENTHOUSE_BONUS := 16  ## Bit in a verdict message's b: the bonus line applied (not part of WHY_*, never saved in _why).
+const FLAG_PENTHOUSE_PENALTY := 32  ## Bit in a verdict message's b: the penalty line applied.
 const SEED_SALT := 0x56495020  ## "VIP ".
 const AIR_PERCENT := 50  ## Chance a visit arrives by helicopter when a reachable pad stands (#409).
 const KIND := 103  ## The event kind id in Events.kinds (fire is 101, threat 102).
@@ -206,7 +211,7 @@ func tick(clock: ClockScript, stars: int, people: PeopleScript, grades: GradesSc
 	if _phase == NOTICE:
 		_answered(day, events, messages, at_tick)
 	if _phase == VISITING:
-		_visiting(day, minute, people, grades, messages, ledger, at_tick)
+		_visiting(day, minute, people, grades, messages, ledger, grid, at_tick)
 	elif _phase == WAITING and _verdict != GOOD and day >= _next_day and stars >= VISIT_STARS and minute >= VISIT_MINUTE and minute < VISIT_MINUTE + VISIT_WINDOW:
 		_start(day, events, grid, messages, at_tick)
 
@@ -260,13 +265,14 @@ func _call_off(day: int) -> void:
 	_next_day = day + DifficultyScript.days(1, gap_pct)
 
 
-func _visiting(day: int, minute: int, people: PeopleScript, grades: GradesScript, messages: MessagesScript, ledger: LedgerScript, at_tick: int) -> void:
+func _visiting(day: int, minute: int, people: PeopleScript, grades: GradesScript, messages: MessagesScript, ledger: LedgerScript, grid: GridScript, at_tick: int) -> void:
 	if not _rooms.has_room(_suite) or not _hotel.is_suite(_suite):  # bulldozed: the visit is called off
 		_call_off(day)
 		return
 	if day <= _visit_day or minute < VERDICT_MINUTE:
 		return
-	var reasons := verdict_reasons(_rooms, people, grades, _suite)
+	var reasons := verdict_reasons(_rooms, people, grades, _suite, grid)
+	var pent := penthouse_adjust(_rooms, grid)
 	var forgiven := _rate == CHOICE_DISCOUNT and forgiven_by_discount(reasons)
 	var good := reasons == 0 or forgiven
 	_verdict = GOOD if good else BAD
@@ -275,7 +281,7 @@ func _visiting(day: int, minute: int, people: PeopleScript, grades: GradesScript
 	_next_day = day + DifficultyScript.days(RETRY_DAYS, gap_pct)
 	if _rate == CHOICE_STANDARD:  # the stay pays its nightly price at departure, like any guest
 		ledger.hotel(at_tick, _hotel.price(_suite), _suite)
-	messages.add(at_tick, MessagesScript.VIP_GOOD if good else MessagesScript.VIP_BAD, _suite, reasons)
+	messages.add(at_tick, MessagesScript.VIP_GOOD if good else MessagesScript.VIP_BAD, _suite, reasons | penthouse_flag(pent))
 	_phase = WAITING
 	_suite = -1
 	_rate = 0
@@ -286,24 +292,34 @@ static func forgiven_by_discount(reasons: int) -> bool:
 	return reasons == WHY_SUITE_TRAVEL or reasons == WHY_TOWER_TRAVEL
 
 
-## The tower-quality line for a verdict: GOOD_FROM, eased by PENTHOUSE_EASE when a sold penthouse is not graded C
-## (the VIP sees a well-kept top home; #369). Integers only.
-static func good_line(rooms: RoomsScript, people: PeopleScript, grades: GradesScript) -> int:
+## The penthouse line of a verdict (#369): +PENTHOUSE_BONUS when a sold penthouse is reachable and not disturbed by noise
+## (once, however many qualify); else -PENTHOUSE_PENALTY when sold penthouses exist but all are noisy or cut off; 0 with
+## no sold penthouse. Integers only. A null grid reads no noise.
+static func penthouse_adjust(rooms: RoomsScript, grid: GridScript = null) -> int:
+	var sold := false
 	for id in rooms.room_ids():  # a finite list
-		if rooms.kind_of(id) == "penthouse" and rooms.is_sold(id) and grades.grade(rooms, people, id) != GradesScript.GRADE_C:
-			return GOOD_FROM - PENTHOUSE_EASE
-	return GOOD_FROM
+		if rooms.kind_of(id) == "penthouse" and rooms.is_sold(id):
+			sold = true
+			var noisy := grid != null and NoiseScript.noise_at(grid, rooms, id) > 0
+			if not noisy and not rooms.is_cut_off(id):
+				return PENTHOUSE_BONUS
+	return -PENTHOUSE_PENALTY if sold else 0
+
+
+## The FLAG_PENTHOUSE_* bit for a penthouse_adjust value, 0 when there is no line.
+static func penthouse_flag(adjust: int) -> int:
+	return FLAG_PENTHOUSE_BONUS if adjust > 0 else (FLAG_PENTHOUSE_PENALTY if adjust < 0 else 0)
 
 
 ## The WHY_* factors that made the verdict bad, 0 when it is good: the suite graded C and the tower's quality under
 ## GOOD_FROM, each split by whether travel stress alone explains it. Exactly the two tests the verdict uses.
-static func verdict_reasons(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, suite: int) -> int:
+static func verdict_reasons(rooms: RoomsScript, people: PeopleScript, grades: GradesScript, suite: int, grid: GridScript = null) -> int:
 	var why := 0
-	var line := good_line(rooms, people, grades)
+	var adjust := penthouse_adjust(rooms, grid)
 	if grades.grade(rooms, people, suite) == GradesScript.GRADE_C:
 		var travel := grades.average_stress(rooms, people, suite)
 		why |= WHY_SUITE_TRAVEL if travel >= 0 and PeopleScript.STRESS_MAX - travel < GOOD_FROM else WHY_SUITE_OTHER
-	if tower_quality(rooms, people, grades) < line:
+	if tower_quality(rooms, people, grades) + adjust < GOOD_FROM:
 		var total := 0
 		var count := 0
 		for id in rooms.room_ids():  # a finite list
@@ -311,7 +327,7 @@ static func verdict_reasons(rooms: RoomsScript, people: PeopleScript, grades: Gr
 				var travel := grades.average_stress(rooms, people, id)
 				total += PeopleScript.STRESS_MAX - travel if travel >= 0 else GradesScript.NEUTRAL_QUALITY
 				count += 1
-		why |= WHY_TOWER_TRAVEL if count > 0 and total / count < line else WHY_TOWER_OTHER
+		why |= WHY_TOWER_TRAVEL if count > 0 and total / count + adjust < GOOD_FROM else WHY_TOWER_OTHER
 	return why
 
 
