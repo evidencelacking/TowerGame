@@ -20,16 +20,22 @@ func _init() -> void:
 			seed_value = a.substr(5).to_int()
 		elif a == "trace":
 			trace = true
-		elif Bot.STRATEGIES.has(a):
+		elif Bot.STRATEGIES.has(a) or a == Bot.BOOM:
 			strategies.append(a)
 	if only.is_empty():
 		only = ScenarioTable.ids()
+	var only_default := strategies.is_empty()
 	if strategies.is_empty():
 		strategies = Bot.STRATEGIES.duplicate()
 	for id in only:
-		for strategy in strategies:
+		var list := strategies.duplicate()
+		if only_default and ScenarioTable.field(id, "hotel_rooms", 0) > 0:
+			list.append(Bot.BOOM)  # the hotel-count strategy joins the default list on a hotel_rooms goal
+		for strategy in list:
 			var r: Dictionary = Bot.attempt(id, strategy, seed_value)
 			print("RESULT|%s|%s|%s|%d|%s|%d|%d|%d|%d|%d" % [ScenarioTable.title(id), strategy, r["status"], r["days"], r["date"], r["stars"], r["people"], r["funds"], r["top"], r["score"]])
+			for note: String in r["notes"]:
+				print("NOTE|%s|%s|%s" % [ScenarioTable.title(id), strategy, note])
 			if trace:
 				for line: String in r["trace"]:
 					print("DETAIL|%s|%s|%s" % [ScenarioTable.title(id), strategy, line])

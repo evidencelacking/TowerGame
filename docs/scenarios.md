@@ -9,7 +9,7 @@ shows the date, the score and "Keep playing"; a loss card offers "Keep playing f
 
 | Scenario | Start | Goal | Deadline | Limits and fail |
 |---|---|---|---|---|
-| Hotel boom | empty, $2,000,000 | 2 stars and 150 built hotel rooms (single, twin, suite; judged at quarter starts) | 16 quarters (day 80) | at most 8 offices |
+| Hotel boom | empty, $2,000,000 | 2 stars and 60 built hotel rooms (single, twin, suite; judged at quarter starts) | 16 quarters (day 80) | at most 8 offices |
 | Rescue | prebuilt 2-star tower, about 470 people, -$300,000 | 3 stars | 6 quarters (day 30) | lost below -$1,000,000 at a quarter start |
 | Skyline | empty, $2,000,000 | a room on floor 60 the lobby reaches, 500 people, funds above zero | 16 quarters (day 80) | none |
 
@@ -51,3 +51,11 @@ Hotel boom: the builder stalls once its ground floors fill (one-off condo sales 
 longer deadline did not help it. Rescue: the builder wins one day inside the deadline.
 
 Hotel boom after the 2-stars-and-150-rooms retune (#583), scripted builder, seed 42: all four strategies lose on day 80 (offices and condos reach 2 stars with 441 and 387 people and no hotel room; hotels and mixed stall at 1 star, 204 and 54 people). The builder swaps offices for condos at the cap and stalls, so this is a builder limit, not proof the goal is unwinnable; the gameplay review's winning run (hotels, day 67) used a different builder setup.
+
+Hotel boom at 60 rooms (owner, 2026-12-18, #583): the `boom` strategy of `tools/scenario_bot.gd` (run with `scenario=1 boom`) wins on the deadline day, quarter 16 (day 80), so the 16 quarters stay. It builds one 68-column ground lobby and one lift (one car), eight offices, then 84 condos (a sale returns the price, so only floors are spent; 300 people and 2 stars by about day 40), then single hotel rooms as funds allow, with no security, housekeeping or service lift (the goal counts built rooms). Margin is thin: seed 42 holds 58 rooms at quarter 15 and 60 at quarter 16.
+
+| Seed | Result | Stars | People | Rooms | Funds |
+|---|---|---|---|---|---|
+| 42 | won day 80 | 2 | 300 | 60 | $78,000 |
+| 7 | won day 80 | 2 | 300 | 60 | $80,400 |
+| 1 | won day 80 | 2 | 300 | 60 | $74,400 |

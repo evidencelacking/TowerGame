@@ -33,8 +33,8 @@ const RESCUE_FIXTURE := "res://data/scenarios/rescue.txt"  ## Our own prebuilt t
 const TABLE: Dictionary = {
 	HOTEL_BOOM: {
 		"name": "Hotel boom",
-		"blurb": "Hotel boom. Reach 2 stars and build 150 hotel rooms within 16 quarters. You may build at most 8 offices. Start with $2,000,000.",
-		"start": START_EMPTY, "funds": 2000000, "quarters": 16, "stars": 2, "hotel_rooms": 150, "max_count": {"office": 8},
+		"blurb": "Hotel boom. Reach 2 stars and build 60 hotel rooms within 16 quarters. You may build at most 8 offices. Start with $2,000,000.",
+		"start": START_EMPTY, "funds": 2000000, "quarters": 16, "stars": 2, "hotel_rooms": 60, "max_count": {"office": 8},
 	},
 	RESCUE: {
 		"name": "Rescue",

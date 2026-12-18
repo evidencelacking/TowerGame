@@ -10,6 +10,12 @@ extends "res://tools/balance_play.gd"
 
 const SPIRE_FUNDS := 1500000  ## Spare funds before the spire is started (it costs about $1,300,000 for floor 60).
 const SPIRE_LIFT := 15  ## Floors the local lift above the sky lobby climbs.
+const BOOM := "boom"  ## The hotel-count strategy (#583): see _boom_day. Not a balance_play strategy, so it is tried only on a hotel_rooms goal.
+const BOOM_SHAFT_X := 32  ## Column of the boom tower's only lift shaft: condo rows run 32 columns out each side of it.
+const BOOM_WINGS := 3  ## The boom builder places rooms up to this many 36-column wings wide (108 columns, of which BOOM_LOBBY hold a floor).
+const BOOM_LOBBY := 68  ## Columns of ground lobby and of every floor: two condos, the shaft at 32, three condos (a row of exactly five).
+const BOOM_PEOPLE := 300  ## People (offices and condos built) the boom builder lines up before it turns to hotel rooms: the 2-star mark.
+const BOOM_CARS := 1  ## Most cars on the boom shaft.
 const SKY_FLOORS: Array[int] = [15, 30, 45, 60, 75, 90]
 
 var _scenario_id: int = 0
@@ -34,14 +40,23 @@ func _attempt(id: int, strategy: String, seed_value: int) -> Dictionary:
 	if str(ScenarioTable.field(id, "start")) == ScenarioTable.START_RESCUE:
 		_adopt()
 	else:
-		_t.floors.build_lobby(_t.ledger, 0, 1, 0, WING - 1, LOBBY_HEIGHT)
-		_add_shaft(WING / 2)
+		if strategy == BOOM:
+			_t.floors.build_lobby(_t.ledger, 0, 1, 0, BOOM_LOBBY - 1, LOBBY_HEIGHT)  # a floor needs the one below it whole, so the lobby is as wide as every floor above
+			_add_shaft(BOOM_SHAFT_X)
+			_t.floors.build_span(_t.ledger, _t.tick, 2, 0, BOOM_LOBBY - 1)  # floor 3 rests on floor 2 whole, whatever the offices below leave bare
+			_top = MAX_TOP
+			_wings = BOOM_WINGS
+		else:
+			_t.floors.build_lobby(_t.ledger, 0, 1, 0, WING - 1, LOBBY_HEIGHT)
+			_add_shaft(WING / 2)
 	var rows: Array = []
 	var deadline_days: int = int(ScenarioTable.field(id, "quarters")) * ClockScript.DAYS_PER_QUARTER + 2
 	var day := 0
 	while day < deadline_days and _t.scenario.is_active():
 		_spire()
-		if not _saving_for_spire():
+		if _strategy == BOOM:
+			_boom_day()
+		elif not _saving_for_spire():
 			_build_day()
 		for _i in DAY_TICKS:
 			_t.step()
@@ -57,6 +72,52 @@ func _attempt(id: int, strategy: String, seed_value: int) -> Dictionary:
 	return {"status": status, "days": _t.scenario.ended_days, "date": Scenario.date_text(_t.scenario.ended_days), "stars": _t.stars,
 		"people": _t.permanent_population(), "funds": _t.ledger.balance, "top": _t.rooms.highest_room_floor(_t.grid),
 		"score": _t.scenario.score, "rows": rows, "built": _counts, "notes": _notes, "trace": _trace}
+
+
+## The hotel-count strategy (#583): one narrow lobby and one lift, every room built off that lift's floors. Money goes to
+## what pays back first: the offices (rent), then condos (a sale returns the price, so only their floor is spent) until
+## the offices and condos hold 300 people, then single hotel rooms (the only kind 2 stars unlock) as funds allow. No
+## security, housekeeping or service lift: the goal counts built rooms, not guests.
+func _boom_day() -> void:
+	_boom_cars()
+	var placed := 0
+	while placed < PER_DAY:
+		var kind := _boom_next()
+		if kind == "":
+			break
+		var next_floor := _t.rooms.highest_room_floor(_t.grid) + 1  # the floor above the highest room, built whole so the row above it is whole too
+		if next_floor > FIRST_FLOOR and next_floor <= MAX_TOP:
+			_t.floors.build_span(_t.ledger, _t.tick, next_floor, 0, BOOM_LOBBY - 1)
+		var result := _place(kind)
+		if result != Rooms.OK:
+			if result != Rooms.SHORT_OF_FUNDS and _notes.size() < 5:
+				_notes.append("boom: %s refused (%d)" % [kind, result])
+			break
+		_counts[kind] = int(_counts.get(kind, 0)) + 1
+		placed += 1
+
+
+## The next kind for the boom tower, or "" when it should wait.
+func _boom_next() -> String:
+	var offices := int(_counts.get("office", 0))
+	if offices < int(ScenarioTable.field(_scenario_id, "max_count", {}).get("office", 0)):
+		return "office"
+	var people := offices * 6 + int(_counts.get("condo", 0)) * 3
+	if people < BOOM_PEOPLE:
+		return "condo"
+	if _t.unlocked_stars() >= 2 and int(_counts.get("hotel_single", 0)) < int(ScenarioTable.field(_scenario_id, "hotel_rooms", 0)):
+		return "hotel_single"
+	return ""
+
+
+## Cars on the boom shaft: one, then one more per 100 people, up to BOOM_CARS, while funds allow.
+func _boom_cars() -> void:
+	var want := mini(BOOM_CARS, 1 + _t.permanent_population() / 100)
+	for id in _shafts:
+		if _t.rooms.car_count(id) < want and _spare() > 80000:
+			var stops: Array[int] = _t.rooms.stops_of(id)
+			if not stops.is_empty():
+				_t.rooms.add_car(_t.ledger, _t.tick, _t.unlocked_stars(), id, stops[0])
 
 
 ## Takes over a ready-made tower (Rescue): finds its wings, shafts and what it already holds, as if the builder had made it.
