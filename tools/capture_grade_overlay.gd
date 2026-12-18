@@ -29,6 +29,18 @@ func _initialize() -> void:
 	var t := BenchMixed.build(42)
 	for n in WARM_TICKS:
 		t.step()
+	var cat := preload("res://scripts/sim/room_catalogue.gd")
+	var x := 210
+	for kind: String in ["restaurant", "retail", "fast_food", "restaurant", "retail", "fast_food"]:
+		var w: int = cat.field(kind, "width")
+		var placed: int = t.rooms.place_room(t.grid, t.floors, t.ledger, 0, cat.IDS.find(kind), 3, x)
+		print("place ", kind, " at ", x, " -> ", placed)
+		if placed == 0:
+			var id: int = t.grid.cell_at(3, x)
+			var prof: Dictionary = t.commerce.PROFILES[kind]
+			var pick: int = ((x - 210) / 8) % 3  ## 0 A, 1 B, 2 C: all three letters show.
+			t.commerce._last_day[id] = [int(prof["grade_a"]), int(prof["grade_b"]), 0][pick]
+		x += w + 1
 	if not SaveFiles.write(t, SAVE, "eye", false):
 		push_error("could not write the fixture save")
 		quit(1)
@@ -105,7 +117,10 @@ func _run() -> void:
 	_cam.set_zoom_index(0)
 	_cam.jump_to(Vector2(region.get_center()))
 	await _frames(4)
-	HeatLook.mode = HeatLook.GRADE
+	HeatLook.mode = HeatLook.OFF
+	var bar := _main.get_node("Toolbar")
+	while HeatLook.mode != HeatLook.GRADE:
+		bar.cycle_heat()  ## through the toolbar so the legend shows
 	var saved_style := ViewSettings.detailed_graphics
 	for detailed: bool in [false, true]:
 		ViewSettings.detailed_graphics = detailed
@@ -115,7 +130,7 @@ func _run() -> void:
 		await _frames(10)
 		await _shot("142_grade_%s_tower" % style)
 		_cam.set_zoom_index(TowerCamera.ZOOM_STEPS.find(2))
-		_cam.jump_to(Vector2(region.get_center()))
+		_cam.jump_to(Vector2(260 * VC.CELL_W, VC.floor_to_row(3) * VC.CELL_H))
 		await _frames(10)
 		await _shot("142_grade_%s_close" % style)
 	ViewSettings.detailed_graphics = saved_style
