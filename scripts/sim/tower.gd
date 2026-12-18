@@ -271,7 +271,7 @@ var _parking_key: Array = []  ## The tick and layout revisions _parking_working 
 
 ## lot_id is a Lot preset (#621); an unknown one builds Classic.
 func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT, lot_id: int = LotScript.CLASSIC, custom_values: Array[int] = [], sandbox_on: bool = false, scenario_id: int = ScenarioTable.NONE) -> void:
-	scenario.id = scenario_id if ScenarioTable.is_valid(scenario_id) else ScenarioTable.NONE  # before the difficulty: a Hard scenario keeps Normal money (#690)
+	scenario.id = scenario_id if ScenarioTable.is_valid(scenario_id) else ScenarioTable.NONE  # before the difficulty: a Hard scenario reads its own money row (#690)
 	if lot_id != LotScript.CLASSIC:
 		_set_lot(LotScript.new(lot_id))  # before anything below takes the grid
 	else:
@@ -1422,7 +1422,7 @@ func load_state(data: Dictionary) -> bool:
 	modded = CatalogueScript.is_modded()
 	var custom_in: Array[int] = []
 	custom_in.assign(loaded_custom)
-	scenario.load_ints(scenario_ints)  # before the difficulty: a Hard scenario keeps Normal money (#690)
+	scenario.load_ints(scenario_ints)  # before the difficulty: a Hard scenario reads its own money row (#690)
 	set_difficulty(loaded_difficulty as int, custom_in)
 	sandbox = loaded_sandbox == 1
 	scenario.counts = counts_for_scenarios()

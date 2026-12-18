@@ -1,7 +1,7 @@
 # Scenarios (#583)
 
 A scenario is a row in `scripts/sim/scenario_table.gd`: a start (empty, or the prebuilt Rescue tower), starting
-funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. A scenario on Hard keeps Normal money: its funds, rent and building cost knobs read 100% (`Difficulty.value_in`, decided by the tower's saved scenario id, so it survives a save); Hard's event chance, event cost and mood still apply. Easy keeps its own money knobs. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
+funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. A scenario on Hard reads its own money row, `Difficulty.SCENARIO_HARD` (funds 100%, rent 95%, building cost 100%; `Difficulty.value_in`, decided by the tower's saved scenario id, so it survives a save): a mild penalty, never a poor start. Hard's event chance, event cost and mood still apply. Easy keeps its own money knobs. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
 in `scripts/sim/scenario.gd` and is saved with the tower (save version 68, older saves load as "no scenario").
 
 Play one: start menu, Scenarios, Start. A banner under the news ticker shows the goal and the time left. A win card
@@ -80,14 +80,14 @@ Hard is not winnable by any strategy of the scripted builder on any scenario (it
 
 ## Winnability by difficulty, scripted builder (#690), deadline 100%
 
-Run with `scenario_run.gd difficulty=hard|normal seed=42|7`. A scenario with a winner shows the winning strategy and its day.
+The bot now answers event cards (`_answer_cards` in `tools/scenario_bot.gd`, one `NOTE ... card:` line per card in the run output): fire, threat and stuck lift are paid for when the balance covers them; a burst pipe takes free maintenance if a housekeeping room stands, else the plumber when spare funds allow; the VIP gets the standard rate; a festival or parade is sponsored, and the Fourth of July hosted, when the cost is under a third of the spare funds; anything unaffordable is declined. Run with `scenario_run.gd difficulty=hard|normal seed=42|7`. Hard rent is 95% (building cost stays 100%): at 102% building cost or more the Hotel boom win is lost (it wins with no days to spare), so the strongest Hard that keeps a winner everywhere is rent 95%. Hard's deadline stays 100%.
 
 | Scenario | Normal, seed 42 | Normal, seed 7 | Hard, seed 42 | Hard, seed 7 |
 |---|---|---|---|---|
-| Hotel boom (17 quarters, day 85) | boom, day 80 | boom, day 80 | boom, day 80 | boom, day 80 |
-| Rescue (7 quarters, day 35) | offices, condos, mixed, day 29 | same | same | same |
-| Skyline (16 quarters, day 80) | offices, day 75 | offices, day 70 | offices, day 75 | offices, day 70 |
+| Hotel boom (17 quarters, day 85) | boom, day 80, $78,000 | boom, day 80, $80,400 | boom, day 85, $45,190 | boom, day 85, $40,630 |
+| Rescue (7 quarters, day 35) | offices day 29 (1020 people, $567,300); condos, mixed day 29 | same | offices day 31 (1032, $516,040); condos day 30; mixed day 31 | same as seed 42 |
+| Skyline (16 quarters, day 80) | offices, day 70, $351,740 | offices, day 70, $368,840 | offices, day 80, $425,390 | offices, day 75, $357,070 |
 
-Hard's deadline stays 100%: every scenario has a winner on both seeds. Hard's results match Normal's to the dollar in these runs, so the bot's runs are not touched by Hard's event and mood knobs (not traced why); the knobs themselves are checked in `tests/test_scenarios.gd`.
+Every scenario keeps a winner on both seeds, and Hard now differs from Normal in day, funds and people. Events answered over all strategies: Normal 24 (seed 42) and 9 (seed 7), Hard 30 and 21.
 
 The Skyline "stall at floor 29" was the bot, not the game: the condos, hotels and mixed strategies never reach 3 stars, and only the spire (built once at 3 stars) goes past floor 29. With Hard's old 120% building cost the offices strategy reached 3 stars but its fixed $1,500,000 spire threshold left the upper lift refused for lack of funds after the express lift, floors and lobby were paid, and the spire was never retried. The threshold now scales with the build percent.
