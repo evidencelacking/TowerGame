@@ -779,7 +779,7 @@ func _pad_tap(code: int) -> void:
 func _pad_open(nav: PadNav, entry: String) -> void:
 	if not nav.menu_open():
 		await _pad_tap(JOY_BUTTON_LEFT_STICK)
-	for _i in 12:
+	for _i in 30:
 		if nav.focused() != null and String(nav.focused().name) == entry:
 			break
 		await _pad_tap(JOY_BUTTON_DPAD_DOWN)

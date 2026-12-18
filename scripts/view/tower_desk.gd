@@ -137,6 +137,17 @@ func close_window() -> void:
 	close_desk()
 
 
+## The pad starts on the open tab's button, not on Close, so a stray A does not shut the Desk (#629).
+func pad_first() -> Control:
+	return panel.find_child("Tab" + TAB_NAMES[tab].replace(" ", ""), true, false) as Control
+
+
+## LB and RB on the pad step through the tabs (#629).
+func pad_tab(delta: int) -> void:
+	if _open:
+		set_tab(posmod(tab + delta, TAB_NAMES.size()))
+
+
 func toggle() -> void:
 	if _open:
 		close_desk()

@@ -15,7 +15,8 @@ const RING_COLOUR := Color(1.0, 0.85, 0.3)
 const MENU_LAYER := 25
 const ENTRIES: Array = [
 	["Inspect", "Inspect at the cursor"], ["Finance", "Finance"], ["Stars", "Stars and goals"], ["Save", "Save game"],
-	["Load", "Load game"], ["Settings", "Settings"], ["Events", "Answer events"], ["Quit", "Quit"],
+	["Load", "Load game"], ["Settings", "Settings"], ["Desk", "Tower Desk"], ["View", "View menu"], ["Map", "Overview map"],
+	["BulkRent", "Bulk rent"], ["Photo", "Photo mode"], ["Cheats", "Cheats"], ["Events", "Answer events"], ["Quit", "Quit"],
 ]
 
 var _main: Node
@@ -25,6 +26,7 @@ var _window_layer: CanvasLayer = null
 var _focus: Control = null
 var _dismissed: Dictionary = {}  ## Instance id of an alert layer whose panel B set aside.
 var _stick: Vector2i = Vector2i.ZERO
+var _map_nav: bool = false  ## The overview map is a window only after the menu asks for it; B hands it back to the HUD.
 var _armed: bool = false  ## True once the pad has shown the focus on this window; the first press otherwise only shows it.
 var _menu_layer: CanvasLayer
 var _menu: PanelContainer
@@ -166,6 +168,8 @@ func _refresh() -> void:
 		var gone := not is_instance_id_valid(id) or _panel_of(instance_from_id(id) as Node, true) == null
 		if gone:
 			_dismissed.erase(id)
+	if not OverviewMap.open:
+		_map_nav = false
 	var changed := panel != _window
 	_window = panel
 	_window_layer = layer
@@ -185,7 +189,7 @@ func _refresh() -> void:
 ## The panel a CanvasLayer shows as a window, or null when it is closed, not a window, or set aside.
 func _panel_of(node: Node, count_dismissed: bool = false) -> Control:
 	var layer := node as CanvasLayer
-	if layer == null or not layer.visible or node is TutorialPanel or node is OverviewMap:
+	if layer == null or not layer.visible or node is TutorialPanel or (node is OverviewMap and not _map_nav):
 		return null
 	var panel: Control = null
 	if node.has_method("pad_panel"):
@@ -405,6 +409,10 @@ func _activate() -> void:
 
 
 func _tab(delta: int) -> void:
+	if _window_layer != null and _window_layer.has_method("pad_tab"):  # the Desk's tabs are buttons, not a TabContainer
+		_window_layer.call("pad_tab", delta)
+		_focus = _first_focus()
+		return
 	for node: Node in _window.find_children("*", "TabContainer", true, false):
 		var tabs := node as TabContainer
 		if tabs.is_visible_in_tree() and tabs.get_tab_count() > 1:
@@ -426,6 +434,10 @@ func _back() -> void:
 		_menu.visible = false
 		return
 	if layer.has_method("pad_back") and layer.call("pad_back") as bool:
+		return
+	if layer is OverviewMap:
+		_map_nav = false  # the map stays open in the dock; the pad hands it back to the build cursor
+		_refresh()
 		return
 	if _is_alert(layer):
 		_dismissed[layer.get_instance_id()] = true
@@ -459,6 +471,14 @@ func _choose(entry: String) -> void:
 				return
 			match entry:
 				"Finance", "Stars": layer.call("open")
+				"Desk": layer.call("open_tab", 0)
+				"View": layer.call("set_view_menu_open", true)
+				"Map":
+					OverviewMap.open = true
+					_map_nav = true
+				"BulkRent": layer.call("open")
+				"Photo": layer.call("enter")
+				"Cheats": layer.call("open")
 				"Save": layer.call("open_save")
 				"Load": layer.call("open_load")
 				"Settings": layer.call("open")
@@ -479,6 +499,18 @@ func _find_layer(entry: String) -> Node:
 				if node is SettingsWindow: return node
 			"Quit":
 				if node is QuitConfirm: return node
+			"Desk":
+				if node is TowerDesk: return node
+			"View":
+				if node is Toolbar: return node
+			"Map":
+				if node is OverviewMap: return node
+			"BulkRent":
+				if node is BulkRent: return node
+			"Photo":
+				if node is PhotoMode: return node
+			"Cheats":
+				if node is CheatsPanel: return node
 	return null
 
 
@@ -502,6 +534,7 @@ func _update_hint() -> void:
 	var tabs := false
 	for node: Node in _window.find_children("*", "TabContainer", true, false):
 		tabs = tabs or ((node as TabContainer).is_visible_in_tree() and (node as TabContainer).get_tab_count() > 1)
+	tabs = tabs or (_window_layer != null and _window_layer.has_method("pad_tab"))
 	var back := "Close"
 	if _window_layer != null and _is_alert(_window_layer):
 		back = "Later"
