@@ -20,16 +20,27 @@ static var story_markers: bool = true
 
 ## Graphics (#301): false = Classic, true = Detailed. Read through GraphicsStyle.current().
 static var detailed_graphics: bool = false
+static var _loaded: bool = false  ## Whether load_settings has run in this process.
 
 
 ## Reads the saved options; the toolbar calls it once when it starts.
 static func load_settings() -> void:
+	_loaded = true
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) == OK:
 		auto_fill = bool(config.get_value(SECTION, KEY_AUTO_FILL, true))
 		detailed_graphics = bool(config.get_value(SECTION, KEY_DETAILED, false))
 		rush_card = bool(config.get_value(SECTION, KEY_RUSH_CARD, true))
 		story_markers = bool(config.get_value(SECTION, KEY_STORY_MARKERS, true))
+
+
+
+## Reads the saved options unless this process already has. A renderer calls this, not load_settings: another
+## Godot process (a test run, the game) may rewrite the file at any time, and re-reading it for each new view
+## would flip Classic/Detailed under views already drawn.
+static func ensure_loaded() -> void:
+	if not _loaded:
+		load_settings()
 
 
 static func set_auto_fill(value: bool) -> void:

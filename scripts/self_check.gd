@@ -1,6 +1,6 @@
 class_name SelfCheck
 extends RefCounted
-## Release smoke test (#625, #496): `TowerGame.exe --self-check=<out.txt> [--self-check-save=<save.sav>]` writes what the built
+## Release smoke test (#625, #496): `SkyTower.exe --self-check=<out.txt> [--self-check-save=<save.sav>]` writes what the built
 ## game loaded to the file and quits. The release exe has no console, so the answer goes to a file. Used by hand on the
 ## unzipped release build; nothing in the game reads it otherwise.
 

@@ -59,7 +59,7 @@ static func describe(tower: Object, room: int) -> Dictionary:
 	var rentable: bool = RentScript.is_rentable(kind)
 	return {
 		"id": room, "kind": kind, "label": CatalogueScript.display_name(kind),
-		"floor_label": PersonInfo.room_label(tower, room).get_slice(", ", 1),
+		"floor_label": PersonInfo.room_label(tower, room).get_slice(", ", 1).trim_prefix("floor "),
 		"width": run[2] if run.size() == 3 else 0,
 		"occupants": names, "capacity": tower.rooms.people_in(room),
 		"vacant": (graded and names.is_empty()) or tower.commerce.is_vacant(room),

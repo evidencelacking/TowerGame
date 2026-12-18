@@ -159,5 +159,5 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.promote_stars()
 		mark.call("promote_stars")
 	if t.clock.day_started and t.scenario.is_active():
-		t.scenario.judge(t.clock, t.stars, t.permanent_population(), t.reached_top_floor(), t.ledger.balance)
+		t.scenario.judge(t.clock, t.stars, t.permanent_population(), t.reached_top_floor(), t.ledger.balance, t.hotel_room_count())
 		mark.call("scenario.judge")

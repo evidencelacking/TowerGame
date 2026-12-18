@@ -200,9 +200,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _ready() -> void:
-	TransportLook.load_setting()
-	TransportGlass.load_setting()
-	ViewSettings.load_settings()
+	TransportLook.ensure_loaded()  # once per process: re-reading the shared file for each view let another process flip the style under a view already drawn
+	TransportGlass.ensure_loaded()
+	ViewSettings.ensure_loaded()
 	_seen_style = GraphicsStyle.current()
 	_seen_see_through = TransportLook.see_through
 	_seen_glass = TransportGlass.on
@@ -1646,9 +1646,8 @@ func _draw_people(canvas: CanvasItem) -> void:
 		_draw_figure(canvas, x, feet, shirt, band, skin, pose, phase, _who_of(figure, band, shirt, facing), int(at.x * 8.0) & 3)
 
 
-## Each shaft across its span; a floor it stops at has doors and an indicator, a disabled one a red cross.
+## Each shaft across its span; a floor it stops at has doors and an indicator, a disabled one a dimmed slot.
 func _draw_shafts(canvas: CanvasItem) -> void:
-	var p := Palette.get_palette()
 	var shaft_color := Palette.hue("shaft")
 	for shaft: Dictionary in _shaft_list():
 		var top_row := VC.floor_to_row(shaft["top"])
@@ -1664,10 +1663,9 @@ func _draw_shafts(canvas: CanvasItem) -> void:
 		ShaftNumbers.draw(canvas, rect, shaft["bottom"], shaft["top"], _label_step, shaft_color)
 		for floor_number: int in shaft["disabled"]:
 			var top := VC.floor_to_row(floor_number) * VC.CELL_H
-			var red: Color = p["red"]
-			for n in 8:  # a pixel-stepped cross
-				canvas.draw_rect(Rect2i(rect.position.x + 6 + n, top + 6 + n, 1, 1), red)
-				canvas.draw_rect(Rect2i(rect.position.x + 13 - n, top + 6 + n, 1, 1), red)
+			var dim := shaft_color.darkened(0.45)  # a muted stop: a dim door slot, not an error mark
+			var door_w := maxi(rect.size.x - 12, 4)
+			canvas.draw_rect(Rect2i(rect.position.x + 6, top + VC.CELL_H - VC.SLAB_H - 12, door_w, 12), dim)
 
 
 ## The pixel row of a floor's surface (the top of its slab).

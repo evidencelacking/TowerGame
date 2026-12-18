@@ -11,12 +11,15 @@ extends RefCounted
 ##   quarters        the deadline: quarters from the start; the goal is judged at that boundary at the latest
 ##   stars, floor, population   goal: at least this many stars, the top room on this floor or higher, this many people
 ##   funds_over      goal: the balance strictly above this (judged at quarter boundaries and the deadline only)
+##   hotel_rooms     goal: at least this many built hotel rooms (hotel_single, hotel_twin, hotel_suite, one each); boundaries and the deadline only
 ##   banned          room kinds that cannot be built (an express lift is the kind "express_shaft")
 ##   max_count       {kind: most of that kind the tower may hold}, e.g. {"office": 5}
 ##   floor_cap       no room or shaft above this floor
 ##   fail_funds_below   the scenario is lost when a quarter ends with the balance below this
 
 const DifficultyScript := preload("res://scripts/sim/difficulty.gd")
+
+const HOTEL_KINDS: Array[String] = ["hotel_single", "hotel_twin", "hotel_suite"]  ## The kinds the hotel_rooms goal counts, one room each.
 
 const NONE := 0
 const HOTEL_BOOM := 1
@@ -30,8 +33,8 @@ const RESCUE_FIXTURE := "res://data/scenarios/rescue.txt"  ## Our own prebuilt t
 const TABLE: Dictionary = {
 	HOTEL_BOOM: {
 		"name": "Hotel boom",
-		"blurb": "Reach 3 stars with at most 5 offices, on the usual start and funds. Condos and hotels are open to you.",
-		"start": START_EMPTY, "funds": 2000000, "quarters": 16, "stars": 3, "max_count": {"office": 5},
+		"blurb": "Hotel boom. Reach 2 stars and build 150 hotel rooms within 16 quarters. You may build at most 8 offices. Start with $2,000,000.",
+		"start": START_EMPTY, "funds": 2000000, "quarters": 16, "stars": 2, "hotel_rooms": 150, "max_count": {"office": 8},
 	},
 	RESCUE: {
 		"name": "Rescue",
@@ -86,6 +89,8 @@ static func goal_text(id: int) -> String:
 		parts.append("%d people" % int(field(id, "population")))
 	if has_field(id, "funds_over"):
 		parts.append("funds above %s" % DifficultyScript.money(int(field(id, "funds_over"))))
+	if has_field(id, "hotel_rooms"):
+		parts.append("%d hotel rooms" % int(field(id, "hotel_rooms")))
 	return ", ".join(parts)
 
 

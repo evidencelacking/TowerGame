@@ -171,7 +171,7 @@ static func run(check: Callable) -> void:
 	var refusal := up.rooms.replace_room(up.grid, up.floors, up.ledger, 0, Catalogue.IDS.find("emergency_room"), 3, 110)
 	var up_er := _room(up, "emergency_room")
 	check.call(refusal == 0 and _room(up, "medical") == -1 and up_er >= 0 and not up.rooms.service_degraded(up.grid, up_er) and up.grid.run_of(up_er)[0] == 3, "upgrade: a medical center is replaced by an emergency room on its own floor, and it works")
-	check.call(bal - up.ledger.balance == Catalogue.cost("emergency_room"), "upgrade: replacing charges the new room's price (%d)" % (bal - up.ledger.balance))
+	check.call(bal - up.ledger.balance == Catalogue.cost("emergency_room") - med_cost / 2, "upgrade: replacing charges the room's price less half the medical center's cost (%d)" % (bal - up.ledger.balance))
 	var stuck := _tower([["medical", 3, 110]])
 	check.call(stuck.rooms.replace_room(stuck.grid, stuck.floors, stuck.ledger, 0, Catalogue.IDS.find("office"), 3, 110) == Rooms.PERMANENT, "upgrade: only a hospital room may replace the medical center, an office may not")
 	check.call(med_cost > 0, "upgrade: the medical center has a price")

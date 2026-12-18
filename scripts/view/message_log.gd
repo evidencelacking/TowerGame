@@ -140,11 +140,17 @@ static func stamp(at_tick: int) -> String:
 
 
 ## The log line for a rush report (#582): decoded with RushReport.unpack.
-static func rush_report_text(a: int, b: int) -> String:
+## shaft_label names the worst shaft in words (the view looks it up); empty falls back to a generic phrase.
+static func rush_report_text(a: int, b: int, shaft_label: String = "") -> String:
 	var u := RushReportScript.unpack(a, b)
 	var name: String = {1: "Morning", 3: "Lunch", 5: "Evening"}.get(u[0], "Rush")
-	var worst := "no shaft carried %d riders" % RushReportScript.MIN_RIDERS if u[1] == 0 else "worst shaft %d averaged %d min" % [u[1], u[2]]
-	return "%s rush report: %s, %d gave up" % [name, worst, u[3]]
+	if u[1] == 0:
+		return "%s rush: no shaft carried %d riders" % [name, RushReportScript.MIN_RIDERS]
+	if u[2] == 0 and u[3] == 0:
+		return "%s rush: no waits" % name
+	var where := shaft_label if shaft_label != "" else "the busiest shaft"
+	var gave := ", %d gave up" % u[3] if u[3] > 0 else ""
+	return "%s rush: worst wait %d min at %s%s" % [name, u[2], where, gave]
 
 
 ## What each tenant request asks for, in words (#584).
@@ -189,6 +195,15 @@ static func vip_reasons(mask: int) -> String:
 	return "; ".join(parts) if not parts.is_empty() else "no reason recorded"
 
 
+## The penthouse line of a verdict, from the message's FLAG_PENTHOUSE_* bits; empty when none (#369).
+static func vip_penthouse_line(mask: int) -> String:
+	if mask & VipScript.FLAG_PENTHOUSE_BONUS:
+		return ". Penthouse owner hosts: +%d quality" % VipScript.PENTHOUSE_BONUS
+	if mask & VipScript.FLAG_PENTHOUSE_PENALTY:
+		return ". Penthouse owner unhappy (noise or no route): -%d quality" % VipScript.PENTHOUSE_PENALTY
+	return ""
+
+
 static func _floor_name(floor_number: int) -> String:
 	return "B%d" % -floor_number if floor_number < 0 else str(floor_number)
 
@@ -226,8 +241,8 @@ static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 		Msg.GUEST_UNREACHED: return "Hotel guests could not reach their room and left"
 		Msg.VIP_ARRIVED: return "A VIP has arrived: choose the rate on the notice"
 		Msg.VIP_DECLINED: return "The VIP was turned away: another visit in a few days"
-		Msg.VIP_GOOD: return "The VIP left delighted" if b == 0 else "The VIP left satisfied, overlooking the travel (%s)" % vip_reasons(b)
-		Msg.VIP_BAD: return "The VIP left disappointed (%s): another will visit in a few days" % vip_reasons(b)
+		Msg.VIP_GOOD: return ("The VIP left delighted" if b & VipScript.WHY_ALL == 0 else "The VIP left satisfied, overlooking the travel (%s)" % vip_reasons(b)) + vip_penthouse_line(b)
+		Msg.VIP_BAD: return "The VIP left disappointed (%s): another will visit in a few days" % vip_reasons(b) + vip_penthouse_line(b)
 		Msg.FIRE_STARTED: return "Fire in a %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.FIRE_OUT: return "Guards put out the fire in a %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.ROOM_BURNED: return "A %s on floor %s burned out and stands charred until repaired" % [_kind_name(a), _floor_name(b)]
@@ -325,6 +340,9 @@ static func _rooms_reason(code: int) -> String:
 ## Entry i (0 is the oldest) as one line, e.g. "Y1 Q1 WD1  05:00  Built office on floor 2".
 func line_for(i: int) -> String:
 	var e := tower.messages.entry(i)
+	if e[1] == Msg.RUSH_REPORT:
+		var worst: int = RushReportScript.unpack(e[2], e[3])[1]
+		return "%s  %s" % [stamp(e[0]), rush_report_text(e[2], e[3], RushCard.shaft_name(tower, worst) if worst != 0 else "")]
 	return "%s  %s" % [stamp(e[0]), describe(e[1], e[2], e[3], tower.names.name_seed)]
 
 

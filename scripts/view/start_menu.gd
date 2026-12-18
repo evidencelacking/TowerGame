@@ -36,7 +36,7 @@ func bind(driver_value: Driver, save_menu_value: SaveMenu) -> void:
 	column.custom_minimum_size = Vector2(260, 0)
 	center.add_child(column)
 	var title := Label.new()
-	title.text = "Tower Game"
+	title.text = "SkyTower"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(title)
 	_add(column, "NewGame", "New game", new_game)
