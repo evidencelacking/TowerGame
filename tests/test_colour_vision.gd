@@ -59,7 +59,7 @@ static func run(check: Callable) -> void:
 	for m: int in 3:
 		CV.mode = m
 		var p: Dictionary = CV.PALETTES[m]
-		check.call(Look.grade_colour(0).is_equal_approx(Color((p["grade"][0] as Color), Look.ALPHA)), "colour vision: grade A follows mode %d" % m)
+		check.call(Look.grade_colour(0).is_equal_approx(Color((p["grade"][0] as Color), Look.GRADE_ALPHA)), "colour vision: grade A follows mode %d" % m)
 		check.call(Look.rent_colour(3).is_equal_approx(Color((p["rent"][3] as Color), Look.ALPHA)), "colour vision: the top rent follows mode %d" % m)
 		check.call(Look.hotel_colour(2).is_equal_approx(Color((p["hotel"][2] as Color), Look.ALPHA)), "colour vision: a dirty hotel room follows mode %d" % m)
 		check.call(Look.income_colour(Look.INCOME_FULL).is_equal_approx(Color((p["good"] as Color), Look.ALPHA)), "colour vision: full profit follows mode %d" % m)
