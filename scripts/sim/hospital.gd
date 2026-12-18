@@ -14,11 +14,21 @@ extends RefCounted
 ## each paying SCAN_FEE; each surgery patient takes a bed, up to WARD_BEDS per working ward, paying STAY_FEE. A room whose
 ## needs fail (Rooms.service_degraded) serves nobody. The income is one ledger line against the first emergency room.
 ## An emergency room also counts as a medical center toward the medical demand (demands.gd).
+##
+## Outside patients are real people (#703, owner 2026-12-17). Three times a day (ARRIVALS) a wave of them sets out from
+## outside, as visitors do: they enter by the lobby (or whatever entry the tower has), walk, ride and queue like anyone to
+## an emergency room, are treated for STAY_MINUTES, then leave and are removed once outside. A patient is served once
+## they are inside a working emergency room; only served patients count towards the day's admissions, so a hospital the
+## lifts cannot reach earns less. Tower patients stay abstract. Patients are never part of the permanent population or the
+## shops' customers. The arrivals use Hospital.outside_arrivals (the old abstract count). Saved: patients served today and
+## which patients are already counted; the rest is derived, like the theatre's audience.
 
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
+const ClockScript := preload("res://scripts/sim/clock.gd")
+const FloorsScript := preload("res://scripts/sim/floors.gd")
 
 const ER := "emergency_room"
 const OPERATING := "operating_room"
@@ -39,6 +49,15 @@ const ER_FEE := 2500  ## Raised from $1,500 (gameplay review 2026-12-12): a full
 const SURGERY_FEE := 8000
 const SCAN_FEE := 800
 const STAY_FEE := 3000
+const ARRIVALS: Array[int] = [540, 780, 1020]  ## Minutes a wave of outside patients sets out: 9:00, 13:00, 17:00. Tunable.
+const STAY_MINUTES := 90  ## How long a wave is wanted at the emergency room before it leaves. Tunable.
+
+var tower_rooms: RoomsScript = null  ## Set by Tower: the guest seam reads room kinds.
+var grades: RefCounted = null  ## Set by Tower: told when patients are removed so its saved trip list does not grow.
+var served_today: int = 0  ## Outside patients that reached a working emergency room since the last payment. Saved.
+var _counted: Dictionary = {}  ## Person id -> true for each patient already counted in served_today. Saved (sorted).
+var _members: Dictionary = {}  ## Person id -> true for each outside patient alive now. Derived (rebuilt on load).
+var _last_minute: int = -1  ## The minute last processed. Derived: a load sets it to the clock's minute.
 
 
 ## Ids of the working rooms of a hospital kind: placed, not burned out, not cut off, needs met. Ascending.
@@ -67,10 +86,10 @@ static func wing_serving(rooms: RoomsScript, grid: GridScript) -> bool:
 
 
 ## People who would turn up at the emergency room today: those whose mood is below PATIENT_MOOD_BELOW.
-static func tower_patients(people: PeopleScript) -> int:
+func tower_patients(people: PeopleScript) -> int:
 	var n := 0
 	for i in people.count():
-		if people.mood_of(i) < PATIENT_MOOD_BELOW:
+		if people.mood_of(i) < PATIENT_MOOD_BELOW and not _members.has(people.id_at(i)):
 			n += 1
 	return n
 
@@ -91,13 +110,170 @@ static func day_income(admitted: int, operating: int, imaging: int, wards: int) 
 	return admitted * ER_FEE + surgeries * SURGERY_FEE + scans * SCAN_FEE + stays * STAY_FEE
 
 
-## Credits one day's income. Returns the dollars credited (0 with no working emergency room).
-static func collect(rooms: RoomsScript, grid: GridScript, people: PeopleScript, ledger: LedgerScript, at_tick: int) -> int:
+## Outside patients that arrive in a day through the lobby: OUTSIDE_PER_ER an emergency room, plus HELIPAD_EXTRA with a pad.
+static func outside_arrivals(ers: int, helipad: bool) -> int:
+	return ers * OUTSIDE_PER_ER + (HELIPAD_EXTRA if helipad else 0)
+
+
+## Patients admitted as [from the tower, from outside] when `outside_served` outside patients reached the rooms.
+static func admissions_served(ers: int, tower: int, outside_served: int) -> Array[int]:
+	var places := ers * ER_PLACES
+	var inside := mini(tower, mini(ers * TOWER_PER_ER, places))
+	return [inside, mini(outside_served, places - inside)]
+
+
+## True for an emergency room: the home of an outside patient.
+func is_er(room: int) -> bool:
+	return tower_rooms != null and tower_rooms.kind_of(room) == ER
+
+
+## People's guest seam: where an outside patient of an emergency room wants to be at a minute of the day. HOME (in the room)
+## from a wave's arrival until STAY_MINUTES later, else AWAY. -1 for any other room.
+func patient_goal(home: int, minute: int) -> int:
+	if not is_er(home):
+		return -1
+	for start in ARRIVALS:
+		if minute >= start and minute < start + STAY_MINUTES:
+			return PeopleScript.DEST_HOME
+	return PeopleScript.DEST_AWAY
+
+
+## The first minute after this one at which patient_goal can change, or the end of the day.
+func patient_next(home: int, minute: int) -> int:
+	var next := ClockScript.MINUTES_PER_DAY
+	if not is_er(home):
+		return next
+	for start in ARRIVALS:
+		for t in [start, start + STAY_MINUTES]:
+			if t > minute and t < next:
+				next = t
+	return next
+
+
+func patient_count() -> int:
+	return _members.size()
+
+
+func is_patient(person_id: int) -> bool:
+	return _members.has(person_id)
+
+
+## Finds the patients again among the people (after a load): everyone with an emergency room for a home and no work.
+func rebuild_members(people: PeopleScript, clock: ClockScript) -> void:
+	_members.clear()
+	_last_minute = clock.minute_of_day()
+	if tower_rooms == null:
+		return
+	for i in people.count():
+		var home := people.home_of(i)
+		if home != PeopleScript.NONE and people.work_of(i) == PeopleScript.NONE and is_er(home):
+			_members[people.id_at(i)] = true
+
+
+## Per-tick step: sets a wave out as the clock passes an arrival, notes who has reached a working emergency room, and removes
+## patients who are back outside. Nothing but a clock check on a minute with no patients and no arrival.
+func tick(clock: ClockScript, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript) -> void:
+	var minute := clock.minute_of_day()
+	if minute == _last_minute:
+		return
+	var prev := minute if _last_minute < 0 else (_last_minute if minute > _last_minute else -1)
+	_last_minute = minute
+	if not _members.is_empty():
+		_sweep(rooms, grid, people)
+	for k in ARRIVALS.size():
+		if prev < ARRIVALS[k] and ARRIVALS[k] <= minute and floors.has_lobby():
+			_walk_in(k, rooms, grid, people)
+
+
+func _walk_in(wave: int, rooms: RoomsScript, grid: GridScript, people: PeopleScript) -> void:
+	_dismiss(people, true)  # whoever is left from the last wave goes first
 	var ers := working(rooms, grid, ER)
 	if ers.is_empty():
-		return 0
-	var got := admissions(ers.size(), tower_patients(people), rooms.helipad_reachable())
-	var amount := day_income(got[0] + got[1], working(rooms, grid, OPERATING).size(), working(rooms, grid, IMAGING).size(), working(rooms, grid, WARD).size())
-	amount = LedgerScript.daily(amount)  # 5 days a quarter now, not 3 (#586)
-	ledger.income(at_tick, amount, ers[0])
+		return
+	var total := outside_arrivals(ers.size(), rooms.helipad_reachable())
+	var share := total / ARRIVALS.size() + (1 if wave < total % ARRIVALS.size() else 0)
+	for n in share:
+		_members[people.add_audience(ers[n % ers.size()])] = true
+
+
+## Counts patients now inside a working emergency room (once each) and removes those back outside with nowhere left to go.
+func _sweep(rooms: RoomsScript, grid: GridScript, people: PeopleScript) -> void:
+	for id: int in _members.keys():
+		if _counted.has(id):
+			continue
+		var i := people.index_of(id)
+		if i >= 0 and people.location_of(i) == people.home_of(i) and not rooms.is_charred(people.home_of(i)) and not rooms.is_cut_off(people.home_of(i)) and not rooms.service_degraded(grid, people.home_of(i)):
+			_counted[id] = true
+			served_today += 1
+	_dismiss(people, false)
+
+
+func _dismiss(people: PeopleScript, everyone: bool) -> void:
+	if _members.is_empty():
+		return
+	var gone: Dictionary = {}
+	for id: int in _members.keys():
+		var i := people.index_of(id)
+		if i < 0:
+			_members.erase(id)
+		elif everyone or (people.goal_of(i) == PeopleScript.DEST_AWAY and people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE):
+			gone[id] = true
+	if gone.is_empty():
+		return
+	people.remove_persons(gone)
+	if grades != null:
+		grades.forget(gone)
+	for id: int in gone:
+		_members.erase(id)
+
+
+## Credits one day's income, then starts the next day clean. Returns the dollars credited (0 with no working emergency room).
+func collect(rooms: RoomsScript, grid: GridScript, people: PeopleScript, ledger: LedgerScript, at_tick: int) -> int:
+	var ers := working(rooms, grid, ER)
+	var amount := 0
+	if not ers.is_empty():
+		var got := admissions_served(ers.size(), tower_patients(people), served_today)
+		amount = day_income(got[0] + got[1], working(rooms, grid, OPERATING).size(), working(rooms, grid, IMAGING).size(), working(rooms, grid, WARD).size())
+		amount = LedgerScript.daily(amount)  # 5 days a quarter now, not 3 (#586)
+		ledger.income(at_tick, amount, ers[0])
+	served_today = 0
+	_counted.clear()
+	_dismiss(people, true)
 	return amount
+
+
+## The save's ints: patients served today, then how many are counted and their ids ascending.
+func state_ints() -> Array[int]:
+	var ids: Array = _counted.keys()
+	ids.sort()
+	var ints: Array[int] = [served_today, ids.size()]
+	for id: int in ids:
+		ints.append(id)
+	return ints
+
+
+static func rest_ints() -> Array[int]:
+	return [0, 0] as Array[int]
+
+
+## What the state hash takes: nothing until a patient has been served, so a tower without a hospital hashes as before.
+func hash_ints() -> Array[int]:
+	if served_today == 0 and _counted.is_empty():
+		return [] as Array[int]
+	return state_ints()
+
+
+static func valid_ints(ints: Array) -> bool:
+	if ints.size() < 2 or ints.size() != 2 + (ints[1] if typeof(ints[1]) == TYPE_INT else -1):
+		return false
+	for value in ints:
+		if typeof(value) != TYPE_INT or value < 0:
+			return false
+	return true
+
+
+func load_ints(ints: Array) -> void:
+	served_today = ints[0]
+	_counted.clear()
+	for k in range(2, ints.size()):
+		_counted[ints[k]] = true

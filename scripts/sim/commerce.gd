@@ -485,6 +485,7 @@ var festival: Object = null
 var new_year: Object = null
 ## The movie theatre (#500), set by Tower: the hour after a show, shops within 5 floors get more customers. Null means none.
 var theatre: Object = null
+var hospital: Object = null  ## Set by Tower (#703): outside patients are not shoppers.
 ## The Thanksgiving parade (#542), set by Tower: on its day food and shops on floors 1 to 3 draw more outside visitors. Null means none.
 var parade: Object = null
 ## The Fourth of July (#552), set by Tower: on its evening food and shops (and the hosted rooftop deck) draw more outside visitors. Null means none.
@@ -850,6 +851,7 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		for id in rooms.room_ids():
 			if rooms.kind_of(id) == "school":
 				has_school = true
+	var patients_out: bool = hospital != null and hospital.patient_count() > 0
 	for i in people.count():
 		if people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE:
 			continue  # outside the tower
@@ -857,6 +859,8 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 			continue  # a courier is bringing a parcel, not shopping (#606)
 		if theatre != null and theatre.is_audience(people.id_at(i)):
 			continue  # the audience came for the film: the shops' extra trade is the boost, not new customers (#557)
+		if patients_out and hospital.is_patient(people.id_at(i)):
+			continue  # an outside patient came for the emergency room (#703)
 		if who == WHO_CHILDREN and (life == null or not life.is_child(people.id_at(i))):
 			continue
 		if who == WHO_CHILDREN and life != null and school_age_split(kind, people.id_at(i), has_school):
