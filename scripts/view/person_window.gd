@@ -51,6 +51,10 @@ func _init() -> void:
 	panel.add_control(follow_button)
 
 
+func _ready() -> void:
+	Dock.place(get_tree(), panel, Dock.SLOT_PANEL)
+
+
 func bind(tower_value: TowerSim, ghost_value: Ghost, camera_value: TowerCamera = null) -> void:
 	tower = tower_value
 	ghost = ghost_value

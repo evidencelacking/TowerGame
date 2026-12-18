@@ -29,6 +29,7 @@ var _strip: HBoxContainer
 var _shown_key: String = ""
 var _stories_key: String = ""
 var _stories_list: VBoxContainer
+var _has_stories: bool = false  ## Some story is open or finished, so the Stories button has something to show.
 var _row_targets: Array[Array] = []  ## Per row: the cast to jump to and follow.
 
 
@@ -117,6 +118,8 @@ func _process(_delta: float) -> void:
 func _sit_below_hud() -> void:
 	var bar := get_node_or_null("../Hud/Bar") as Control
 	_root.offset_top = bar.size.y if bar != null else 0.0
+	_root.offset_right = -float(Dock.reserved)  # stops at the dock (#683)
+	_root.visible = not _items.is_empty() or _has_stories or stories_panel.visible  # no empty bar while there is nothing to read
 	stories_panel.position = Vector2(0.0, _root.offset_top + _root.size.y)
 	stories_panel.size = Vector2(PANEL_W, 0.0)
 
@@ -220,6 +223,7 @@ func _refresh(force: bool) -> void:
 		return
 	_shown_key = key
 	_items = NewsFeed.latest(tower, SHOWN)
+	_has_stories = not StoryFeed.open_items(tower).is_empty() or not StoryFeed.finished(tower).is_empty()
 	for n in SHOWN:
 		var button := story_buttons[n]
 		if n < _items.size():

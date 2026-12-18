@@ -117,6 +117,10 @@ func _init() -> void:
 	_sync_buttons()
 
 
+func _ready() -> void:
+	Dock.place(get_tree(), panel, Dock.SLOT_MAP)
+
+
 func bind(tower_value: Object, camera_value: Camera2D) -> void:
 	tower = tower_value
 	camera = camera_value

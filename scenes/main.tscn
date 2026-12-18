@@ -1,4 +1,4 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://scripts/view/placement_ghost.gd" id="ghost"]
 [ext_resource type="Script" path="res://scripts/view/toolbar.gd" id="toolbar"]
@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/view/tower_camera.gd" id="cam"]
 [ext_resource type="Script" path="res://scripts/view/message_log.gd" id="msglog"]
 [ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="hud"]
+[ext_resource type="Script" path="res://scripts/view/dock.gd" id="dock"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1")
@@ -21,6 +22,9 @@ script = ExtResource("ghost")
 script = ExtResource("cam")
 
 [node name="Hud" parent="." instance=ExtResource("hud")]
+
+[node name="Dock" type="CanvasLayer" parent="."]
+script = ExtResource("dock")
 
 [node name="MessageLog" type="CanvasLayer" parent="."]
 script = ExtResource("msglog")

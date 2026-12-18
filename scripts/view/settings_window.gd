@@ -10,6 +10,8 @@ const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 const TouchSettings := preload("res://scripts/view/touch_settings.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
+const SynergyLook := preload("res://scripts/view/synergy_look.gd")
+const TransportLook := preload("res://scripts/view/transport_look.gd")
 const NATIVE_ID: int = 0  ## Item 0 of the resolution list is the monitor's native size.
 
 var panel: PanelContainer
@@ -25,6 +27,9 @@ var _running_note: Label
 var tower: Tower = null  ## The running tower, set by main; only read, to show its difficulty (#380).
 var _display: Node = null
 var _mods_box: VBoxContainer = null
+var _see_through: CheckButton  ## "Elevators see-through" (#272), moved here from the toolbar (#683).
+var _synergies: CheckButton  ## "Synergies" (#294).
+var _mute: CheckButton  ## "Sound on": the N key changes the mute too, so open() brings the switch in step.
 
 
 func _init() -> void:
@@ -34,12 +39,13 @@ func _init() -> void:
 
 func _ready() -> void:
 	add_to_group("settings_window")
+	add_to_group("key_labels")
 	_display = get_tree().root.get_node_or_null("DisplaySettings")
 	panel = PanelContainer.new()
 	panel.name = "Panel"
 	panel.visible = false
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(520, 460)
+	panel.custom_minimum_size = Vector2(620, 460)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	add_child(panel)
@@ -54,6 +60,7 @@ func _ready() -> void:
 	_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(_tabs)
 	_build_display()
+	_build_view()
 	_build_sound()
 	_build_keys()
 	_build_pad()
@@ -84,6 +91,7 @@ func toggle() -> void:
 
 func open() -> void:
 	panel.visible = true
+	_sync_view()
 	_running_note.text = _running_text()
 	_refresh_mods()
 
@@ -93,6 +101,23 @@ func close_window() -> void:
 	_stop_pad_capture()
 	panel.visible = false
 	get_tree().call_group("key_labels", "refresh_key_labels")
+
+
+## The keys bound to the view options changed: show them.
+func refresh_key_labels() -> void:
+	if _see_through != null:
+		_see_through.text = "Elevators see-through (%s)" % KeyBindings.key_name("see_through")
+		_synergies.text = "Synergies (%s)" % KeyBindings.key_name("synergies")
+		_mute.text = "Sound on (%s)" % KeyBindings.key_name("mute")
+
+
+## A key (V, Y, N) may have changed an option while this window was shut: bring the switches in step.
+func _sync_view() -> void:
+	if _see_through == null:
+		return
+	_see_through.set_pressed_no_signal(TransportLook.see_through)
+	_synergies.set_pressed_no_signal(SynergyLook.on)
+	_mute.set_pressed_no_signal(not SoundSettingsScript.muted)
 
 
 ## F10 opens or closes; Esc closes (and cancels a key capture first).
@@ -193,6 +218,47 @@ func _resolution_index(res: OptionButton) -> int:
 	return 0
 
 
+# --- View ---
+
+## The options that used to crowd the toolbar (#683): graphics style, elevators see-through, synergies, auto-fill floor and
+## the rush report popup. Each saves at once as before.
+func _build_view() -> void:
+	var box := _tab("View")
+	ViewSettings.load_settings()
+	TransportLook.load_setting()
+	var graphics := OptionButton.new()
+	graphics.name = "Graphics"
+	graphics.tooltip_text = "Graphics style: Classic or Detailed. View only."
+	graphics.add_item("Classic", 0)
+	graphics.add_item("Detailed", 1)
+	graphics.selected = 1 if ViewSettings.detailed_graphics else 0
+	graphics.item_selected.connect(func(index: int) -> void: ViewSettings.set_detailed_graphics(index == 1))
+	_row(box, "Graphics style").add_child(graphics)
+	_see_through = _check(box, "SeeThrough", "Elevators see-through (%s)" % KeyBindings.key_name("see_through"),
+		"Draw elevator shafts as an outline so the rooms behind them show. View only.", TransportLook.see_through,
+		func(on: bool) -> void: TransportLook.set_see_through(on))
+	_synergies = _check(box, "Synergies", "Synergies (%s)" % KeyBindings.key_name("synergies"),
+		"Tint each room by what its neighbours do to it, green boost to red harm; hover a room to see what acts on it. View only.", SynergyLook.on,
+		func(on: bool) -> void: SynergyLook.on = on)
+	_check(box, "AutoFill", "Auto-fill floor",
+		"Building on a level fills the empty floor between the new item and the floor beside it, and adds the cost. View option.", ViewSettings.auto_fill,
+		ViewSettings.set_auto_fill)
+	_check(box, "RushReportPopup", "Rush report popup",
+		"Pop up the rush-hour report card when a rush leaves its worst lift shaft's riders angry. The report is always logged. View option.", ViewSettings.rush_card,
+		ViewSettings.set_rush_card)
+
+
+func _check(box: Control, node_name: String, text: String, tip: String, value: bool, on_toggled: Callable) -> CheckButton:
+	var check := CheckButton.new()
+	check.name = node_name
+	check.text = text
+	check.tooltip_text = tip
+	check.button_pressed = value
+	check.toggled.connect(on_toggled)
+	box.add_child(check)
+	return check
+
+
 # --- Sound ---
 
 func _build_sound() -> void:
@@ -200,7 +266,8 @@ func _build_sound() -> void:
 	SoundSettingsScript.load_settings()
 	var mute := CheckButton.new()
 	mute.name = "SoundOn"
-	mute.text = "Sound on"
+	mute.text = "Sound on (%s)" % KeyBindings.key_name("mute")
+	_mute = mute
 	mute.button_pressed = not SoundSettingsScript.muted
 	mute.toggled.connect(func(on: bool) -> void: SoundSettingsScript.set_muted(not on))
 	box.add_child(mute)

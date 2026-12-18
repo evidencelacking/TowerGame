@@ -12,6 +12,7 @@ var panel: PanelContainer
 var _buttons: Dictionary = {}
 var _list: VBoxContainer
 var _title: Label
+var _top: VBoxContainer  ## The Save / Load / Quit row and the status line under it.
 var _name_edit: LineEdit
 var _saving: bool = false
 var _show_all: bool = false  ## List both modes' saves (the start menu's Load).
@@ -19,17 +20,23 @@ var _show_all: bool = false  ## List both modes' saves (the start menu's Load).
 
 func _init() -> void:
 	layer = 5
+	var top := VBoxContainer.new()  # the buttons, then the status line under them (#683): the dock's first item
+	top.name = "Top"
+	top.anchor_left = 1.0
+	top.anchor_right = 1.0
+	top.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	top.offset_top = 48.0
+	top.offset_right = -8.0
+	add_child(top)
 	var box := HBoxContainer.new()
 	box.name = "Row"
-	box.anchor_left = 1.0
-	box.anchor_right = 1.0
-	box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	box.offset_top = 48.0
-	box.offset_right = -8.0
-	add_child(box)
+	top.add_child(box)
 	status = Label.new()
 	status.name = "Status"
-	box.add_child(status)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.custom_minimum_size = Vector2(1, 0)
+	top.add_child(status)
+	_top = top
 	for entry in [["Save", open_save], ["Load", open_load], ["Load autosave", load_autosave], ["Quit", request_quit]]:
 		var button := Button.new()
 		button.name = entry[0].replace(" ", "")
@@ -65,6 +72,10 @@ func _build_panel() -> void:
 	close.text = "Close"
 	close.pressed.connect(close_panel)
 	column.add_child(close)
+
+
+func _ready() -> void:
+	Dock.place(get_tree(), _top, Dock.SLOT_SAVE)
 
 
 func request_quit() -> void:
