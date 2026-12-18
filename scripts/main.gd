@@ -194,6 +194,7 @@ func _ready() -> void:
 		var click := event as InputEventMouseButton
 		if click != null and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
 			star_window.toggle())
+	$Hud.needs_pressed.connect(star_window.open_at_needs)
 	var money: Label = $Hud.get_node("%MoneyLabel")
 	money.mouse_filter = Control.MOUSE_FILTER_STOP
 	money.gui_input.connect(func(event: InputEvent) -> void:

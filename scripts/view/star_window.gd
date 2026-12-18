@@ -22,6 +22,8 @@ var tower: TowerSim = null
 var panel: InfoPanel
 var _open: bool = false
 var _shown_tick: int = -1
+var _focus_needs: bool = false  ## Opened from the Needs line: the demands section is marked.
+var _goal_block: Control = null
 
 
 ## 1840 as "1,840".
@@ -54,25 +56,41 @@ static func lines_for(t: Object) -> Array[String]:
 	return lines
 
 
-## A heading then one "[OK] text" or "[X] text" per requirement of the next star, with progress.
-static func star_lines(t: Object) -> Array[String]:
-	var star: int = t.stars + 1
-	var lines: Array[String] = []
-	if not StarRulesScript.REQUIREMENTS.has(star):
-		return top_rank_lines(t)
+## One short how-to per requirement, in our own words; keyed by the StarRules field.
+const HOWTO: Dictionary = {
+	"population": "Add homes and offices, and keep people happy so they stay.",
+	"security": "Build a security office reachable from the lobby.",
+	"suites": "Build hotel suites and keep them clean and stocked.",
+	"metro": "Build a metro station in the basement.",
+	"demands_met": "Answer each open demand listed below, one by one.",
+	"vip_good": "Keep a clean suite ready so the next VIP visit goes well.",
+	"stars": "Earn the fifth star first.",
+	"cathedral": "Build a cathedral on a high floor and keep it free of fire damage.",
+}
+
+const BAR_WIDTH := 220.0
+const BAR_HEIGHT := 10.0
+
+
+## One row per requirement of a goal table: {"field", "text", "have", "need", "ok", "howto"}. have and need drive
+## the progress bar (a yes-or-no requirement is 0 or 1 of 1). Pure: reads the sim, changes nothing.
+static func requirement_rows(t: Object, row: Dictionary) -> Array[Dictionary]:
 	var facts: Dictionary = t.star_facts()
-	var row: Dictionary = StarRulesScript.REQUIREMENTS[star]
-	lines.append("Needed for star %d:" % star)
+	var rows: Array[Dictionary] = []
 	for field: String in row:
 		var need: Variant = row[field]
-		var ok := bool(facts.get(field, false)) if typeof(need) == TYPE_BOOL else int(facts.get(field, 0)) >= int(need)
-		var have := int(facts.get(field, 0)) if typeof(need) != TYPE_BOOL else 0
+		var is_flag := typeof(need) == TYPE_BOOL
+		var ok := bool(facts.get(field, false)) if is_flag else int(facts.get(field, 0)) >= int(need)
+		var have := (1 if ok else 0) if is_flag else int(facts.get(field, 0))
+		var target := 1 if is_flag else int(need)
 		var text := ""
 		match field:
-			"population": text = "Population %s / %s" % [group(have), group(int(need))]
-			"security": text = "Security offices %d / %d" % [have, int(need)]
-			"suites": text = "Suites %d / %d" % [have, int(need)]
-			"metro": text = "Metro stations %d / %d" % [have, int(need)]
+			"population": text = "Population %s / %s" % [group(have), group(target)]
+			"security": text = "Security offices %d / %d" % [have, target]
+			"suites": text = "Suites %d / %d" % [have, target]
+			"metro": text = "Metro stations %d / %d" % [have, target]
+			"stars": text = "Stars %d / %d" % [have, target]
+			"cathedral": text = "Cathedral reached and not charred"
 			"demands_met":
 				var open_names := open_demand_names(t.demands)
 				text = "No open demands" if open_names.is_empty() else "Open demands: " + ", ".join(open_names)
@@ -80,34 +98,117 @@ static func star_lines(t: Object) -> Array[String]:
 				var verdict: String = "good" if ok else ("bad, awaiting another visit" if t.vip.verdict() == VipScript.BAD else "pending")
 				text = "VIP verdict: " + verdict
 			_: text = "%s: need %s" % [field, str(need)]
-		lines.append("%s %s" % [MARK_OK if ok else MARK_NO, text])
+		rows.append({"field": field, "text": text, "have": have, "need": target, "ok": ok, "howto": HOWTO.get(field, "")})
+	return rows
+
+
+## The rows for the next star, or for the top rank once the top star is reached. Empty once the top rank is won.
+static func goal_rows(t: Object) -> Array[Dictionary]:
+	var star: int = t.stars + 1
+	if StarRulesScript.REQUIREMENTS.has(star):
+		return requirement_rows(t, StarRulesScript.REQUIREMENTS[star])
+	if t.wedding.top_rank():
+		return []
+	return requirement_rows(t, StarRulesScript.TOP_RANK)
+
+
+## The heading above the goal rows.
+static func goal_heading(t: Object) -> String:
+	var star: int = t.stars + 1
+	if StarRulesScript.REQUIREMENTS.has(star):
+		return "Needed for star %d:" % star
+	if t.wedding.top_rank():
+		return "Top rank reached: the wedding was a success."
+	return "Top star reached. Goal: the top rank"
+
+
+## The line under the top-rank rows about the wedding, or "" when it does not apply.
+static func goal_note(t: Object) -> String:
+	if StarRulesScript.REQUIREMENTS.has(t.stars + 1) or t.wedding.top_rank():
+		return ""
+	if t.wedding.is_scheduled() or t.wedding.is_day():
+		return "The wedding is set: it takes place on the weekend."
+	return "When all three hold, a wedding sets itself for the next weekend."
+
+
+## A heading then one "[OK] text" or "[X] text" per requirement of the next star, with progress.
+## The window draws bars instead (goal_rows); these lines stay as the plain-text form.
+static func star_lines(t: Object) -> Array[String]:
+	if not StarRulesScript.REQUIREMENTS.has(t.stars + 1):
+		return top_rank_lines(t)
+	var lines: Array[String] = [goal_heading(t)]
+	for r: Dictionary in goal_rows(t):
+		lines.append("%s %s" % [MARK_OK if r["ok"] else MARK_NO, r["text"]])
 	return lines
 
 
 ## The top-rank goal (StarRules.TOP_RANK) with progress per part, then the wedding state.
 static func top_rank_lines(t: Object) -> Array[String]:
-	var lines: Array[String] = []
+	var lines: Array[String] = [goal_heading(t)]
 	if t.wedding.top_rank():
-		lines.append("Top rank reached: the wedding was a success.")
 		return lines
-	var facts: Dictionary = t.star_facts()
-	lines.append("Top star reached. Goal: the top rank")
-	for field: String in StarRulesScript.TOP_RANK:
-		var need: Variant = StarRulesScript.TOP_RANK[field]
-		var ok := bool(facts.get(field, false)) if typeof(need) == TYPE_BOOL else int(facts.get(field, 0)) >= int(need)
-		var have := int(facts.get(field, 0)) if typeof(need) != TYPE_BOOL else 0
-		var text := ""
-		match field:
-			"stars": text = "Stars %d / %d" % [have, int(need)]
-			"population": text = "Population %s / %s" % [group(have), group(int(need))]
-			"cathedral": text = "Cathedral reached and not charred"
-			_: text = "%s: need %s" % [field, str(need)]
-		lines.append("%s %s" % [MARK_OK if ok else MARK_NO, text])
-	if t.wedding.is_scheduled() or t.wedding.is_day():
-		lines.append("The wedding is set: it takes place on the weekend.")
-	else:
-		lines.append("When all three hold, a wedding sets itself for the next weekend.")
+	for r: Dictionary in goal_rows(t):
+		lines.append("%s %s" % [MARK_OK if r["ok"] else MARK_NO, r["text"]])
+	lines.append(goal_note(t))
 	return lines
+
+
+## The window's text below the goal bars: demands, tenant requests and events. focus_needs marks the demands heading.
+static func other_lines(t: Object, focus_needs: bool = false) -> Array[String]:
+	var lines: Array[String] = []
+	var demands := demand_lines(t)
+	if focus_needs:
+		demands[0] = ">> " + demands[0]
+	lines.append_array(demands)
+	lines.append("")
+	lines.append_array(request_lines(t))
+	lines.append("")
+	lines.append_array(event_lines(t))
+	return lines
+
+
+## The goal block as controls: a heading, then per requirement a label, a progress bar and (until met) a how-to line.
+static func build_goal_block(t: Object) -> VBoxContainer:
+	var box := VBoxContainer.new()
+	box.name = "GoalBlock"
+	var heading := Label.new()
+	heading.name = "GoalHeading"
+	heading.text = goal_heading(t)
+	box.add_child(heading)
+	for r: Dictionary in goal_rows(t):
+		var label := Label.new()
+		label.name = "Goal_" + str(r["field"])
+		label.text = ("Done: " if r["ok"] else "") + str(r["text"])
+		box.add_child(label)
+		var bar := ProgressBar.new()
+		bar.name = "Bar_" + str(r["field"])
+		bar.min_value = 0.0
+		bar.max_value = float(r["need"])
+		bar.value = float(mini(int(r["have"]), int(r["need"])))
+		bar.show_percentage = false
+		var back := StyleBoxFlat.new()
+		back.bg_color = Color(0.1, 0.1, 0.12, 0.95)
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = Color(0.35, 0.8, 0.45) if r["ok"] else Color(0.95, 0.75, 0.25)
+		bar.add_theme_stylebox_override("background", back)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.custom_minimum_size = Vector2(BAR_WIDTH, BAR_HEIGHT)
+		box.add_child(bar)
+		if not r["ok"] and str(r["howto"]) != "":
+			var how := Label.new()
+			how.name = "HowTo_" + str(r["field"])
+			how.text = str(r["howto"])
+			how.modulate = Color(1, 1, 1, 0.7)
+			how.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			how.custom_minimum_size = Vector2(BAR_WIDTH, 0)
+			box.add_child(how)
+	var note := goal_note(t)
+	if note != "":
+		var n := Label.new()
+		n.name = "GoalNote"
+		n.text = note
+		box.add_child(n)
+	return box
 
 
 ## One line per open demand saying what is short, or a line saying there are none.
@@ -228,8 +329,15 @@ func open() -> void:
 	_refresh()
 
 
+## Opens (or refreshes) the window with the open-demands section marked: the Needs line in the top bar leads here.
+func open_at_needs() -> void:
+	_focus_needs = true
+	open()
+
+
 func close() -> void:
 	_open = false
+	_focus_needs = false
 	panel.visible = false
 
 
@@ -240,7 +348,13 @@ func _process(_delta: float) -> void:
 
 func _refresh() -> void:
 	_shown_tick = tower.tick
-	panel.show_info("Goals (stars now %s)" % stars_text(tower), lines_for(tower))
+	panel.show_info("Goals (stars now %s)" % stars_text(tower), other_lines(tower, _focus_needs))
+	if _goal_block != null:
+		_goal_block.get_parent().remove_child(_goal_block)
+		_goal_block.queue_free()
+	_goal_block = build_goal_block(tower)
+	panel.add_control(_goal_block)
+	_goal_block.get_parent().move_child(_goal_block, 1)  # between the title and the demand text
 
 
 func _input(event: InputEvent) -> void:
