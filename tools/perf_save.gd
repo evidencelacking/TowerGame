@@ -15,6 +15,7 @@ extends SceneTree
 ## from frame 2, once the tree is live. Every loop is over a fixed count, so the run ends.
 ## Args: save=<path> | mixed, [ticks=2550] [noview] [loop speed=1|2|3 frames=120 warmup=500 overlay=disruptions|synergies|income|mood|traffic|rent|grade|hotel|map|map:<filter>]
 
+const Advice := preload("res://scripts/sim/advice.gd")
 const BenchMixed := preload("res://tools/bench_mixed.gd")
 const BenchBig := preload("res://tools/bench_big.gd")
 const SimSplit := preload("res://tools/sim_split.gd")
@@ -203,6 +204,12 @@ func _print_save_costs(t: Tower) -> void:
 	t.state_hash()
 	var t3 := Time.get_ticks_usec()
 	print("save(): %.1f ms, var_to_bytes %.1f ms (%d bytes), state_hash %.1f ms" % [(t1 - t0) / 1000.0, (t2 - t1) / 1000.0, bytes.size(), (t3 - t2) / 1000.0])
+	var a0 := Time.get_ticks_usec()
+	var advice_facts: Dictionary = Advice.facts(t)
+	var a1 := Time.get_ticks_usec()
+	var advice_rows := Advice.rank(advice_facts)
+	var a2 := Time.get_ticks_usec()
+	print("ADVICE facts %.1f ms, rank %.3f ms (%d rows); the Tower Desk asks once a game day or when it opens (#692)" % [(a1 - a0) / 1000.0, (a2 - a1) / 1000.0, advice_rows.size()])
 	_print_route_cost(t)
 
 

@@ -52,6 +52,7 @@ extends RefCounted
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
 ##   76 -> 77  no layout change: floor cells may carry flag 8 (a sky bridge) and the catalogue appends sky_bridge (#624)
+##   78 -> 79  adds "records" at rest: no star day recorded, highs 0, no best quarter  (#692)
 ##   77 -> 78  Custom's values gain the scenario deadline percent after the pace percent, 100 (#690)
 ##   75 -> 76  story_arcs: the day each template last started (12 ints, after the 7 header ints) and an aux int on each open story  (#633)
 ##   74 -> 75  adds "mods" (none), "mod_fingerprint" 0 and "mod_kinds" (none): the built-in catalogue every older tower ran on (#627)
@@ -67,6 +68,7 @@ const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 const WeddingScript := preload("res://scripts/sim/wedding.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const SolarScript := preload("res://scripts/sim/solar.gd")
+const RecordsScript := preload("res://scripts/sim/records.gd")
 const ParcelsScript := preload("res://scripts/sim/parcels.gd")
 const RushReportScript := preload("res://scripts/sim/rush_report.gd")
 const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
@@ -219,6 +221,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 			var values: Variant = out.get("custom")
 			if values is Array and (values as Array).size() == 13:  # the v77 Custom layout; idempotent: a 14-int array keeps itself
 				(values as Array).insert(9, 100)  # the scenario deadline percent (#690) sits after pace: 100, today's deadlines
+		78:
+			if not out.has("records"):  # idempotent: a save that already has it keeps it
+				out["records"] = RecordsScript.rest_ints()  # no history before the Desk (#692)
 		_:
 			return {}
 	out["version"] = version + 1

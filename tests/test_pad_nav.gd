@@ -102,12 +102,14 @@ func _run(check: Callable) -> void:
 	check.call(not _nav.menu_open() and not _nav.modal(), "B closes the window menu")
 
 	# Every window opens from the menu, is fully reachable, and closes on B.
-	var windows: Array = [["Finance", FinanceWindow], ["Stars", StarWindow], ["Settings", SettingsWindow], ["Save", SaveMenu], ["Load", SaveMenu], ["Quit", QuitConfirm]]
+	var windows: Array = [["Finance", FinanceWindow], ["Stars", TowerDesk], ["Settings", SettingsWindow], ["Save", SaveMenu], ["Load", SaveMenu], ["Quit", QuitConfirm]]
 	for pair: Array in windows:
 		var entry: String = pair[0]
 		await _open_from_menu(entry)
 		var panel := _nav.window_panel()
 		var layer: Node = panel.get_parent() if panel != null else null
+		if panel != null and panel.has_meta("owner_layer"):
+			layer = panel.get_meta("owner_layer") as Node  # the Desk's panel sits in the dock
 		check.call(panel != null and is_instance_of(layer, pair[1]), "%s opens from the window menu through the pad" % entry)
 		var controls := _nav.reachable_controls()
 		check.call(controls.is_empty() or _nav.focused() != null, "%s takes focus when it opens (if it has controls)" % entry)

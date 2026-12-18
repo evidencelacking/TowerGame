@@ -77,6 +77,7 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.warm_layout_caches()
 	mark.call("warm layout caches")
 	if t.clock.day_started:
+		t.records.note_highs(t.rooms.highest_room_floor(t.grid), t.permanent_population())
 		t.districts.rebuild(t.grid, t.rooms)
 		t.districts.announce(t.messages, t.tick)
 		HousingScript.update(t)
@@ -87,6 +88,7 @@ static func step(t: Tower, mark: Callable) -> void:
 		HospitalScript.collect(t.rooms, t.grid, t.people, t.ledger, t.tick)
 		mark.call("daily rent")
 	if t.clock.quarter_started:
+		t.records.note_quarter(t.ledger, t.tick)
 		DataCentreScript.collect(t.rooms, t.grid, t.ledger, t.tick)
 		var rent_income := t._quarter_rent()
 		var running := RunningCostsScript.charge(t.rooms, t.floors, t.ledger, t.tick, t.clock.quarter())

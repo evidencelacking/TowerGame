@@ -715,10 +715,10 @@ func _pad_cases() -> void:
 	_driver.set_paused(true)
 	var nav := _main.get_node("PadControls/PadNav") as PadNav
 	_ghost.set_tool("")
-	for entry: Array in [["Finance", FinanceWindow], ["Stars", StarWindow], ["Settings", SettingsWindow], ["Save", SaveMenu], ["Load", SaveMenu], ["Quit", QuitConfirm]]:
+	for entry: Array in [["Finance", FinanceWindow], ["Stars", TowerDesk], ["Settings", SettingsWindow], ["Save", SaveMenu], ["Load", SaveMenu], ["Quit", QuitConfirm]]:
 		await _pad_open(nav, entry[0] as String)
 		var panel := nav.window_panel()
-		var opened := panel != null and is_instance_of(panel.get_parent(), entry[1])
+		var opened := panel != null and is_instance_of(panel.get_meta("owner_layer") if panel.has_meta("owner_layer") else panel.get_parent(), entry[1])
 		var focused := nav.focused() != null
 		await _pad_tap(JOY_BUTTON_B)
 		_record("pad.window.%s" % (entry[0] as String).to_lower(), "pad", "Pad: %s opens from the window menu and B closes it" % entry[0], "-",

@@ -11,7 +11,8 @@ const CHROME: int = 28  ## Margins, border and scroll bar around the column.
 const SLOT_SAVE: int = 0
 const SLOT_LEGEND: int = 1
 const SLOT_MAP: int = 2
-const SLOT_PANEL: int = 3  ## The room, person and elevator windows (one is usually open).
+const SLOT_DESK: int = 3  ## The Tower Desk (#692).
+const SLOT_PANEL: int = 4  ## The room, person and elevator windows (one is usually open).
 
 ## Pixels at the right edge the tower view must keep clear: the dock's width while it exists, else 0.
 static var reserved: int = 0

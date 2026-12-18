@@ -480,6 +480,13 @@ func _build_game() -> void:
 	markers.toggled.connect(ViewSettings.set_story_markers)
 	box.add_child(markers)
 
+	var desk := CheckBox.new()
+	desk.name = "DeskPopups"
+	desk.text = "Tower Desk advice pop-ups (when a star is reached or the funds will not last a quarter)"
+	desk.button_pressed = ViewSettings.desk_popups
+	desk.toggled.connect(ViewSettings.set_desk_popups)
+	box.add_child(desk)
+
 
 ## Read-only: the difficulty of the tower now running. It is fixed when a tower is built and cannot change mid-game.
 func _running_text() -> String:

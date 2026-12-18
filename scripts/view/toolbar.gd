@@ -234,6 +234,13 @@ func _ready() -> void:
 	_bulk.focus_mode = Control.FOCUS_NONE
 	_bulk.pressed.connect(func() -> void: get_tree().call_group("bulk_rent", "toggle"))
 	view_list.add_child(_bulk)
+	var desk := Button.new()
+	desk.name = "DeskButton"
+	desk.text = "Desk (%s)" % KeyBindings.key_name("desk")
+	desk.tooltip_text = "The Tower Desk: what to do next, your milestones and ways to grow."
+	desk.focus_mode = Control.FOCUS_NONE
+	desk.pressed.connect(func() -> void: get_tree().call_group("tower_desk", "toggle"))
+	row.add_child(desk)
 	var settings := Button.new()
 	settings.name = "SettingsButton"
 	settings.text = "Settings (F10)"

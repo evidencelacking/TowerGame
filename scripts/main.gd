@@ -164,10 +164,17 @@ func _ready() -> void:
 	sound.name = "SoundSystem"
 	add_child(sound)
 	sound.bind($Hud/SimDriver as SimDriver, $TowerCamera as Camera2D)
+	var tower_desk := TowerDesk.new()  # advice, milestones and approaches in the side dock (#692); the Goals entry points open its Milestones tab
+	tower_desk.name = "TowerDesk"
+	add_child(tower_desk)
+	tower_desk.bind(_tower, $TowerCamera as TowerCamera, $Toolbar)
 	var star_window := StarWindow.new()
 	star_window.name = "StarWindow"
 	add_child(star_window)
 	star_window.bind(_tower)
+	star_window.desk = tower_desk
+	if tutorial:
+		tower_desk.open_tab(TowerDesk.Tab.NEXT)  # the first game opens the Desk while the tutorial runs (#692)
 	var cheats_panel := CheatsPanel.new()  # F9, only while the Cheats setting is on (#39)
 	add_child(cheats_panel)
 	cheats_panel.bind(_tower)
