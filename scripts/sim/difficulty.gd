@@ -134,6 +134,19 @@ static func value(preset: int, custom: Array, knob: String) -> int:
 	return 100
 
 
+## The knobs a scenario on Hard leaves at Normal (#690): a Hard scenario keeps Normal money (funds, rent, building cost), so
+## the chosen difficulty bites through its events, mood and deadline rather than through a poorer start.
+const SCENARIO_NORMAL_KNOBS: Array[String] = [FUNDS, INCOME, BUILD]
+
+
+## What a knob reads when the tower may be playing a scenario: a Hard preset's money knobs read Normal's inside one.
+## Easy and Custom (never judged) keep their own numbers.
+static func value_in(preset: int, custom: Array, knob: String, in_scenario: bool) -> int:
+	if in_scenario and preset == HARD and SCENARIO_NORMAL_KNOBS.has(knob):
+		return value(NORMAL, custom, knob)
+	return value(preset, custom, knob)
+
+
 ## base days scaled by a patience percent, rounded, never under 1: 5 days at 100 is 5, at 50 is 3, at 200 is 10.
 static func days(base: int, pct: int) -> int:
 	return maxi(1, (base * pct + 50) / 100)
@@ -205,6 +218,8 @@ static func summary(preset: int, custom: Array, sandbox: bool, starting_funds: i
 	var deadline := value(preset, custom, DEADLINE)
 	if deadline != 100:
 		parts.append("scenario deadlines %d%%" % deadline)
+	if preset == HARD and not sandbox:
+		parts.append("scenarios keep Normal money")
 	var off: Array[String] = []
 	for knob in TOGGLE_KNOBS:
 		if value(preset, custom, knob) == 0:

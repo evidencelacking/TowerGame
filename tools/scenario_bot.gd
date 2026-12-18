@@ -168,7 +168,7 @@ func _spire() -> void:
 	if _spire_done or goal <= MAX_TOP or _t.unlocked_stars() < 3 or not SKY_FLOORS.has(goal):
 		return
 	if _spire_wing < 0:
-		if _spare() < SPIRE_FUNDS:
+		if _spare() < _spire_funds():
 			return
 		if not _grow():
 			_spire_done = true
@@ -201,7 +201,13 @@ func _spire() -> void:
 	_notes.append("spire built on day %d: hotel room above floor %d (%d)" % [_t.scenario.elapsed_days(_t.clock), goal, result])
 
 
+## The spare funds the spire needs: its $1,500,000 is priced at 100% building cost, so it scales with the tower's build percent. Unscaled,
+## Hard's 120% left the upper lift short of funds after the express lift and floors were paid for, and the spire (built once) was lost (#690).
+func _spire_funds() -> int:
+	return SPIRE_FUNDS * _t.rooms.build_pct / 100
+
+
 ## True while the builder holds back to save for the spire: 3 stars reached, the goal needs one, and the funds are not there yet.
 func _saving_for_spire() -> bool:
 	var goal := int(ScenarioTable.field(_scenario_id, "floor", 0))
-	return goal > MAX_TOP and not _spire_done and _t.unlocked_stars() >= 3 and _spare() < SPIRE_FUNDS
+	return goal > MAX_TOP and not _spire_done and _t.unlocked_stars() >= 3 and _spare() < _spire_funds()

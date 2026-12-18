@@ -1,7 +1,7 @@
 # Scenarios (#583)
 
 A scenario is a row in `scripts/sim/scenario_table.gd`: a start (empty, or the prebuilt Rescue tower), starting
-funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
+funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. A scenario on Hard keeps Normal money: its funds, rent and building cost knobs read 100% (`Difficulty.value_in`, decided by the tower's saved scenario id, so it survives a save); Hard's event chance, event cost and mood still apply. Easy keeps its own money knobs. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
 in `scripts/sim/scenario.gd` and is saved with the tower (save version 68, older saves load as "no scenario").
 
 Play one: start menu, Scenarios, Start. A banner under the news ticker shows the goal and the time left. A win card
@@ -77,3 +77,17 @@ Normal deadlines are now Hotel boom 17 quarters, Rescue 7, Skyline 16; Easy scal
 | Skyline | Hard | none | offices, 2 stars, 438 / 468 people |
 
 Hard is not winnable by any strategy of the scripted builder on any scenario (it also loses Rescue at day 35 with 2 stars). Nothing else was retuned: this is a builder result, not proof Hard is unwinnable. Easy Hotel boom is won on day 15 because $3,000,000 buys the whole 60-room build at once.
+
+## Winnability by difficulty, scripted builder (#690), deadline 100%
+
+Run with `scenario_run.gd difficulty=hard|normal seed=42|7`. A scenario with a winner shows the winning strategy and its day.
+
+| Scenario | Normal, seed 42 | Normal, seed 7 | Hard, seed 42 | Hard, seed 7 |
+|---|---|---|---|---|
+| Hotel boom (17 quarters, day 85) | boom, day 80 | boom, day 80 | boom, day 80 | boom, day 80 |
+| Rescue (7 quarters, day 35) | offices, condos, mixed, day 29 | same | same | same |
+| Skyline (16 quarters, day 80) | offices, day 75 | offices, day 70 | offices, day 75 | offices, day 70 |
+
+Hard's deadline stays 100%: every scenario has a winner on both seeds. Hard's results match Normal's to the dollar in these runs, so the bot's runs are not touched by Hard's event and mood knobs (not traced why); the knobs themselves are checked in `tests/test_scenarios.gd`.
+
+The Skyline "stall at floor 29" was the bot, not the game: the condos, hotels and mixed strategies never reach 3 stars, and only the spire (built once at 3 stars) goes past floor 29. With Hard's old 120% building cost the offices strategy reached 3 stars but its fixed $1,500,000 spire threshold left the upper lift refused for lack of funds after the express lift, floors and lobby were paid, and the spire was never retried. The threshold now scales with the build percent.

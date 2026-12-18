@@ -268,7 +268,8 @@ var _parking_key: Array = []  ## The tick and layout revisions _parking_working 
 
 
 ## lot_id is a Lot preset (#621); an unknown one builds Classic.
-func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT, lot_id: int = LotScript.CLASSIC, custom_values: Array[int] = [], sandbox_on: bool = false) -> void:
+func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_STARTING_FUNDS, preset: int = DifficultyScript.DEFAULT, lot_id: int = LotScript.CLASSIC, custom_values: Array[int] = [], sandbox_on: bool = false, scenario_id: int = ScenarioTable.NONE) -> void:
+	scenario.id = scenario_id if ScenarioTable.is_valid(scenario_id) else ScenarioTable.NONE  # before the difficulty: a Hard scenario keeps Normal money (#690)
 	if lot_id != LotScript.CLASSIC:
 		_set_lot(LotScript.new(lot_id))  # before anything below takes the grid
 	else:
@@ -301,7 +302,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	sandbox = sandbox_on
 	set_difficulty(preset, custom_values)
 	scenario.counts = counts_for_scenarios()
-	ledger = LedgerScript.new(DifficultyScript.SANDBOX_FUNDS if sandbox else DifficultyScript.scale_value(starting_funds, DifficultyScript.value(difficulty, custom, DifficultyScript.FUNDS)))
+	ledger = LedgerScript.new(DifficultyScript.SANDBOX_FUNDS if sandbox else DifficultyScript.scale_value(starting_funds, _knob(DifficultyScript.FUNDS)))
 	set_difficulty(preset, custom_values)  # again: the ledger exists now
 	rooms.floors = floors
 	rooms.scenario = scenario
@@ -375,7 +376,7 @@ func set_difficulty(preset: int, custom_values: Array[int] = []) -> void:
 
 ## A difficulty knob at this tower's preset and Custom values (#639).
 func _knob(knob: String) -> int:
-	return DifficultyScript.value(difficulty, custom, knob)
+	return DifficultyScript.value_in(difficulty, custom, knob, scenario.is_set())
 
 
 ## "Custom", "Sandbox", "Custom sandbox" or "" for a plain preset: shown by the HUD, the save list and the scenario results.
@@ -1412,10 +1413,10 @@ func load_state(data: Dictionary) -> bool:
 	modded = CatalogueScript.is_modded()
 	var custom_in: Array[int] = []
 	custom_in.assign(loaded_custom)
+	scenario.load_ints(scenario_ints)  # before the difficulty: a Hard scenario keeps Normal money (#690)
 	set_difficulty(loaded_difficulty as int, custom_in)
 	sandbox = loaded_sandbox == 1
 	scenario.counts = counts_for_scenarios()
-	scenario.load_ints(scenario_ints)
 	_queue = loaded_queue
 	trips.resume(clock)
 	trips.load_routes(routes_data)
