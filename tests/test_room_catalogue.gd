@@ -73,6 +73,7 @@ const EXPECTED: Array = [
 	["parking_ev", 30000, 3, true, 512, "parking_shops"],
 	["solar_roof", 32000, 2, true, 0, ""],
 	["sky_bridge", 10000, 4, false, 3, ""],
+	["cogen_plant", 1500000, 3, true, 1, ""],
 ]
 
 

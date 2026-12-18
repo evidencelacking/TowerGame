@@ -78,6 +78,8 @@ static func _rooms(check: Callable, classic: GraphicsStyle, detailed: GraphicsSt
 	ids["parking_space"] = TestPests._room(t, "parking_space", -1, 108)
 	ids["recycling"] = TestPests._room(t, "recycling", -3, 100)
 	ids["parking_ev"] = TestPests._room(t, "parking_ev", -1, 100)  # beside the ramp, on its other side: working
+	t.floors.fill_span(-4, 90, 289)
+	ids["cogen_plant"] = TestPests._room(t, "cogen_plant", -4, 90)  # #675: a basement floor of its own, below the recycling centre
 	var every_kind := true
 	var same_as_looks := true
 	var detailed_draws := true

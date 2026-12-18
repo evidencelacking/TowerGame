@@ -55,6 +55,7 @@ const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const LifeScript := preload("res://scripts/sim/life.gd")
 const SolarScript := preload("res://scripts/sim/solar.gd")
+const CogenScript := preload("res://scripts/sim/cogen.gd")
 const RecordsScript := preload("res://scripts/sim/records.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const PipeScript := preload("res://scripts/sim/pipe.gd")
@@ -895,6 +896,7 @@ func _run_systems() -> void:
 		if rent_income > 0 or running > 0:
 			messages.add(tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
 		solar.settle(rooms, grid, ledger, tick, clock.quarter(), running)  # solar roofs cut the running costs (#609)
+		CogenScript.settle(rooms, ledger, tick, clock.quarter(), running)  # the basement plant cuts them too (#675)
 	solar.tick(clock, weather.is_raining(clock))
 	trips.tick(clock, floors, rooms, grid, people)
 	if trips.blocked_transfers > 0:  # a trip that needs a second transfer has no route: warn once a day

@@ -37,6 +37,8 @@ static func run(check: Callable) -> void:
 	t.rooms.bulldoze(t.grid, t.floors, t.ledger, 0, -1, 112)  # cuts the chain: the far space is broken
 	ids["recycling"] = TestPests._room(t, "recycling", -3, 100)
 	ids["parking_ev"] = TestPests._room(t, "parking_ev", -1, 100)  # beside the ramp, on its other side: working
+	t.floors.fill_span(-4, 90, 289)
+	ids["cogen_plant"] = TestPests._room(t, "cogen_plant", -4, 90)  # #675: a basement floor of its own, below the recycling centre
 	var colours: Dictionary = {}
 	var all_placed := true
 	for kind in kinds:

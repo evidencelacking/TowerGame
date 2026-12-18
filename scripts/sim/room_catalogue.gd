@@ -48,7 +48,7 @@ const RESCUE_COST := 500000  ## Fire rescue, dollars (decided 2026-11-10).
 
 ## Kinds whose upkeep is a guess: only the $10,000 per elevator (local shaft) is in the reference.
 const UPKEEP_UNVERIFIED: Array[String] = [
-	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "data_centre", "parking_ev", "sky_bridge",
+	"lobby", "service_shaft", "express_shaft", "housekeeping", "security", "escalator", "recycling", "parking_ramp", "metro", "observation_deck", "casino", "pool", "helipad", "emergency_room", "operating_room", "imaging", "patient_ward", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "data_centre", "parking_ev", "sky_bridge", "cogen_plant",
 ]
 
 const PLACE_ANYWHERE := 0  ## Above or below ground.
@@ -206,6 +206,7 @@ const DISPLAY_NAMES: Dictionary = {
 	"parcel_room": "Parcel Room",  # #606
 	"emergency_room": "Emergency Room", "operating_room": "Operating Room", "imaging": "Imaging Suite", "patient_ward": "Patient Ward",  # #377
 	"data_centre": "Data Centre", "parking_ev": "EV Charging Bay", "solar_roof": "Solar Roof",  # #607, #608, #609
+	"cogen_plant": "Co-generation Plant",  # #675
 }
 
 

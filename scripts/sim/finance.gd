@@ -22,7 +22,7 @@ const LABELS: Dictionary = {
 	LedgerScript.WINDFALL: "Windfall",
 	LedgerScript.CONTRACT: "Data centre contracts",
 	LedgerScript.CHARGING: "EV charging",
-	LedgerScript.SAVING: "Solar savings",
+	LedgerScript.SAVING: "Running-cost savings",
 	LedgerScript.REFUND: "Adjustments",
 	LedgerScript.CHARGE: "Construction",
 	LedgerScript.PAYOUT: "Bulldoze payouts",

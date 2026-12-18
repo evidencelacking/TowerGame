@@ -77,6 +77,8 @@ const ROOM_TEXT: Dictionary = {
 	RoomsScript.SAME_KIND: "Already that room",
 	RoomsScript.NOT_BASEMENT: "Parking and the metro station go below ground",
 	RoomsScript.ONE_STATION: "The tower already has its metro station",
+	RoomsScript.ONE_PLANT: "The tower already has its co-generation plant",
+	RoomsScript.PLANT_FLOOR: "The plant shares no basement floor with the metro or recycling",
 	RoomsScript.TOO_LOW: "Penthouses stand above floor 20",
 	RoomsScript.JOIN_NEEDS_TWO: "Pick a neighbouring condo to join with",
 	RoomsScript.JOIN_NOT_CONDOS: "Only standard condos and family condos join",
