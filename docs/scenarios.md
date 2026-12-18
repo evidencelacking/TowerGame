@@ -1,7 +1,7 @@
 # Scenarios (#583)
 
 A scenario is a row in `scripts/sim/scenario_table.gd`: a start (empty, or the prebuilt Rescue tower), starting
-funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. The running state lives
+funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
 in `scripts/sim/scenario.gd` and is saved with the tower (save version 68, older saves load as "no scenario").
 
 Play one: start menu, Scenarios, Start. A banner under the news ticker shows the goal and the time left. A win card
@@ -9,8 +9,8 @@ shows the date, the score and "Keep playing"; a loss card offers "Keep playing f
 
 | Scenario | Start | Goal | Deadline | Limits and fail |
 |---|---|---|---|---|
-| Hotel boom | empty, $2,000,000 | 2 stars and 60 built hotel rooms (single, twin, suite; judged at quarter starts) | 16 quarters (day 80) | at most 8 offices |
-| Rescue | prebuilt 2-star tower, about 470 people, -$300,000 | 3 stars | 6 quarters (day 30) | lost below -$1,000,000 at a quarter start |
+| Hotel boom | empty, $2,000,000 | 2 stars and 60 built hotel rooms (single, twin, suite; judged at quarter starts) | 17 quarters (day 85) | at most 8 offices |
+| Rescue | prebuilt 2-star tower, about 470 people, -$300,000 | 3 stars | 7 quarters (day 35) | lost below -$1,000,000 at a quarter start |
 | Skyline | empty, $2,000,000 | a room on floor 60 the lobby reaches, 500 people, funds above zero | 16 quarters (day 80) | none |
 
 When it is judged: stars, floor and people once a day; anything about funds only at a quarter start, and the deadline is a
@@ -59,3 +59,21 @@ Hotel boom at 60 rooms (owner, 2026-12-18, #583): the `boom` strategy of `tools/
 | 42 | won day 80 | 2 | 300 | 60 | $78,000 |
 | 7 | won day 80 | 2 | 300 | 60 | $80,400 |
 | 1 | won day 80 | 2 | 300 | 60 | $74,400 |
+
+## By difficulty (#690), scripted builder, seeds 42 and 7
+
+Normal deadlines are now Hotel boom 17 quarters, Rescue 7, Skyline 16; Easy scales them by 150% (26, 11, 24 quarters), Hard keeps them. Run: `tools/scenario_run.gd -- difficulty=easy|normal|hard seed=N [scenario=ID]`. Seeds 42 and 7 gave the same win or loss on every row; days differ only where noted.
+
+| Scenario | Difficulty | Winning strategies (day, seed 42 / 7) | Best loss |
+|---|---|---|---|
+| Hotel boom | Easy | boom (day 15 / 15) | offices and condos, 3 stars, no rooms goal |
+| Hotel boom | Normal | boom (day 80 / 80) | offices, 2 stars, 456 people |
+| Hotel boom | Hard | none | boom, 1 star, 171 people |
+| Rescue | Easy | offices (21), condos (22), mixed (21) | hotels, 2 stars |
+| Rescue | Normal | offices, condos, mixed (29 / 29) | hotels, 2 stars |
+| Rescue | Hard | none | offices, 2 stars, 954 people |
+| Skyline | Easy | offices (40), condos (35), mixed (55) | hotels, 2 stars |
+| Skyline | Normal | offices (75 / 70) | condos, 2 stars |
+| Skyline | Hard | none | offices, 2 stars, 438 / 468 people |
+
+Hard is not winnable by any strategy of the scripted builder on any scenario (it also loses Rescue at day 35 with 2 stars). Nothing else was retuned: this is a builder result, not proof Hard is unwinnable. Easy Hotel boom is won on day 15 because $3,000,000 buys the whole 60-room build at once.

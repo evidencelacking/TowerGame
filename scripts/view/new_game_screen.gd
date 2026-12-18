@@ -148,7 +148,7 @@ static func _title(knob: String) -> String:
 	return {
 		Difficulty.FUNDS: "Starting funds %", Difficulty.INCOME: "Rent and hotel takings", Difficulty.CHANCE: "Event chance",
 		Difficulty.COST: "Event costs", Difficulty.MOOD: "Mood speed", Difficulty.BUILD: "Construction cost",
-		Difficulty.PATIENCE: "Tenant patience", Difficulty.ELEVATOR: "Elevator patience", Difficulty.PACE: "Demand pace",
+		Difficulty.PATIENCE: "Tenant patience", Difficulty.ELEVATOR: "Elevator patience", Difficulty.PACE: "Demand pace", Difficulty.DEADLINE: "Scenario deadline",
 		Difficulty.STALLS: "Stuck elevators", Difficulty.PESTS: "Pests", Difficulty.FIRE: "Fire", Difficulty.BOMBS: "Bomb threats",
 	}[knob]
 

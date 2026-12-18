@@ -213,7 +213,7 @@ static func _saves(check: Callable) -> void:
 	Harness.step(t, 200)
 	var copy := Harness.clone_via_save(t)
 	check.call(copy != null and copy.floors.bridge_floors() == ([15, 30] as Array[int]) and copy.state_hash() == t.state_hash(), "a save with bridges round-trips with a stable hash")
-	check.call(TowerSim.SAVE_VERSION == 77 and Migration.can_migrate(76, 77) and int(Migration.upgrade_step(76, {"version": 76})["version"]) == 77, "save: version 77, with a step from 76")
+	check.call(TowerSim.SAVE_VERSION >= 77 and Migration.can_migrate(76, 77) and int(Migration.upgrade_step(76, {"version": 76})["version"]) == 77, "save: version 77 or later, with a step from 76")
 	var old := _two().save()
 	old["version"] = 76
 	var loaded := TowerSim.new(1, 2000000000, TowerSim.DifficultyScript.DEFAULT, Lot.WIDE)

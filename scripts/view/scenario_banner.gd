@@ -122,7 +122,7 @@ func _show_card() -> void:
 	card_title.text = "%s: %s%s" % [ScenarioTable.title(s.id), "goal reached" if won else "failed", _mode_text()]
 	var when := ScenarioScript.date_text(s.ended_days)
 	if won:
-		card_body.text = "%s (day %d of %d)\nScore: %d\nFunds: %s" % [when, s.ended_days, int(ScenarioTable.field(s.id, "quarters")) * ScenarioScript.DAYS_PER_QUARTER, s.score, HudScript.format_money(s.ended_balance)]
+		card_body.text = "%s (day %d of %d)\nScore: %d\nFunds: %s" % [when, s.ended_days, s.quarters() * ScenarioScript.DAYS_PER_QUARTER, s.score, HudScript.format_money(s.ended_balance)]
 		card_button.text = "Keep playing"
 	else:
 		card_body.text = "%s (day %d)\nThe goal was %s.\nFunds: %s" % [when, s.ended_days, ScenarioTable.goal_text(s.id), HudScript.format_money(s.ended_balance)]

@@ -27,16 +27,16 @@ var _wing_floor: int = 300000  ## The builder's wing rule, eased: money from one
 ## Plays scenario `id` with builder `strategy` from `seed_value`. Returns {"status", "days", "date", "stars", "people",
 ## "funds", "top", "score", "rows": [[quarter, funds, people, stars, top floor]], "built": {kind: count}, "notes"}. status
 ## is "won", "lost" or "open" (the deadline passed without the scenario ending, which the sim does not allow).
-static func attempt(id: int, strategy: String, seed_value: int = SEED) -> Dictionary:
+static func attempt(id: int, strategy: String, seed_value: int = SEED, preset: int = Difficulty.NORMAL) -> Dictionary:
 	var run: RefCounted = (load("res://tools/scenario_bot.gd") as GDScript).new()
-	return run.call("_attempt", id, strategy, seed_value)
+	return run.call("_attempt", id, strategy, seed_value, preset)
 
 
-func _attempt(id: int, strategy: String, seed_value: int) -> Dictionary:
+func _attempt(id: int, strategy: String, seed_value: int, preset: int = Difficulty.NORMAL) -> Dictionary:
 	_scenario_id = id
 	_strategy = strategy
 	_wing_funds = _wing_floor
-	_t = ScenarioStart.build(id, seed_value)
+	_t = ScenarioStart.build(id, seed_value, preset)
 	if str(ScenarioTable.field(id, "start")) == ScenarioTable.START_RESCUE:
 		_adopt()
 	else:
@@ -50,7 +50,7 @@ func _attempt(id: int, strategy: String, seed_value: int) -> Dictionary:
 			_t.floors.build_lobby(_t.ledger, 0, 1, 0, WING - 1, LOBBY_HEIGHT)
 			_add_shaft(WING / 2)
 	var rows: Array = []
-	var deadline_days: int = int(ScenarioTable.field(id, "quarters")) * ClockScript.DAYS_PER_QUARTER + 2
+	var deadline_days: int = _t.scenario.quarters() * ClockScript.DAYS_PER_QUARTER + 2
 	var day := 0
 	while day < deadline_days and _t.scenario.is_active():
 		_spire()

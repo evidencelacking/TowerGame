@@ -109,6 +109,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
+		78:
+			pass  # the test tower is a preset game: no Custom array to widen (#690)
 		77:
 			pass  # no layout change: a sky bridge is a floor flag (#624)
 		76:

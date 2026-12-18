@@ -159,7 +159,7 @@ static func run(check: Callable) -> void:
 	NewGameSettings.custom_setting = Difficulty.custom_default()
 	NewGameSettings.sandbox_setting = false
 	NewGameSettings.funds_setting = 2000000
-	check.call(NewGameSettings.summary() == "Start with $3,000,000 \u00b7 rent and hotel takings +20% \u00b7 fires, threats and stuck elevators half as often \u00b7 rescues, ransoms, repairs and the plumber cost 50% \u00b7 moods move 125% as fast \u00b7 building costs 80%", "new game: Easy's summary says exactly what it changes")
+	check.call(NewGameSettings.summary() == "Start with $3,000,000 \u00b7 rent and hotel takings +20% \u00b7 fires, threats and stuck elevators half as often \u00b7 rescues, ransoms, repairs and the plumber cost 50% \u00b7 moods move 125% as fast \u00b7 building costs 80% \u00b7 scenario deadlines 150%", "new game: Easy's summary says exactly what it changes")
 	check.call(Difficulty.summary(Difficulty.NORMAL, [], false, 2000000) == "Start with $2,000,000", "new game: Normal's summary changes nothing")
 	# The screen drives the settings.
 	var live := NewGameScreen.build(func() -> void: pass, func() -> void: pass)

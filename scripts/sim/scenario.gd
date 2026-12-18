@@ -13,6 +13,7 @@ extends RefCounted
 
 const ScenarioTableScript := preload("res://scripts/sim/scenario_table.gd")
 const ClockScript := preload("res://scripts/sim/clock.gd")
+const DifficultyScript := preload("res://scripts/sim/difficulty.gd")
 
 const ACTIVE := 0
 const WON := 1
@@ -37,6 +38,7 @@ var ended_days: int = 0  ## Whole days since the scenario began, when it was won
 var score: int = 0  ## Set when it is won.
 var ended_balance: int = 0  ## The balance when it ended, for the card.
 var counts: bool = true  ## False on a Custom or sandbox tower (#639): never judged. Set by Tower, not saved.
+var deadline_pct: int = 100  ## The tower's deadline percent (#690, Difficulty.DEADLINE). Set by Tower from its saved difficulty, so not saved here.
 var rows: Dictionary = ScenarioTableScript.TABLE  ## The scenario rows read; tests swap in rows of their own. Not saved.
 
 
@@ -81,14 +83,19 @@ func elapsed_days(clock: ClockScript) -> int:
 	return elapsed_quarters(clock) * DAYS_PER_QUARTER + clock.day_of_week()
 
 
+## The deadline in quarters at this tower's difficulty: the row's quarters scaled by the deadline percent, rounded, at least 1.
+func quarters() -> int:
+	return DifficultyScript.deadline_quarters(int(_field("quarters")), deadline_pct)
+
+
 ## Whole quarters left before the deadline (0 on the deadline itself).
 func quarters_left(clock: ClockScript) -> int:
-	return maxi(int(_field("quarters")) - elapsed_quarters(clock), 0)
+	return maxi(quarters() - elapsed_quarters(clock), 0)
 
 
 ## Days left before the deadline.
 func days_left(clock: ClockScript) -> int:
-	return maxi(int(_field("quarters")) * DAYS_PER_QUARTER - elapsed_days(clock), 0)
+	return maxi(quarters() * DAYS_PER_QUARTER - elapsed_days(clock), 0)
 
 
 ## Judges the goal. Call on a tick a day starts (clock.day_started); `balance` is read for the funds parts only at a
@@ -102,7 +109,7 @@ func judge(clock: ClockScript, stars: int, population: int, top_floor: int, bala
 	elif at_boundary:
 		if _has("fail_funds_below") and balance < int(_field("fail_funds_below")):
 			_end(LOST, clock, stars, population, balance)
-		elif elapsed_quarters(clock) >= int(_field("quarters")):
+		elif elapsed_quarters(clock) >= quarters():
 			_end(LOST, clock, stars, population, balance)
 	return status
 

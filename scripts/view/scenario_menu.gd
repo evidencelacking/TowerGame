@@ -26,17 +26,18 @@ static func build(on_pick: Callable, on_back: Callable) -> Control:
 	heading.text = "Scenarios"
 	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(heading)
+	var pct := Difficulty.value(NewGameSettings.difficulty(), NewGameSettings.custom(), Difficulty.DEADLINE)  # the chosen difficulty scales every deadline (#690)
 	for id in ScenarioTable.ids():
 		var card := PanelContainer.new()
 		column.add_child(card)
 		var inner := VBoxContainer.new()
 		card.add_child(inner)
 		var title := Label.new()
-		title.text = "%s: %s within %s" % [ScenarioTable.title(id), ScenarioTable.goal_text(id), ScenarioTable.deadline_text(id)]
+		title.text = "%s: %s within %s" % [ScenarioTable.title(id), ScenarioTable.goal_text(id), ScenarioTable.deadline_text(id, pct)]
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inner.add_child(title)
 		var blurb := Label.new()
-		blurb.text = str(ScenarioTable.field(id, "blurb", ""))
+		blurb.text = ScenarioTable.blurb(id, pct, Difficulty.value(NewGameSettings.difficulty(), NewGameSettings.custom(), Difficulty.FUNDS))
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inner.add_child(blurb)
 		var start := Button.new()
