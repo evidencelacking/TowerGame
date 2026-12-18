@@ -39,6 +39,7 @@ const ACTIONS: Array = [
 	["messages", "Message log", KEY_M],
 	["finance", "Finance window", KEY_T],
 	["stars", "Star window", KEY_G],
+	["desk", "Tower Desk (advice, milestones, approaches)", KEY_J],
 	["mute", "Sound on / off", KEY_N],
 	["build_left", "Build cursor left (Shift: 10)", KEY_LEFT],
 	["build_right", "Build cursor right (Shift: 10)", KEY_RIGHT],

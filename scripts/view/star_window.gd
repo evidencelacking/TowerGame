@@ -24,6 +24,7 @@ var _open: bool = false
 var _shown_tick: int = -1
 var _focus_needs: bool = false  ## Opened from the Needs line: the demands section is marked.
 var _goal_block: Control = null
+var desk: Object = null  ## The Tower Desk (#692): when set, every way in opens its Milestones tab and this window stays shut.
 
 
 ## 1840 as "1,840".
@@ -312,10 +313,15 @@ func bind(tower_value: TowerSim) -> void:
 
 
 func is_open() -> bool:
+	if desk != null:
+		return bool(desk.call("is_milestones_open"))
 	return _open
 
 
 func toggle() -> void:
+	if desk != null:
+		desk.call("toggle_milestones")
+		return
 	if _open:
 		close()
 	else:
@@ -324,6 +330,10 @@ func toggle() -> void:
 
 func open() -> void:
 	if tower == null:
+		return
+	if desk != null:
+		desk.call("open_milestones", _focus_needs)
+		_focus_needs = false
 		return
 	_open = true
 	_refresh()
@@ -336,6 +346,10 @@ func open_at_needs() -> void:
 
 
 func close() -> void:
+	if desk != null:
+		if bool(desk.call("is_milestones_open")):
+			desk.call("close_desk")
+		return
 	_open = false
 	_focus_needs = false
 	panel.visible = false
@@ -361,7 +375,7 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo:
 		return
-	if _open and key.keycode == KEY_ESCAPE:
+	if _open and desk == null and key.keycode == KEY_ESCAPE:
 		close()
 		get_viewport().set_input_as_handled()
 	elif KeyBindings.is_key(key, "stars") and not key.ctrl_pressed and not key.alt_pressed and not (get_viewport().gui_get_focus_owner() is LineEdit):

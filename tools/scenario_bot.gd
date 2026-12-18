@@ -16,11 +16,14 @@ const BOOM_WINGS := 3  ## The boom builder places rooms up to this many 36-colum
 const BOOM_LOBBY := 68  ## Columns of ground lobby and of every floor: two condos, the shaft at 32, three condos (a row of exactly five).
 const BOOM_PEOPLE := 300  ## People (offices and condos built) the boom builder lines up before it turns to hotel rooms: the 2-star mark.
 const BOOM_CARS := 1  ## Most cars on the boom shaft.
+const CARD_EVERY := 50  ## Ticks between looks at the open event cards (the shortest card, a fire, gives 600).
+const CRITICAL_KINDS: Array[int] = [101, 102, 105]  ## Fire, threat, stalled lift: paid for whenever the balance covers them.
 const SKY_FLOORS: Array[int] = [15, 30, 45, 60, 75, 90]
 
 var _scenario_id: int = 0
 var _spire_done: bool = false
 var _spire_wing: int = -1
+var _answered: Array[int] = []  ## Event card ids the bot has already answered (see _answer_cards).
 var _wing_floor: int = 300000  ## The builder's wing rule, eased: money from one-off condo sales never piles up the way rent does.
 
 
@@ -58,7 +61,9 @@ func _attempt(id: int, strategy: String, seed_value: int, preset: int = Difficul
 			_boom_day()
 		elif not _saving_for_spire():
 			_build_day()
-		for _i in DAY_TICKS:
+		for i in DAY_TICKS:
+			if i % CARD_EVERY == 0:
+				_answer_cards()
 			_t.step()
 		day += 1
 		if day % ClockScript.DAYS_PER_QUARTER == 0:
@@ -168,7 +173,7 @@ func _spire() -> void:
 	if _spire_done or goal <= MAX_TOP or _t.unlocked_stars() < 3 or not SKY_FLOORS.has(goal):
 		return
 	if _spire_wing < 0:
-		if _spare() < SPIRE_FUNDS:
+		if _spare() < _spire_funds():
 			return
 		if not _grow():
 			_spire_done = true
@@ -201,7 +206,54 @@ func _spire() -> void:
 	_notes.append("spire built on day %d: hotel room above floor %d (%d)" % [_t.scenario.elapsed_days(_t.clock), goal, result])
 
 
+## The spare funds the spire needs: its $1,500,000 is priced at 100% building cost, so it scales with the tower's build percent. Unscaled,
+## Hard's 120% left the upper lift short of funds after the express lift and floors were paid for, and the spire (built once) was lost (#690).
+func _spire_funds() -> int:
+	return SPIRE_FUNDS * _t.rooms.build_pct / 100
+
+
 ## True while the builder holds back to save for the spire: 3 stars reached, the goal needs one, and the funds are not there yet.
 func _saving_for_spire() -> bool:
 	var goal := int(ScenarioTable.field(_scenario_id, "floor", 0))
-	return goal > MAX_TOP and not _spire_done and _t.unlocked_stars() >= 3 and _spare() < SPIRE_FUNDS
+	return goal > MAX_TOP and not _spire_done and _t.unlocked_stars() >= 3 and _spare() < _spire_funds()
+
+
+## Answers the open event cards like a sensible player (#690), deterministically. Fire, bomb threat and stuck lift: pay the
+## rescue when the balance covers it, else decline. Burst pipe: free maintenance when a housekeeping room stands, else the
+## plumber when spare funds allow. VIP: the standard rate. Festival, parade, Fourth of July: sponsor or host when the cost is
+## under a third of the spare funds. Anything else: decline. A card is answered once; the sim refuses a choice the balance cannot
+## cover, so the bot never asks for one. One NOTE line per answered card.
+func _answer_cards() -> void:
+	for event in _t.events.open_events():
+		var id: int = event[0]
+		if _answered.has(id):
+			continue
+		var kind: int = event[1]
+		var choice := _card_choice(id, kind)
+		_answered.append(id)
+		var title := str(_t.events.kind_def(kind).get("title", "kind %d" % kind))
+		var cost := _t.events.cost_of(id, choice)
+		_notes.append("card: day %d %s -> choice %d%s" % [_t.scenario.elapsed_days(_t.clock), title, choice, " ($%d)" % cost if cost > 0 else ""])
+		_t.enqueue(TowerSim.Command.make(_t.tick + 1, TowerSim.Command.CHOOSE_EVENT, [id, choice] as Array[int]))
+
+
+## The choice for one open card.
+func _card_choice(id: int, kind: int) -> int:
+	var choices: int = (_t.events.event_of(id))[6]
+	var pick := 0
+	if kind == 104:  # burst pipe: 1 plumber, 2 own maintenance (free, needs housekeeping)
+		pick = 2 if int(_counts.get("housekeeping", 0)) > 0 else 1
+	elif kind == 103:  # VIP: the standard rate
+		pick = 1
+	elif choices > 1:
+		pick = 1
+	if pick >= choices:
+		pick = 0
+	var cost := _t.events.cost_of(id, pick)
+	if cost == 0:
+		return pick
+	if CRITICAL_KINDS.has(kind):
+		return pick if cost <= _t.ledger.balance else 0
+	if kind == 104:
+		return pick if cost <= _spare() else 0
+	return pick if cost * 3 <= _spare() else 0

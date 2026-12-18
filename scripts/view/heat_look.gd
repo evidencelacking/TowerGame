@@ -235,6 +235,8 @@ static func painted_rooms(tower: Object, which: int) -> Array[Dictionary]:
 				pattern = CV.pattern("rent", level)
 			GRADE:
 				var grade: int = tower.grade(id)
+				if grade == GradesScript.GRADE_NONE and not tower.commerce.is_vacant(id):
+					grade = tower.commerce.grade(tower.rooms, id)  ## Food and shops: the customer grade (#142).
 				colour = grade_colour(grade)
 				if colour.a == 0.0:
 					continue

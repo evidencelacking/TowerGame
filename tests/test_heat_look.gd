@@ -120,7 +120,12 @@ static func _rent_grade(check: Callable) -> void:
 	check.call(t.state_hash() == before, "heat: reading rent and grade leaves the tower unchanged")
 	var plain := TestPests._tower()
 	var shop := TestPests._room(plain, "fast_food", 3, 100)
-	check.call(shop > 0 and not GradesScript.is_graded("fast_food") and Look.painted_rooms(plain, Look.GRADE).is_empty(), "heat: a room that is not graded is not painted by Grade")
+	check.call(shop > 0 and not GradesScript.is_graded("fast_food"), "heat: food is not graded by stress")
+	var shop_paint := Look.painted_rooms(plain, Look.GRADE)
+	check.call(shop_paint.size() == 1 and shop_paint[0]["glyph"] == GradesScript.letter(plain.commerce.grade(plain.rooms, shop)) and shop_paint[0]["colour"].is_equal_approx(Look.grade_colour(plain.commerce.grade(plain.rooms, shop))), "heat: a food room paints its customer grade (#142)")
+	var lobby_only := TestPests._tower()
+	TestPests._room(lobby_only, "lobby", 0, 100)
+	check.call(Look.painted_rooms(lobby_only, Look.GRADE).is_empty(), "heat: a room with no grade is not painted by Grade")
 
 
 ## Hotel: occupied, vacant clean, dirty and pests, side by side on one floor.

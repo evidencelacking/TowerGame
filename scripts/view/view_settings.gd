@@ -7,6 +7,7 @@ const KEY_AUTO_FILL := "auto_fill_floor"
 const KEY_DETAILED := "graphics_detailed"
 const KEY_RUSH_CARD := "rush_report_popup"
 const KEY_STORY_MARKERS := "story_markers"
+const KEY_DESK_POPUPS := "desk_popups"
 
 ## Auto-fill floor (#273): building on a level fills the floor gap between the new item and the
 ## nearest floor beside it. On by default.
@@ -17,6 +18,9 @@ static var rush_card: bool = true
 
 ## Story markers (#632): a small glyph over the people in an open tenant story when zoomed in. On by default.
 static var story_markers: bool = true
+
+## Tower Desk pop-ups (#692): the Desk opens by itself when a star is reached or the funds will not last a quarter. On by default.
+static var desk_popups: bool = true
 
 ## Graphics (#301): false = Classic, true = Detailed. Read through GraphicsStyle.current().
 static var detailed_graphics: bool = false
@@ -32,6 +36,7 @@ static func load_settings() -> void:
 		detailed_graphics = bool(config.get_value(SECTION, KEY_DETAILED, false))
 		rush_card = bool(config.get_value(SECTION, KEY_RUSH_CARD, true))
 		story_markers = bool(config.get_value(SECTION, KEY_STORY_MARKERS, true))
+		desk_popups = bool(config.get_value(SECTION, KEY_DESK_POPUPS, true))
 
 
 
@@ -73,4 +78,12 @@ static func set_story_markers(value: bool) -> void:
 	var config := ConfigFile.new()
 	config.load(SETTINGS_PATH)
 	config.set_value(SECTION, KEY_STORY_MARKERS, value)
+	config.save(SETTINGS_PATH)
+
+
+static func set_desk_popups(value: bool) -> void:
+	desk_popups = value
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value(SECTION, KEY_DESK_POPUPS, value)
 	config.save(SETTINGS_PATH)
