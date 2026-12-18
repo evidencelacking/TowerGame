@@ -141,6 +141,8 @@ static func read(config: ConfigFile) -> void:
 	var stored_sandbox: Variant = config.get_value(SECTION, KEY_SANDBOX, false)
 	sandbox_setting = stored_sandbox is bool and stored_sandbox
 	var stored: Variant = config.get_value(SECTION, KEY_CUSTOM, [])
+	if stored is Array and stored.size() == 13:
+		stored.insert(9, 100)  # a pre-#690 file: the scenario deadline percent joins after pace, at 100
 	if stored is Array:
 		custom_setting = Difficulty.clamp_custom(stored)
 	var chosen: Variant = config.get_value(SECTION, KEY_DIFFICULTY, Difficulty.DEFAULT)

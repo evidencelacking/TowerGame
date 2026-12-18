@@ -46,7 +46,7 @@ func _ready() -> void:
 		NewGameSettings.pending_scenario = 0
 		var scenario_id := NewGameSettings.applied_scenario
 		if scenario_id != 0:
-			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id)
+			$Hud/SimDriver.tower = ScenarioStart.build(scenario_id, 0, NewGameSettings.applied_difficulty, NewGameSettings.applied_custom)
 			_tower = $Hud/SimDriver.tower
 		elif tutorial or CatalogueScript.is_modded() or NewGameSettings.applied != NewGameSettings.DEFAULT_FUNDS or NewGameSettings.applied_difficulty != Difficulty.DEFAULT or NewGameSettings.applied_sandbox or NewGameSettings.applied_lot != LotScript.CLASSIC:
 			$Hud/SimDriver.tower = Tower.new(Tutorial.SEED if tutorial else 0, NewGameSettings.applied, NewGameSettings.applied_difficulty, NewGameSettings.applied_lot, NewGameSettings.applied_custom, NewGameSettings.applied_sandbox)

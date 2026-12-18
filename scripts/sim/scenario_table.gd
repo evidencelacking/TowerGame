@@ -33,13 +33,13 @@ const RESCUE_FIXTURE := "res://data/scenarios/rescue.txt"  ## Our own prebuilt t
 const TABLE: Dictionary = {
 	HOTEL_BOOM: {
 		"name": "Hotel boom",
-		"blurb": "Hotel boom. Reach 2 stars and build 60 hotel rooms within 16 quarters. You may build at most 8 offices. Start with $2,000,000.",
-		"start": START_EMPTY, "funds": 2000000, "quarters": 16, "stars": 2, "hotel_rooms": 60, "max_count": {"office": 8},
+		"blurb": "Hotel boom. Reach 2 stars and build 60 hotel rooms within {time}. You may build at most 8 offices. Start with {funds}.",
+		"start": START_EMPTY, "funds": 2000000, "quarters": 17, "stars": 2, "hotel_rooms": 60, "max_count": {"office": 8},
 	},
 	RESCUE: {
 		"name": "Rescue",
 		"blurb": "A struggling 2-star tower: overloaded lifts, offices leaving, the books in the red. Reach 3 stars, and do not sink below -$1,000,000.",
-		"start": START_RESCUE, "quarters": 6, "stars": 3, "fail_funds_below": -1000000,
+		"start": START_RESCUE, "quarters": 7, "stars": 3, "fail_funds_below": -1000000,
 	},
 	SKYLINE: {
 		"name": "Skyline",
@@ -94,10 +94,21 @@ static func goal_text(id: int) -> String:
 	return ", ".join(parts)
 
 
+## The row's deadline in quarters at a deadline percent (#690): scaled, rounded, at least 1.
+static func quarters(id: int, pct: int = 100) -> int:
+	return DifficultyScript.deadline_quarters(int(field(id, "quarters")), pct)
+
+
+## The blurb with its {time} filled in by the scaled deadline and its {funds} by the scaled starting funds.
+static func blurb(id: int, pct: int = 100, funds_pct: int = 100) -> String:
+	var funds := DifficultyScript.scale_value(int(field(id, "funds", 0)), funds_pct)
+	return str(field(id, "blurb", "")).replace("{time}", deadline_text(id, pct)).replace("{funds}", DifficultyScript.money(funds))
+
+
 ## The deadline in years where it is whole ("3 years"), else in quarters.
-static func deadline_text(id: int) -> String:
-	var quarters := int(field(id, "quarters"))
-	if quarters % 4 == 0:
-		var years := quarters / 4
+static func deadline_text(id: int, pct: int = 100) -> String:
+	var count := quarters(id, pct)
+	if count % 4 == 0:
+		var years := count / 4
 		return "%d year%s" % [years, "" if years == 1 else "s"]
-	return "%d quarters" % quarters
+	return "%d quarters" % count

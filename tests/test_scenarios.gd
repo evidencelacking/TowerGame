@@ -41,11 +41,12 @@ static func run(check: Callable) -> void:
 	_save_load(check)
 	_rescue(check)
 	_views(check)
+	_difficulty(check)
 
 
 static func _data(check: Callable) -> void:
 	check.call(ScenarioTable.ids() == ALL_IDS, "scenarios: three scenarios in the table")
-	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "quarters") == 16 and ScenarioTable.field(ScenarioTable.RESCUE, "quarters") == 6 and ScenarioTable.field(ScenarioTable.SKYLINE, "quarters") == 16, "scenarios: deadlines are 16, 6 and 16 quarters (year 4, 6 quarters, year 4)")
+	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "quarters") == 17 and ScenarioTable.field(ScenarioTable.RESCUE, "quarters") == 7 and ScenarioTable.field(ScenarioTable.SKYLINE, "quarters") == 16, "scenarios: Normal deadlines are 17, 7 and 16 quarters (#690)")
 	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "stars") == 2 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "hotel_rooms") == 60 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "max_count") == {"office": 8} and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "funds") == 2000000, "scenarios: Hotel boom is 2 stars and 60 hotel rooms, at most 8 offices, $2,000,000")
 	check.call(ScenarioTable.field(ScenarioTable.RESCUE, "stars") == 3 and ScenarioTable.field(ScenarioTable.RESCUE, "fail_funds_below") == -1000000, "scenarios: Rescue is 3 stars, lost below -$1,000,000")
 	check.call(ScenarioTable.field(ScenarioTable.SKYLINE, "floor") == 60 and ScenarioTable.field(ScenarioTable.SKYLINE, "population") == 500 and ScenarioTable.field(ScenarioTable.SKYLINE, "funds_over") == 0, "scenarios: Skyline is floor 60, 500 people, funds above zero")
@@ -275,7 +276,7 @@ static func _rescue(check: Callable) -> void:
 		if t.rooms.kind_of(id) == "office" and int(workers.get(id, 0)) == 0:
 			empty += 1
 	check.call(empty > 0, "scenarios: Rescue starts with empty offices (%d)" % empty)
-	check.call(t.scenario.elapsed_quarters(t.clock) == 0 and t.scenario.quarters_left(t.clock) == 6, "scenarios: Rescue's clock starts at its own beginning, 6 quarters")
+	check.call(t.scenario.elapsed_quarters(t.clock) == 0 and t.scenario.quarters_left(t.clock) == 7, "scenarios: Rescue's clock starts at its own beginning, 7 quarters")
 	for _i in 100:
 		t.step()
 	check.call(t.scenario.is_active(), "scenarios: the fixture runs on without ending")
@@ -294,7 +295,7 @@ static func _views(check: Callable) -> void:
 	var banner := ScenarioBanner.new()
 	banner.bind(t, null)
 	check.call(banner.line.visible and banner.line_label.text.contains("Hotel boom") and banner.line_label.text.contains("2 stars") and banner.line_label.text.contains("Time left"), "scenarios: the banner shows the goal and the time left (%s)" % banner.line_label.text)
-	check.call(banner.line_label.text.contains("4 years") and banner.line_label.text.contains("80 days"), "scenarios: the banner counts the time in years and days")
+	check.call(banner.line_label.text.contains("4 years 1 quarter") and banner.line_label.text.contains("85 days"), "scenarios: the banner counts the time in years, quarters and days (%s)" % banner.line_label.text)
 	check.call(not banner.is_card_showing(), "scenarios: no card while it runs")
 	t.stars = 3
 	t.clock.quarter_started = true  # the hotel goal is judged at a quarter start
@@ -323,3 +324,51 @@ static func _views(check: Callable) -> void:
 	banner.free()
 	lost_banner.free()
 	menu.free()
+
+
+## Scenarios play on the chosen difficulty, deadlines scaled by it (#690).
+static func _difficulty(check: Callable) -> void:
+	check.call(Difficulty.percent(Difficulty.EASY, Difficulty.DEADLINE) == 150 and Difficulty.percent(Difficulty.NORMAL, Difficulty.DEADLINE) == 100 and Difficulty.percent(Difficulty.HARD, Difficulty.DEADLINE) == 100, "scenario difficulty: deadline percent is 150, 100 and 100")
+	check.call(Difficulty.deadline_quarters(7, 150) == 11 and Difficulty.deadline_quarters(17, 150) == 26 and Difficulty.deadline_quarters(16, 150) == 24, "scenario difficulty: Easy's quarters round to the nearest (10.5 up, 25.5 up)")
+	check.call(Difficulty.deadline_quarters(7, 50) == 4 and Difficulty.deadline_quarters(1, 50) == 1 and Difficulty.deadline_quarters(1, 100) == 1 and Difficulty.deadline_quarters(16, 200) == 32, "scenario difficulty: rounds half up, never under 1, Custom up to double")
+	var easy := ScenarioStart.build(ScenarioTable.RESCUE, 0, Difficulty.EASY)
+	var hard := ScenarioStart.build(ScenarioTable.RESCUE, 0, Difficulty.HARD)
+	check.call(easy.difficulty == Difficulty.EASY and easy.scenario.quarters() == 11 and easy.scenario.quarters_left(easy.clock) == 11 and hard.scenario.quarters() == 7, "scenario difficulty: Rescue is 11 quarters on Easy, 7 on Hard")
+	check.call(easy.ledger.balance == -300000 and hard.ledger.balance == -300000 and hard.scenario.counts, "scenario difficulty: Rescue's debt is not scaled by the funds knob, and still counts")
+	check.call(ScenarioStart.build(ScenarioTable.HOTEL_BOOM, 0, Difficulty.EASY).ledger.balance == 3000000 and ScenarioStart.build(ScenarioTable.HOTEL_BOOM, 0, Difficulty.HARD).ledger.balance == 1500000, "scenario difficulty: an empty start scales its funds")
+	var custom := Difficulty.custom_default()
+	custom[Difficulty.custom_index(Difficulty.DEADLINE)] = 50
+	var short := ScenarioStart.build(ScenarioTable.HOTEL_BOOM, 0, Difficulty.CUSTOM, custom)
+	check.call(short.scenario.quarters() == 9 and short.scenario.deadline_pct == 50 and not short.scenario.counts, "scenario difficulty: Custom's deadline percent is read (17 at 50 is 9)")
+	check.call(ScenarioTable.deadline_text(ScenarioTable.HOTEL_BOOM, 100) == "17 quarters" and ScenarioTable.deadline_text(ScenarioTable.SKYLINE, 150) == "6 years" and ScenarioTable.deadline_text(ScenarioTable.SKYLINE, 100) == "4 years", "scenario difficulty: the list text uses the scaled deadline")
+	check.call(ScenarioTable.blurb(ScenarioTable.HOTEL_BOOM, 150, 150).contains("within 26 quarters") and ScenarioTable.blurb(ScenarioTable.HOTEL_BOOM).contains("within 17 quarters") and ScenarioTable.blurb(ScenarioTable.HOTEL_BOOM, 100, 150).contains("$3,000,000"), "scenario difficulty: the card blurb shows the scaled deadline and funds")
+	var banner := ScenarioBanner.new()
+	banner.bind(easy, null)
+	check.call(banner.line_label.text.contains("2 years 3 quarters"), "scenario difficulty: the banner shows Rescue's Easy deadline (%s)" % banner.line_label.text)
+	banner.free()
+	# Saved and loaded: the deadline derives from the saved difficulty.
+	var back := TowerSim.new(9)
+	check.call(back.load_state(easy.save()) and back.scenario.quarters() == 11 and back.scenario.deadline_pct == 150, "scenario difficulty: a loaded Easy scenario keeps its scaled deadline")
+	var back_custom := TowerSim.new(9)
+	check.call(back_custom.load_state(short.save()) and back_custom.scenario.quarters() == 9 and back_custom.custom == custom, "scenario difficulty: a loaded Custom scenario keeps its deadline percent")
+	# Judged by the scaled deadline: a 2-quarter row is lost at quarter 2 on Hard, still running on Easy (3 quarters).
+	var judged: Array[TowerSim] = []
+	for preset: int in [Difficulty.EASY, Difficulty.HARD]:
+		var t := TowerSim.new(3, 2000000, preset)
+		t.scenario.rows = {1: {"quarters": 2, "stars": 3}}
+		t.scenario.begin(1, t.clock)
+		for _i in QUARTER_TICKS * 2 + 5:
+			t.step()
+		judged.append(t)
+	check.call(judged[0].scenario.is_active() and judged[0].scenario.quarters() == 3 and judged[1].scenario.status == ScenarioScript.LOST, "scenario difficulty: the deadline judged is the scaled one")
+	# An older save: Custom's 13-int array gains the deadline percent at 100.
+	var old_custom := Difficulty.custom_default()
+	old_custom.remove_at(Difficulty.custom_index(Difficulty.DEADLINE))
+	old_custom[Difficulty.custom_index(Difficulty.FUNDS)] = 120
+	var plain := TowerSim.new(5, 2000000, Difficulty.CUSTOM, 0, Difficulty.clamp_custom(old_custom))
+	var data := plain.save()
+	data["version"] = 77
+	data["custom"] = old_custom
+	var loaded := TowerSim.new(9)
+	check.call(old_custom.size() == 13 and loaded.load_state(data) and loaded.custom[Difficulty.custom_index(Difficulty.FUNDS)] == 120 and loaded.custom[Difficulty.custom_index(Difficulty.DEADLINE)] == 100 and loaded.custom.size() == Difficulty.CUSTOM_SIZE, "scenario difficulty: a v77 save's 13-int Custom array loads with deadline 100")
+	check.call(Difficulty.summary(Difficulty.EASY, [], false, 2000000).contains("scenario deadlines 150%") and not Difficulty.summary(Difficulty.NORMAL, [], false, 2000000).contains("deadline"), "scenario difficulty: the New Game line names a changed deadline only")

@@ -28,20 +28,21 @@ const STALLS := "stalls"  ## Toggles, 1 on and 0 off: stuck elevators, pests, fi
 const PESTS := "pests"
 const FIRE := "fire"
 const BOMBS := "bombs"
+const DEADLINE := "deadline"  ## A scenario's deadline (#690): base quarters * percent / 100, rounded, at least 1. Easy 150, Normal and Hard 100.
 
 const TABLE: Array[Dictionary] = [
-	{FUNDS: 150, INCOME: 120, CHANCE: 50, COST: 50, MOOD: 125, BUILD: 80},
-	{FUNDS: 100, INCOME: 100, CHANCE: 100, COST: 100, MOOD: 100, BUILD: 100},
-	{FUNDS: 75, INCOME: 90, CHANCE: 150, COST: 125, MOOD: 75, BUILD: 120},
-	{FUNDS: 100, INCOME: 100, CHANCE: 100, COST: 100, MOOD: 100, BUILD: 100},  ## Custom reads its own values instead.
+	{FUNDS: 150, INCOME: 120, CHANCE: 50, COST: 50, MOOD: 125, BUILD: 80, DEADLINE: 150},
+	{FUNDS: 100, INCOME: 100, CHANCE: 100, COST: 100, MOOD: 100, BUILD: 100, DEADLINE: 100},
+	{FUNDS: 75, INCOME: 90, CHANCE: 150, COST: 125, MOOD: 75, BUILD: 120, DEADLINE: 100},
+	{FUNDS: 100, INCOME: 100, CHANCE: 100, COST: 100, MOOD: 100, BUILD: 100, DEADLINE: 100},  ## Custom reads its own values instead.
 ]
 
 const MIN_PERCENT := 50
 const MAX_PERCENT := 200
-## Custom's values, in this order, saved as one int array. The first nine are percents, the last four are 0 or 1.
-const PERCENT_KNOBS: Array[String] = [FUNDS, INCOME, CHANCE, COST, MOOD, BUILD, PATIENCE, ELEVATOR, PACE]
+## Custom's values, in this order, saved as one int array. The first ten are percents, the last four are 0 or 1.
+const PERCENT_KNOBS: Array[String] = [FUNDS, INCOME, CHANCE, COST, MOOD, BUILD, PATIENCE, ELEVATOR, PACE, DEADLINE]
 const TOGGLE_KNOBS: Array[String] = [STALLS, PESTS, FIRE, BOMBS]
-const CUSTOM_SIZE := 13
+const CUSTOM_SIZE := 14
 ## What a tower with no Custom values is built with, and the unlimited balance of a sandbox tower (our own number).
 const SANDBOX_FUNDS := 1000000000
 
@@ -56,6 +57,7 @@ const HELP: Dictionary = {
 	PATIENCE: "How many low days tenants put up with before they leave.",
 	ELEVATOR: "How long riders queue for a lift before they give up.",
 	PACE: "The gap between star demands and between VIP visits. A demand is never skipped.",
+	DEADLINE: "How long a scenario gives you, as a percent of its quarters (rounded to a whole quarter, at least 1).",
 	STALLS: "Elevators can stall with riders aboard.",
 	PESTS: "Dirty hotel rooms can grow pests.",
 	FIRE: "Fires can start.",
@@ -200,6 +202,9 @@ static func summary(preset: int, custom: Array, sandbox: bool, starting_funds: i
 	var pace := value(preset, custom, PACE)
 	if pace != 100:
 		parts.append("the gap between demands and between VIP visits %d%%" % pace)
+	var deadline := value(preset, custom, DEADLINE)
+	if deadline != 100:
+		parts.append("scenario deadlines %d%%" % deadline)
 	var off: Array[String] = []
 	for knob in TOGGLE_KNOBS:
 		if value(preset, custom, knob) == 0:
@@ -209,6 +214,11 @@ static func summary(preset: int, custom: Array, sandbox: bool, starting_funds: i
 	if preset == CUSTOM:
 		parts.append("marked Custom, and it never counts for scenarios")
 	return " \u00b7 ".join(parts)
+
+
+## A scenario's base quarters at a deadline percent: rounded to the nearest whole quarter, never under 1.
+static func deadline_quarters(base: int, pct: int) -> int:
+	return maxi(1, (base * pct + 50) / 100)
 
 
 ## value * percent / 100 in whole numbers, for a percent already read.
