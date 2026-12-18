@@ -47,6 +47,9 @@ var _content: VBoxContainer
 var _signature: String = ""
 var _facts: Dictionary = {}
 var _facts_day: int = -1
+var _job: Dictionary = {}  ## The sliced read in progress (Advice.begin), or empty.
+var _job_day: int = -1
+var _job_opens: int = -1
 var _facts_open_count: int = -1  ## Bumped by every open(), so reopening reads the tower afresh.
 var _opens: int = 0
 var _focus_needs: bool = false
@@ -188,14 +191,34 @@ func set_tab(which: int) -> void:
 
 # --- the data each tab shows ---
 
-## The facts the advice reads, recomputed when the Desk opens and when a game day has passed: the slow step stays off the frame loop.
+## The facts the advice reads. The first read is whole (nothing to show yet); after that, opening the Desk or a new game day
+## starts a sliced read that _process advances one slice a frame (Advice.step, #700), and the old facts stay until it finishes,
+## so no frame carries the whole 20 ms.
 func facts() -> Dictionary:
 	var day: int = HotelScript.night_of(tower.clock)
-	if _facts.is_empty() or day != _facts_day or _facts_open_count != _opens:
+	if _facts.is_empty():
 		_facts = AdviceScript.facts(tower)
+		_job = {}
 		_facts_day = day
 		_facts_open_count = _opens
+	elif _job.is_empty() and (day != _facts_day or _facts_open_count != _opens):
+		_job = AdviceScript.begin(tower)
+		_job_day = day
+		_job_opens = _opens
 	return _facts
+
+
+## One slice of the read facts() started; when it completes the new facts replace the old and the content is rebuilt.
+func _pump_facts() -> void:
+	if _job.is_empty() or not AdviceScript.step(tower, _job):
+		return
+	_facts = _job["f"]
+	_facts_day = _job_day
+	_facts_open_count = _job_opens
+	_job = {}
+	_signature = ""  # the rows may have changed: rebuild now
+	if _open:
+		_refresh()
 
 
 ## "Funds $1,240,000 (+$96,000 a quarter)" for the foot of the Next steps tab.
@@ -308,6 +331,9 @@ func _process(_delta: float) -> void:
 	if tower == null:
 		return
 	_watch()
+	if _open:
+		facts()  # starts a sliced read when the facts are a game day old or the Desk was just opened
+		_pump_facts()
 	if _open and tower.tick / StarRulesScript.CHECK_EVERY != _shown_tick:
 		_shown_tick = tower.tick / StarRulesScript.CHECK_EVERY
 		_refresh()

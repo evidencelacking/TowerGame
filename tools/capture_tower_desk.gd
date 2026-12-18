@@ -36,6 +36,8 @@ func _frames(n: int) -> void:
 
 
 func _run() -> void:
+	KeyBindings._ensure()  # load once, then drop to the default keys in memory only (never saved): the shots show the shipped labels, not the owner's
+	KeyBindings.reset_all()
 	_main = (load("res://scenes/main.tscn") as PackedScene).instantiate()
 	root.add_child(_main)
 	await _frames(2)

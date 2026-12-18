@@ -67,6 +67,17 @@ func _run(check: Callable) -> void:
 	check.call(_saves == 2 and _quits == 1, "quit: Save and quit saves, then quits")
 	confirm.quit_now()
 	check.call(_saves == 2 and _quits == 2, "quit: Quit without saving does not save")
+	# The dock's status line ("Loaded", "Saved") holds a moment, then fades and clears instead of lingering (#702).
+	menu.status_hold = 0.05
+	menu.status_fade = 0.05
+	menu._say("Loaded")
+	check.call(menu.status.text == "Loaded" and is_equal_approx(menu.status.modulate.a, 1.0), "status: a new line shows at full strength")
+	await tree.create_timer(0.5).timeout
+	check.call(menu.status.text == "", "status: the line has cleared after its hold and fade")
+	menu._say("Loaded")
+	menu._say("Saved")
+	await tree.create_timer(0.02).timeout
+	check.call(menu.status.text == "Saved", "status: a newer line replaces the old and restarts the clock")
 	confirm.free()
 	menu.free()
 	window.free()

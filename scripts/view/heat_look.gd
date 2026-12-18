@@ -52,6 +52,7 @@ const AMBER := Color(0.95, 0.75, 0.2)
 const INCOME_FULL := 4000  ## Dollars a day (a loss or a profit) that shows the strongest colour. UNVERIFIED tunable.
 const MOOD_MID := 50  ## The neutral mood; 0 is full red and PeopleScript.MOOD_MAX full green.
 const ALPHA := 0.55
+const GRADE_ALPHA := 0.92  ## Near opaque, so rooms of one grade read as one colour whatever art lies under them (#702).
 const NEUTRAL := Color(0.85, 0.85, 0.85)
 const GOOD := Color(0.25, 0.85, 0.35)
 const BAD := Color(0.9, 0.25, 0.2)
@@ -116,7 +117,7 @@ static func grade_colour(grade: int) -> Color:
 	if grade < 0 or grade >= CV.count("grade"):
 		return Color(0.0, 0.0, 0.0, 0.0)
 	var c := CV.colour("grade", grade)
-	return Color(c.r, c.g, c.b, ALPHA)
+	return Color(c.r, c.g, c.b, GRADE_ALPHA)
 
 
 static func hotel_colour(state: int) -> Color:

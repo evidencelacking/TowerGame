@@ -210,6 +210,19 @@ func _print_save_costs(t: Tower) -> void:
 	var advice_rows := Advice.rank(advice_facts)
 	var a2 := Time.get_ticks_usec()
 	print("ADVICE facts %.1f ms, rank %.3f ms (%d rows); the Tower Desk asks once a game day or when it opens (#692)" % [(a1 - a0) / 1000.0, (a2 - a1) / 1000.0, advice_rows.size()])
+	var job := Advice.begin(t)  # the Desk's sliced read (#700): one slice a frame, so the worst slice is the frame cost
+	var slices := 0
+	var worst := 0
+	var sliced := 0
+	var done := false
+	while not done and slices < Advice.MAX_SLICES:
+		var s0 := Time.get_ticks_usec()
+		done = Advice.step(t, job)
+		var spent := Time.get_ticks_usec() - s0
+		worst = maxi(worst, spent)
+		sliced += spent
+		slices += 1
+	print("ADVICE sliced: %d slices, worst %.2f ms, total %.1f ms; same facts as the whole read: %s" % [slices, worst / 1000.0, sliced / 1000.0, str(job["f"] == advice_facts)])
 	_print_route_cost(t)
 
 

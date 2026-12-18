@@ -36,29 +36,51 @@ const CAP_QUARTERS := 99  ## quarters_left when the tower is not losing money.
 const VACANT_FROM := 3  ## Vacant offices before the advice mentions them (new ones are always empty for a while).
 const FULL_CONDOS_FROM := 4  ## Condos a tower needs before "all full" means something.
 const OFFICES_FOR_FOOD := 10  ## Same as Complaints.FOOD_NEEDED_FROM.
+const COMPLAINT_REASONS: Array[Array] = [
+	[ComplaintsScript.NOISE, "c_noise", "w_noise"], [ComplaintsScript.RENT, "c_rent", "w_rent"], [ComplaintsScript.NO_FOOD, "c_food", "w_food"],
+	[ComplaintsScript.UNREACHED, "c_unreached", "w_unreached"],
+]
+
+## The stages of reading the tower (step) and the work a slice does, sized so one slice is about a millisecond on a tower of
+## 5,000 people and 1,700 rooms (measured with tools/perf.py big, #700).
+const ST_BASE := 0
+const ST_CUT := 1
+const ST_WORKERS := 2
+const ST_HOMES := 3
+const ST_OFFICES := 4
+const ST_CONDOS := 5
+const ST_ROWS := 6
+const ST_STRESS := 7
+const ST_COMPLAINTS := 8
+const ST_GROCERY := 9
+const ROOM_SLICE := 400  ## Rooms checked for vacancy in one slice.
+const PEOPLE_SLICE := 700  ## People added into the stress sums in one slice.
+const COMPLAINT_SLICE := 120  ## Rooms checked against every complaint reason in one slice.
+const MAX_SLICES := 100000  ## The synchronous facts() gives up after this many slices (never reached: a tower has a few dozen).
 
 const RULES: Array[Dictionary] = [
 	{"id": "no_office", "fact": "no_office", "min": 1, "weight": 100, "text": "Build an office", "reason": "Offices bring workers and the first rent.", "kind": "office"},
-	{"id": "security", "fact": "security_short", "min": 1, "weight": 98, "text": "Build a security office", "reason": "Needed for star {star}.", "kind": "security"},
-	{"id": "suites", "fact": "suites_short", "min": 1, "weight": 90, "per": 4, "cap": 8, "text": "Build {n} more hotel suite(s)", "reason": "Needed for star {star}; keep them clean and stocked.", "kind": "hotel_suite"},
-	{"id": "metro", "fact": "metro_short", "min": 1, "weight": 90, "text": "Build a metro station", "reason": "Needed for star {star}.", "kind": "metro"},
-	{"id": "cut_off", "fact": "cut_off", "min": 1, "weight": 88, "per": 2, "cap": 10, "text": "Reconnect the cut-off rooms", "reason": "{n} rooms have no way in from the lobby.", "room": "cut_off_room"},
+	{"id": "security", "fact": "security_short", "min": 1, "weight": 98, "text": "Build a security office", "reason": "Needed for {goal}.", "kind": "security"},
+	{"id": "suites", "fact": "suites_short", "min": 1, "weight": 90, "per": 4, "cap": 8, "text": "Build {n} more hotel suite(s)", "reason": "Needed for {goal}; keep them clean and stocked.", "kind": "hotel_suite"},
+	{"id": "metro", "fact": "metro_short", "min": 1, "weight": 90, "text": "Build a metro station", "reason": "Needed for {goal}.", "kind": "metro"},
+	{"id": "cut_off", "fact": "cut_off", "min": 1, "weight": 88, "per": 2, "cap": 10, "text": "Reconnect the cut-off rooms", "reason": "Rooms with no way in from the lobby: {n}.", "room": "cut_off_room"},
 	{"id": "funds_out", "fact": "quarters_left", "min": 0, "max": 0, "weight": 99, "text": "Raise money or cut costs", "reason": "At last quarter's pace the funds run out within a quarter."},
 	{"id": "funds_watch", "fact": "quarters_left", "min": 1, "max": 2, "weight": 55, "text": "Watch the money", "reason": "Funds last about {n} more quarter(s) at last quarter's pace."},
 	{"id": "medical", "fact": "demand_medical", "min": 1, "weight": 82, "text": "Build a medical centre", "reason": "Open demand: the offices need one.", "kind": "medical"},
 	{"id": "recycling", "fact": "demand_recycling", "min": 1, "weight": 80, "text": "Build or add recycling", "reason": "Open demand: rubbish is piling up.", "kind": "recycling"},
 	{"id": "parking", "fact": "demand_parking", "min": 1, "weight": 78, "text": "Add parking spaces", "reason": "Open demand: not enough working spaces.", "kind": "parking_space"},
 	{"id": "vip", "fact": "vip_due", "min": 1, "weight": 62, "text": "Keep a suite ready for the VIP", "reason": "A visit can start any evening; it needs a clean, empty suite.", "kind": "hotel_suite"},
-	{"id": "no_food", "fact": "c_food", "min": 1, "weight": 70, "per": 1, "cap": 12, "text": "Open a restaurant or fast food", "reason": "{n} offices have nowhere to eat lunch.", "kind": "fast_food", "room": "w_food"},
-	{"id": "distance", "fact": "c_distance", "min": 1, "weight": 66, "per": 1, "cap": 14, "text": "Add a lift or stairs nearer the worst spot", "reason": "{n} rooms are too far from the lobby or lifts.", "kind": "local_shaft", "room": "w_distance"},
-	{"id": "unreached", "fact": "c_unreached", "min": 1, "weight": 64, "per": 2, "cap": 10, "text": "Make the hotel rooms reachable", "reason": "Guests could not reach {n} rooms.", "room": "w_unreached"},
-	{"id": "noise", "fact": "c_noise", "min": 1, "weight": 58, "per": 1, "cap": 12, "text": "Move noisy rooms away from homes", "reason": "{n} rooms are too noisy.", "room": "w_noise"},
-	{"id": "rent", "fact": "c_rent", "min": 1, "weight": 52, "per": 1, "cap": 10, "text": "Lower the rent where tenants complain", "reason": "{n} rooms find the rent too high.", "room": "w_rent"},
-	{"id": "grocery", "fact": "c_grocery", "min": 1, "weight": 50, "text": "Build a grocery store", "reason": "{n} condos have none nearby.", "kind": "grocery"},
-	{"id": "grow_condo", "fact": "grow_condo", "min": 1, "weight": 60, "per": 1, "cap": 10, "text": "Add condos", "reason": "{n} more people for star {star}; homes are the short side.", "kind": "condo"},
-	{"id": "grow_office", "fact": "grow_office", "min": 1, "weight": 60, "per": 1, "cap": 10, "text": "Add offices", "reason": "{n} more people for star {star}.", "kind": "office"},
-	{"id": "vacant", "fact": "vacant_offices", "min": 3, "weight": 44, "per": 1, "cap": 10, "text": "Fill the empty offices", "reason": "{n} offices have no tenants: check the lifts and a lunch spot.", "room": "w_vacant"},
+	{"id": "no_food", "fact": "c_food", "min": 1, "weight": 70, "per": 1, "cap": 12, "text": "Open a restaurant or fast food", "reason": "Offices with nowhere to eat lunch: {n}.", "kind": "fast_food", "room": "w_food"},
+	{"id": "distance", "fact": "c_distance", "min": 1, "weight": 66, "per": 1, "cap": 14, "text": "Add a lift or stairs nearer the worst spot", "reason": "Rooms too far from the lobby or lifts: {n}.", "kind": "local_shaft", "room": "w_distance"},
+	{"id": "unreached", "fact": "c_unreached", "min": 1, "weight": 64, "per": 2, "cap": 10, "text": "Make the hotel rooms reachable", "reason": "Hotel rooms guests could not reach: {n}.", "room": "w_unreached"},
+	{"id": "noise", "fact": "c_noise", "min": 1, "weight": 58, "per": 1, "cap": 12, "text": "Move noisy rooms away from homes", "reason": "Rooms that are too noisy: {n}.", "room": "w_noise"},
+	{"id": "rent", "fact": "c_rent", "min": 1, "weight": 52, "per": 1, "cap": 10, "text": "Lower the rent where tenants complain", "reason": "Rooms where the rent is too high: {n}.", "room": "w_rent"},
+	{"id": "grocery", "fact": "c_grocery", "min": 1, "weight": 50, "text": "Build a grocery store", "reason": "Condos with no grocery store in the tower: {n}.", "kind": "grocery"},
+	{"id": "grow_condo", "fact": "grow_condo", "min": 1, "weight": 60, "per": 1, "cap": 10, "text": "Add condos", "reason": "{n} more people for {goal}; homes are the short side.", "kind": "condo"},
+	{"id": "grow_office", "fact": "grow_office", "min": 1, "weight": 60, "per": 1, "cap": 10, "text": "Add offices", "reason": "{n} more people for {goal}.", "kind": "office"},
+	{"id": "vacant", "fact": "vacant_offices", "min": 3, "weight": 44, "per": 1, "cap": 10, "text": "Fill the empty offices", "reason": "Offices with no tenants: {n}. Check the lifts and a lunch spot.", "room": "w_vacant"},
 	{"id": "condos_full", "fact": "condos_full", "min": 1, "weight": 40, "text": "Build more homes", "reason": "Every condo is taken: room to grow.", "kind": "condo"},
+	{"id": "cathedral", "fact": "cathedral_short", "min": 1, "weight": 56, "text": "Build a cathedral", "reason": "The top rank needs one, with 15,000 people.", "kind": "cathedral"},
 	{"id": "requests", "fact": "requests_open", "min": 1, "weight": 36, "text": "Answer the tenant requests", "reason": "{n} waiting; the Milestones tab lists them."},
 ]
 
@@ -90,18 +112,18 @@ const APPROACHES: Array[Dictionary] = [
 	},
 	{
 		"id": "hotel", "name": "Hotel",
-		"blurb": "Nightly rates with housekeeping and a service lift behind the scenes. Slow payback, big later; suites feed the VIP star.",
-		"needs": "Housekeeping, a service lift, and clean rooms reachable from the lobby.",
+		"blurb": "Nightly rates with housekeeping behind the scenes, best with a service lift. Slow payback, big later; suites feed the VIP star.",
+		"needs": "Housekeeping, ideally a service lift, and clean rooms reachable from the lobby.",
 		"mistake": "Rooms with no housekeeping: they go dirty and guests stop coming.",
 		"fits": [
-			{"fact": "stars", "max": 1, "verdict": "later", "note": "Better from 2 stars."},
+			{"fact": "stars", "max": 1, "verdict": "later", "note": "Rooms from 2 stars; suites from 3."},
 			{"fact": "balance", "max": 599999, "verdict": "later", "note": "Needs funds to start: build up first."},
 			{"fact": "stars", "min": 2, "verdict": "suits", "note": "You have the stars and the funds."},
 		],
 	},
 	{
 		"id": "mixed_use", "name": "Mixed-use",
-		"blurb": "Shops and food make offices and homes happier and add takings. Put them where people already walk.",
+		"blurb": "Shops and food keep people fed and add takings. Put them where people already walk.",
 		"needs": "A few hundred people to spend money, and lifts that reach the shop floors.",
 		"mistake": "Shops far from the lobby or the lifts: nobody finds them.",
 		"fits": [
@@ -112,9 +134,120 @@ const APPROACHES: Array[Dictionary] = [
 ]
 
 
-## Reads the tower into the facts the rules score. The slow step: call it on a slow cadence, not every frame.
+## Reads the tower into the facts the rules score, all at once. Costs about 20 ms on a 5,000-person tower, so the Desk uses
+## begin() and step() instead, one slice a frame (#700); this wrapper is for tests, tools and one-off asks.
 static func facts(t: Object) -> Dictionary:
-	var f: Dictionary = {}
+	var job := begin(t)
+	var guard := 0
+	while not step(t, job) and guard < MAX_SLICES:
+		guard += 1
+	return job["f"]
+
+
+## An unfinished read of the tower (see step). The facts it builds are in job["f"]; job["done"] says it is complete.
+static func begin(t: Object) -> Dictionary:
+	return {"f": {}, "stage": ST_BASE, "at": 0, "done": false, "slices": 0}
+
+
+## Does one slice of work (at most about 1 ms on the 5,430-person tower) and returns true when the facts are complete. A slice
+## reads what the tower holds now, so a tower that changes between slices gives facts a few frames old in places: fine for advice.
+## The same tower, left alone, gives the same facts however the slices fall. Integers only; reads, never writes.
+static func step(t: Object, job: Dictionary) -> bool:
+	if bool(job["done"]):
+		return true
+	job["slices"] = int(job["slices"]) + 1
+	var f: Dictionary = job["f"]
+	match int(job["stage"]):
+		ST_BASE:
+			_base_facts(t, job)
+			_next(job)
+		ST_CUT:
+			_cut_off_facts(t, f)
+			_next(job)
+		ST_WORKERS:
+			job["workers"] = t.people.worker_counts()
+			_next(job)
+		ST_HOMES:
+			job["homes"] = t.people.home_counts()
+			_next(job)
+		ST_OFFICES:
+			var ids: Array[int] = t.rooms.ids_of_kind("office")
+			var workers: Dictionary = job["workers"]
+			var vacant := int(f.get("vacant_offices", 0))
+			var at := int(job["at"])
+			var end := mini(at + ROOM_SLICE, ids.size())
+			while at < end:
+				var id := ids[at]
+				if not workers.has(id) and not t.rooms.is_cut_off(id):
+					vacant += 1
+					if int(f.get("w_vacant", NO_ROOM)) == NO_ROOM:
+						f["w_vacant"] = id
+				at += 1
+			f["vacant_offices"] = vacant
+			job["at"] = at
+			if at >= ids.size():
+				_next(job)
+		ST_CONDOS:
+			var condo_ids: Array[int] = job["condo_ids"]
+			var homes: Dictionary = job["homes"]
+			var vacant_condos := int(f.get("vacant_condos", 0))
+			var at := int(job["at"])
+			var end := mini(at + ROOM_SLICE, condo_ids.size())
+			while at < end:
+				if not homes.has(condo_ids[at]):
+					vacant_condos += 1
+				at += 1
+			f["vacant_condos"] = vacant_condos
+			job["at"] = at
+			if at >= condo_ids.size():
+				# Homes full is good news, but not a reason to build more homes while the star wants offices (the two rows would disagree).
+				f["condos_full"] = 1 if int(f["condos"]) >= FULL_CONDOS_FROM and vacant_condos == 0 and int(f["grow_office"]) == 0 else 0
+				_next(job)
+		ST_ROWS:
+			job["rows"] = t.people.eval_rows()
+			job["by_home"] = {}
+			job["by_work"] = {}
+			_next(job)
+		ST_STRESS:
+			var rows: PackedInt64Array = job["rows"]
+			var by_home: Dictionary = job["by_home"]
+			var by_work: Dictionary = job["by_work"]
+			var at := int(job["at"])
+			var end := mini(at + PEOPLE_SLICE * PeopleScript.EVAL_ROW, rows.size())
+			while at < end:
+				_add_stress(by_home, int(rows[at + 1]), int(rows[at + 3]))
+				_add_stress(by_work, int(rows[at + 2]), int(rows[at + 3]))
+				at += PeopleScript.EVAL_ROW
+			job["at"] = at
+			if at >= rows.size():
+				job["rows"] = PackedInt64Array()
+				_next(job)
+		ST_COMPLAINTS:
+			var ids: Array[int] = job["room_ids"]
+			var at := int(job["at"])
+			var end := mini(at + COMPLAINT_SLICE, ids.size())
+			_complaint_slice(t, f, job, ids, at, end)
+			job["at"] = end
+			if end >= ids.size():
+				_next(job)
+		ST_GROCERY:
+			f["c_grocery"] = int(f["condos"]) if t.complaints.lacks_grocery() else 0
+			_next(job)
+		_:
+			_finish_facts(t, f)
+			job["done"] = true
+	return bool(job["done"])
+
+
+## Moves the job to its next stage with the cursor back at the start.
+static func _next(job: Dictionary) -> void:
+	job["stage"] = int(job["stage"]) + 1
+	job["at"] = 0
+
+
+## The cheap facts: stars, population, the next star's requirements and the open demands.
+static func _base_facts(t: Object, job: Dictionary) -> void:
+	var f: Dictionary = job["f"]
 	var stars: int = t.stars
 	var next_star := stars + 1
 	var tower_facts: Dictionary = t.star_facts()
@@ -125,10 +258,13 @@ static func facts(t: Object) -> Dictionary:
 	f["pop"] = int(tower_facts.get("population", 0))
 	f["balance"] = int(t.ledger.balance)
 	var offices: int = _count(lists, ["office"])
-	var condos := 0
+	var condo_ids: Array[int] = []
 	for kind: String in lists:
 		if CatalogueScript.is_condo(kind):
-			condos += (lists[kind] as Array).size()
+			condo_ids.append_array(lists[kind] as Array[int])
+	var condos := condo_ids.size()
+	job["condo_ids"] = condo_ids
+	job["room_ids"] = rooms.room_ids().duplicate()
 	f["offices"] = offices
 	f["condos"] = condos
 	f["suites"] = int(tower_facts.get("suites", 0))
@@ -137,6 +273,9 @@ static func facts(t: Object) -> Dictionary:
 	var row: Dictionary = {}
 	if StarRulesScript.REQUIREMENTS.has(next_star):
 		row = StarRulesScript.REQUIREMENTS[next_star]
+	elif stars >= int(StarRulesScript.TOP_RANK["stars"]):
+		row = {"population": StarRulesScript.TOP_RANK["population"]}  # the top rank is the goal after star 5
+	f["cathedral_short"] = 1 if stars >= int(StarRulesScript.TOP_RANK["stars"]) and rooms.ids_of_kind("cathedral").is_empty() else 0
 	var pop_need: int = int(row.get("population", 0))
 	var pop_short: int = maxi(pop_need - int(f["pop"]), 0)
 	f["pop_short"] = pop_short
@@ -154,8 +293,19 @@ static func facts(t: Object) -> Dictionary:
 	var homes_short := 1 if condos * 2 < offices else 0
 	f["grow_condo"] = pop_short if grow == 1 and homes_short == 1 else 0
 	f["grow_office"] = pop_short if grow == 1 and homes_short == 0 else 0
-	_complaint_facts(t, f, lists)
-	# Rooms with no way in.
+	for r: Array in COMPLAINT_REASONS:
+		f[r[1]] = 0
+		f[r[2]] = NO_ROOM
+	f["c_distance"] = 0
+	f["w_distance"] = NO_ROOM
+	f["vacant_offices"] = 0
+	f["w_vacant"] = NO_ROOM
+	f["vacant_condos"] = 0
+
+
+## Rooms with no way in.
+static func _cut_off_facts(t: Object, f: Dictionary) -> void:
+	var rooms: RoomsScript = t.rooms
 	var cut := 0
 	var first_cut := NO_ROOM
 	for id: int in rooms.cut_off:
@@ -165,33 +315,16 @@ static func facts(t: Object) -> Dictionary:
 				first_cut = id
 	f["cut_off"] = cut
 	f["cut_off_room"] = first_cut
-	# Vacancies: an office with no worker, a condo with no resident.
-	var workers: Dictionary = t.people.worker_counts()
-	var homes: Dictionary = t.people.home_counts()
-	var vacant_offices := 0
-	var first_vacant := NO_ROOM
-	for id: int in rooms.ids_of_kind("office"):
-		if not workers.has(id) and not rooms.is_cut_off(id):
-			vacant_offices += 1
-			if first_vacant == NO_ROOM:
-				first_vacant = id
-	var vacant_condos := 0
-	for kind: String in lists:
-		if CatalogueScript.is_condo(kind):
-			for id: int in lists[kind]:
-				if not homes.has(id):
-					vacant_condos += 1
-	f["vacant_offices"] = vacant_offices
-	f["w_vacant"] = first_vacant
-	f["vacant_condos"] = vacant_condos
-	f["condos_full"] = 1 if condos >= FULL_CONDOS_FROM and vacant_condos == 0 else 0
+
+
+## The facts that need the money and the clock, once the rest is read.
+static func _finish_facts(t: Object, f: Dictionary) -> void:
 	f.merge(money_facts(t))
 	# The VIP: a visit may start (3 stars, none in play, none good yet, the day is reached).
 	var vip: VipScript = t.vip
 	var night: int = HotelScript.night_of(t.clock)
-	f["vip_due"] = 1 if stars >= VipScript.VISIT_STARS and not vip.is_visiting() and not vip.is_good() and night >= vip.next_day() and int(f["suites"]) > 0 else 0
+	f["vip_due"] = 1 if int(f["stars"]) >= VipScript.VISIT_STARS and not vip.is_visiting() and not vip.is_good() and night >= vip.next_day() and int(f["suites"]) > 0 else 0
 	f["requests_open"] = t.tenant_requests.open_count()
-	return f
 
 
 ## What the last closed quarter earned or lost (operating result) and how many more such quarters the funds last: {"last_net",
@@ -225,32 +358,22 @@ static func _count(lists: Dictionary, kinds: Array) -> int:
 	return n
 
 
-## The complaint counts by reason and the first room (lowest id) with each. The "too far" count is the rooms whose people's
-## average stress is at the complaint line, read in one pass over the people (Complaints would walk them once per room).
-static func _complaint_facts(t: Object, f: Dictionary, lists: Dictionary) -> void:
-	var reasons: Array = [
-		[ComplaintsScript.NOISE, "c_noise", "w_noise"], [ComplaintsScript.RENT, "c_rent", "w_rent"], [ComplaintsScript.NO_FOOD, "c_food", "w_food"],
-		[ComplaintsScript.UNREACHED, "c_unreached", "w_unreached"],
-	]
-	for r: Array in reasons:
-		f[r[1]] = 0
-		f[r[2]] = NO_ROOM
-	f["c_distance"] = 0
-	f["w_distance"] = NO_ROOM
+## One slice of the complaint count: the rooms ids[at] to ids[end - 1], by reason, with the first room (lowest id) of each. The
+## "too far" count is the rooms whose people's average stress is at the complaint line (the sums come from the ST_STRESS stage,
+## one pass over the people: Complaints would walk them once per room).
+static func _complaint_slice(t: Object, f: Dictionary, job: Dictionary, ids: Array[int], at: int, end: int) -> void:
 	var rooms: RoomsScript = t.rooms
-	var by_home: Dictionary = {}
-	var by_work: Dictionary = {}
-	var people_rows: PackedInt64Array = t.people.eval_rows()
-	var at := 0
-	while at < people_rows.size():
-		_add_stress(by_home, int(people_rows[at + 1]), int(people_rows[at + 3]))
-		_add_stress(by_work, int(people_rows[at + 2]), int(people_rows[at + 3]))
-		at += PeopleScript.EVAL_ROW
-	for id: int in rooms.room_ids():
+	var by_home: Dictionary = job["by_home"]
+	var by_work: Dictionary = job["by_work"]
+	while at < end:
+		var id := ids[at]
+		at += 1
+		if not rooms.has_room(id):
+			continue
 		var kind: String = rooms.kind_of(id)
 		if not GradesScript.is_graded(kind):
 			continue
-		for r: Array in reasons:
+		for r: Array in COMPLAINT_REASONS:
 			if t.complaints.has_reason(id, r[0]):
 				f[r[1]] = int(f[r[1]]) + 1
 				if int(f[r[2]]) == NO_ROOM:
@@ -262,15 +385,6 @@ static func _complaint_facts(t: Object, f: Dictionary, lists: Dictionary) -> voi
 				f["c_distance"] = int(f["c_distance"]) + 1
 				if int(f["w_distance"]) == NO_ROOM:
 					f["w_distance"] = id
-	f["c_grocery"] = _condo_total(lists) if t.complaints.lacks_grocery() else 0
-
-
-static func _condo_total(lists: Dictionary) -> int:
-	var n := 0
-	for kind: String in lists:
-		if CatalogueScript.is_condo(kind):
-			n += (lists[kind] as Array).size()
-	return n
 
 
 static func _add_stress(sums: Dictionary, room: int, stress: int) -> void:
@@ -295,7 +409,9 @@ static func score(rule: Dictionary, f: Dictionary) -> int:
 
 
 static func _fill(text: String, f: Dictionary, rule: Dictionary) -> String:
-	return text.replace("{n}", str(int(f.get(str(rule["fact"]), 0)))).replace("{star}", str(int(f.get("star", 0))))
+	var star := int(f.get("star", 0))
+	var goal := "star %d" % star if StarRulesScript.REQUIREMENTS.has(star) else "the top rank"
+	return text.replace("{n}", str(int(f.get(str(rule["fact"]), 0)))).replace("{star}", str(star)).replace("{goal}", goal)
 
 
 ## The ranked rows for these facts, best first, at most limit of them. Ties keep the order of RULES.
