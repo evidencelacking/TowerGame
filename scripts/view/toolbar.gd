@@ -14,7 +14,6 @@ const DisruptionLook := preload("res://scripts/view/disruption_look.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const TransportLook := preload("res://scripts/view/transport_look.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
-const SoundControlsScript := preload("res://scripts/view/sound/sound_controls.gd")
 
 ## Category -> item ids, in display order. Catalogue ids here cover CatalogueScript.IDS exactly
 ## once (a test checks); bulldoze and replace are player tools, not catalogue rows.
@@ -32,6 +31,7 @@ const CATEGORIES: Array = [
 	["Landmarks", ["metro", "cathedral", "observation_deck", "helipad"]],
 	["Tools", [Ghost.BULLDOZE, Ghost.REPLACE]],
 ]
+const NEW_DOT := "\u2022"  ## Shown after a category's name while something in it is newly unlocked and not yet seen (#683).
 const TOOL_STAR: int = 1  ## Bulldoze and replace are always available.
 const TOOL_NAMES: Dictionary = {Ghost.BULLDOZE: "Bulldoze", Ghost.REPLACE: "Replace"}
 const SHAFT_TIP := "Drag up or down over built floors to place a shaft. Drag a shaft's top or bottom end to resize it. Click a floor of a shaft to switch its stop on or off."
@@ -85,14 +85,13 @@ var _category_lists: Array[VBoxContainer] = []  ## One item list per category; o
 var _item_buttons: Dictionary = {}  ## item id -> Button
 var _open_category: int = -1
 var pad_slot: int = -1  ## The open menu's item the gamepad has highlighted (#628); -1 for none.
-var _auto_fill: CheckButton  ## "Auto-fill floor" (#273): a view option, not saved in the tower.
-var _graphics: OptionButton  ## "Graphics: Classic / Detailed" (#301): a view option, not saved in the tower.
-var _synergies: CheckButton  ## "Synergies (Y)" (#294): the overlay filter, a view option never saved.
+var _view_button: Button  ## "View" (#683): opens the small menu of the overlay, disruptions, map and bulk rent.
+var _view_menu: PanelContainer
+var _bulk: Button
 var _disruptions: CheckButton  ## "Disruptions (I)" (#487): who suffers and why, a view option never saved.
 var _heat: Button  ## "Overlay: Off (H)" (#376): cycles the income and mood heat maps, a view option never saved.
 var _map: CheckButton  ## "Map (P)" (#489): the overview map, a view option never saved.
 var _heat_legend: Control  ## The legend of the heat map, shown while one is on.
-var _see_through: CheckButton  ## "Elevators see-through" (#272): a view option, not saved in the tower.
 var _look_strip: PanelContainer  ## "Auto" and each look's name for the picked room tool (#525); shown while that tool has looks.
 var _look_row: HBoxContainer
 var _look_buttons: Array[Button] = []  ## Index 0 is Auto, then one per look of the tool's kind.
@@ -101,15 +100,15 @@ var _shown_look: int = -2
 var _shown_stars: int = -1
 var _shown_tool: String = "?"
 var _new_items: Array[String] = []  ## Items a promotion just opened; marked until picked (#167).
+var _unseen: Array[String] = []  ## Items a promotion just opened whose menu has not been opened since: they show the category's dot (#683).
 
 
 ## Called by the Settings window when it closes: show the keys now bound.
 func refresh_key_labels() -> void:
-	_see_through.text = "Elevators see-through (%s)" % KeyBindings.key_name("see_through")
-	_synergies.text = "Synergies (%s)" % KeyBindings.key_name("synergies")
 	_disruptions.text = "Disruptions (%s)" % KeyBindings.key_name("disruptions")
 	_sync_heat()
 	_map.text = "Map (%s)" % KeyBindings.key_name("overview_map")
+	_bulk.text = "Bulk rent (%s)" % KeyBindings.key_name("bulk_rent")
 	_shown_tool = "?"  # forces _refresh() on the next frame, which rewrites the item labels
 
 
@@ -181,38 +180,35 @@ func _ready() -> void:
 	TransportLook.load_setting()
 	ViewSettings.load_settings()
 	ColourVision.load_setting()
-	_auto_fill = CheckButton.new()
-	_auto_fill.name = "AutoFill"
-	_auto_fill.text = "Auto-fill floor"
-	_auto_fill.tooltip_text = "Building on a level fills the empty floor between the new item and the floor beside it, and adds the cost. View option."
-	_auto_fill.focus_mode = Control.FOCUS_NONE
-	_auto_fill.button_pressed = ViewSettings.auto_fill
-	_auto_fill.toggled.connect(ViewSettings.set_auto_fill)
-	row.add_child(_auto_fill)
-	var rush_popup := CheckButton.new()
-	rush_popup.name = "RushReportPopup"
-	rush_popup.text = "Rush report popup"
-	rush_popup.tooltip_text = "Pop up the rush-hour report card when a rush leaves its worst lift shaft's riders angry. The report is always logged. View option."
-	rush_popup.focus_mode = Control.FOCUS_NONE
-	rush_popup.button_pressed = ViewSettings.rush_card
-	rush_popup.toggled.connect(ViewSettings.set_rush_card)
-	row.add_child(rush_popup)
-	_see_through = CheckButton.new()
-	_see_through.name = "SeeThrough"
-	_see_through.text = "Elevators see-through (%s)" % KeyBindings.key_name("see_through")
-	_see_through.tooltip_text = "Draw elevator shafts as an outline so the rooms behind them show. View only."
-	_see_through.focus_mode = Control.FOCUS_NONE
-	_see_through.button_pressed = TransportLook.see_through
-	_see_through.toggled.connect(_on_see_through_toggled)
-	row.add_child(_see_through)
-	_synergies = CheckButton.new()
-	_synergies.name = "Synergies"
-	_synergies.text = "Synergies (%s)" % KeyBindings.key_name("synergies")
-	_synergies.tooltip_text = "Tint each room by what its neighbours do to it, green boost to red harm; hover a room to see what acts on it. View only."
-	_synergies.focus_mode = Control.FOCUS_NONE
-	_synergies.button_pressed = SynergyLook.on
-	_synergies.toggled.connect(func(value: bool) -> void: SynergyLook.on = value)
-	row.add_child(_synergies)
+	# The view menu (#683): the overlay, the disruptions view, the map and bulk rent. Everything else that used to sit on this
+	# bar (sound, graphics, auto-fill, see-through, synergies, the rush popup) is in the Settings window.
+	_view_button = Button.new()
+	_view_button.name = "ViewButton"
+	_view_button.text = "View"
+	_view_button.toggle_mode = true
+	_view_button.tooltip_text = "Overlay (heat maps), disruptions, the overview map and bulk rent."
+	_view_button.focus_mode = Control.FOCUS_NONE
+	_view_button.toggled.connect(set_view_menu_open)
+	row.add_child(_view_button)
+	_view_menu = PanelContainer.new()
+	_view_menu.name = "ViewMenu"
+	_view_menu.visible = false
+	add_child(_view_menu)
+	var view_list := VBoxContainer.new()
+	_view_menu.add_child(view_list)
+	_heat = Button.new()
+	_heat.name = "HeatOverlay"
+	_heat.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_heat.tooltip_text = "Cycle the heat maps: daily income, mood, lift traffic, rent level, grade, then hotel rooms. A legend shows the colours. View only."
+	_heat.focus_mode = Control.FOCUS_NONE
+	_heat.pressed.connect(cycle_heat)
+	view_list.add_child(_heat)
+	_heat_legend = HeatLook.make_legend()
+	var dock: Dock = get_tree().get_first_node_in_group("dock") as Dock if is_inside_tree() else null
+	if dock != null:
+		dock.adopt(_heat_legend, Dock.SLOT_LEGEND)  # shown in the dock while an overlay is on
+	else:
+		row.add_child(_heat_legend)
 	_disruptions = CheckButton.new()
 	_disruptions.name = "Disruptions"
 	_disruptions.text = "Disruptions (%s)" % KeyBindings.key_name("disruptions")
@@ -220,45 +216,28 @@ func _ready() -> void:
 	_disruptions.focus_mode = Control.FOCUS_NONE
 	_disruptions.button_pressed = DisruptionLook.on
 	_disruptions.toggled.connect(func(value: bool) -> void: DisruptionLook.on = value)
-	row.add_child(_disruptions)
-	_heat = Button.new()
-	_heat.name = "HeatOverlay"
-	_heat.tooltip_text = "Cycle the heat maps: daily income, mood, lift traffic, rent level, grade, then hotel rooms. A legend shows the colours. View only."
-	_heat.focus_mode = Control.FOCUS_NONE
-	_heat.pressed.connect(cycle_heat)
-	row.add_child(_heat)
-	_heat_legend = HeatLook.make_legend()
-	row.add_child(_heat_legend)
+	view_list.add_child(_disruptions)
 	_map = CheckButton.new()
 	_map.name = "OverviewMap"
 	_map.text = "Map (%s)" % KeyBindings.key_name("overview_map")
-	_map.tooltip_text = "The whole tower small in the corner: filters, alert pins and the camera view. Click or drag on it to move the camera. View only."
+	_map.tooltip_text = "The whole tower small in the dock: filters, alert pins and the camera view. Click or drag on it to move the camera. View only."
 	_map.focus_mode = Control.FOCUS_NONE
 	_map.button_pressed = OverviewMap.open
 	_map.toggled.connect(func(value: bool) -> void: OverviewMap.open = value)
-	row.add_child(_map)
+	view_list.add_child(_map)
 	_sync_heat()
-	var bulk := Button.new()
-	bulk.name = "BulkRent"
-	bulk.text = "Bulk rent (%s)" % KeyBindings.key_name("bulk_rent")
-	bulk.tooltip_text = "Set the rent of many rooms at once: drag over rooms, or pick a floor, a room type or the whole tower."
-	bulk.focus_mode = Control.FOCUS_NONE
-	bulk.pressed.connect(func() -> void: get_tree().call_group("bulk_rent", "toggle"))
-	row.add_child(bulk)
-	_graphics = OptionButton.new()
-	_graphics.name = "Graphics"
-	_graphics.tooltip_text = "Graphics style: Classic or Detailed. View only."
-	_graphics.focus_mode = Control.FOCUS_NONE
-	_graphics.add_item("Graphics: Classic", 0)
-	_graphics.add_item("Graphics: Detailed", 1)
-	_graphics.selected = 1 if ViewSettings.detailed_graphics else 0
-	_graphics.item_selected.connect(_on_graphics_selected)
-	row.add_child(_graphics)
-	row.add_child(SoundControlsScript.new())  # sound on/off and volumes (#247)
+	_bulk = Button.new()
+	_bulk.name = "BulkRent"
+	_bulk.text = "Bulk rent (%s)" % KeyBindings.key_name("bulk_rent")
+	_bulk.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_bulk.tooltip_text = "Set the rent of many rooms at once: drag over rooms, or pick a floor, a room type or the whole tower."
+	_bulk.focus_mode = Control.FOCUS_NONE
+	_bulk.pressed.connect(func() -> void: get_tree().call_group("bulk_rent", "toggle"))
+	view_list.add_child(_bulk)
 	var settings := Button.new()
 	settings.name = "SettingsButton"
 	settings.text = "Settings (F10)"
-	settings.tooltip_text = "Resolution, full screen, UI scale, volume, keys and starting funds."
+	settings.tooltip_text = "Sound, graphics, display, keys and other options."
 	settings.focus_mode = Control.FOCUS_NONE
 	settings.pressed.connect(func() -> void: get_tree().call_group("settings_window", "toggle"))
 	row.add_child(settings)
@@ -276,21 +255,37 @@ func _sync_heat() -> void:
 	HeatLook.refresh_legend(_heat_legend, HeatLook.mode)
 
 
-func _on_graphics_selected(index: int) -> void:
-	ViewSettings.set_detailed_graphics(index == 1)
+## Opens or closes the View menu above its button (#683).
+func set_view_menu_open(on: bool) -> void:
+	if _view_button.button_pressed != on:
+		_view_button.set_pressed_no_signal(on)
+	if on:
+		_open_category = -1
+		pad_slot = -1
+		_refresh()
+	_view_menu.visible = on
+	_place_view_menu.call_deferred()
 
 
-func _on_see_through_toggled(on: bool) -> void:
-	TransportLook.set_see_through(on)
+func is_view_menu_open() -> bool:
+	return _view_menu.visible
+
+
+## Sits the View menu just above its button.
+func _place_view_menu() -> void:
+	if not _view_menu.visible:
+		return
+	_view_menu.reset_size()
+	_view_menu.position = Vector2(_view_button.global_position.x, _bar.global_position.y - _view_menu.size.y)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key != null and key.pressed and not key.echo and KeyBindings.is_key(key, "see_through") and not key.ctrl_pressed and not key.alt_pressed:
-		_see_through.button_pressed = not _see_through.button_pressed
+		TransportLook.set_see_through(not TransportLook.see_through)  # the Settings window's switch follows when it opens
 		get_viewport().set_input_as_handled()
 	elif key != null and key.pressed and not key.echo and KeyBindings.is_key(key, "synergies") and not key.ctrl_pressed and not key.alt_pressed:
-		_synergies.button_pressed = not _synergies.button_pressed
+		SynergyLook.on = not SynergyLook.on
 		get_viewport().set_input_as_handled()
 	elif key != null and key.pressed and not key.echo and KeyBindings.is_key(key, "disruptions") and not key.ctrl_pressed and not key.alt_pressed:
 		_disruptions.button_pressed = not _disruptions.button_pressed
@@ -350,6 +345,8 @@ func mark_new(ids: Array) -> void:
 	for id: String in ids:
 		if not _new_items.has(id):
 			_new_items.append(id)
+		if not _unseen.has(id):
+			_unseen.append(id)
 	_refresh()
 
 
@@ -427,6 +424,8 @@ func pick_in_open(index: int) -> bool:
 
 
 func _on_category_pressed(index: int) -> void:
+	if _view_menu != null and _view_menu.visible:
+		set_view_menu_open(false)
 	_open_category = -1 if _open_category == index else index
 	_refresh()
 
@@ -436,13 +435,19 @@ func _refresh() -> void:
 		return
 	var star_rating: int = ghost.stars if ghost != null else TowerSim.START_STARS
 	_shown_stars = star_rating
+	if _open_category >= 0 and _view_menu != null and _view_menu.visible:  # one menu open at a time
+		_view_menu.visible = false
+		_view_button.set_pressed_no_signal(false)
 	_shown_tool = ghost.tool if ghost != null else ""
 	for c in _categories.size():
 		_category_buttons[c].set_pressed_no_signal(c == _open_category)
 		var has_new := false
 		for id: String in _categories[c][1]:
-			has_new = has_new or _new_items.has(id)
-		_category_buttons[c].text = _categories[c][0] + (" *" if has_new else "")
+			if c == _open_category:
+				_unseen.erase(id)  # opening a menu is seeing it: its dot goes
+			has_new = has_new or _unseen.has(id)
+		_category_buttons[c].text = _categories[c][0] + (" " + NEW_DOT if has_new else "")
+		_category_buttons[c].tooltip_text = "Something here is newly unlocked." if has_new else ""
 		_category_lists[c].visible = c == _open_category
 		for id: String in _categories[c][1]:
 			var item: Button = _item_buttons[id]
@@ -516,6 +521,7 @@ func _refresh_look_strip() -> void:
 func _on_bar_resized() -> void:
 	_place_submenu.call_deferred()
 	_place_look_strip.call_deferred()
+	_place_view_menu.call_deferred()
 
 
 ## Sits the strip just above the bar, and above the sub-menu when the two would overlap.

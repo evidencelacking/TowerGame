@@ -90,6 +90,13 @@ static func run(check: Callable) -> void:
 	bar.bind(ghost)
 	bar.select("hotel_single")
 	check.call(not bar.is_new("hotel_single") and bar.is_new("security"), "picking an item clears its mark")
+	# The dot (#683): a category shows it while something new in it is unseen, and opening the menu clears it.
+	var services: int = (Toolbar.CATEGORIES as Array).find_custom(func(entry: Array) -> bool: return entry[0] == "Services")
+	var rooms: int = (Toolbar.CATEGORIES as Array).find_custom(func(entry: Array) -> bool: return entry[0] == "Rooms")
+	check.call(bar._category_buttons[services].text.ends_with(Toolbar.NEW_DOT) and bar._category_buttons[rooms].text.ends_with(Toolbar.NEW_DOT), "a category with something newly unlocked shows the dot")
+	check.call(not bar._category_buttons[0].text.contains(Toolbar.NEW_DOT) and not bar._category_buttons[0].text.contains("*"), "a category with nothing new shows no mark")
+	bar.toggle_category(services)
+	check.call(not bar._category_buttons[services].text.contains(Toolbar.NEW_DOT) and bar._category_buttons[rooms].text.ends_with(Toolbar.NEW_DOT), "opening a menu clears that category's dot only")
 	ghost.free()
 	bar.free()
 	banner.free()

@@ -87,6 +87,10 @@ func _init() -> void:
 	column.add_child(schedule_grid)
 
 
+func _ready() -> void:
+	Dock.place(get_tree(), panel, Dock.SLOT_PANEL)
+
+
 func bind(tower_value: TowerSim, ghost_value: Ghost) -> void:
 	tower = tower_value
 	ghost = ghost_value

@@ -100,6 +100,7 @@ func _run_all() -> void:
 	await _fill_cases()
 	await _graphics_cases()
 	await _settings_cases()
+	await _layout_cases()
 	await _synergy_cases()
 	await _disruption_cases()
 	await _pad_cases()
@@ -331,6 +332,56 @@ func _fill_cases() -> void:
 		"Drag a shaft at columns 144 to 147 over floors 3 to 4, beside floor ending at column 139: the gap fills")
 
 
+## Layout (#683): at 1920x1080 and 2560x1440, with a build menu, the View menu and the map open, no interface box crosses
+## another or leaves the window, and the dock holds the map and the Save row.
+func _layout_cases() -> void:
+	for size: Vector2i in [Vector2i(1920, 1080), Vector2i(2560, 1440)]:
+		root.size = size
+		await _frames(4)
+		_toolbar.toggle_category(1)
+		OverviewMap.open = true
+		await _frames(4)
+		var problems := _layout_problems()
+		_toolbar.set_view_menu_open(true)
+		await _frames(4)
+		problems.append_array(_layout_problems())
+		_toolbar.set_view_menu_open(false)
+		_toolbar.close_menu()
+		OverviewMap.open = false
+		await _frames(2)
+		_record("layout.%dx%d" % [size.x, size.y], "layout", "Layout at %dx%d: nothing overlaps or leaves the window" % [size.x, size.y], "-",
+			problems.is_empty(), "; ".join(problems))
+	root.size = Vector2i(1920, 1080)
+	await _frames(4)
+
+
+## Pairs of visible interface boxes that cross, and boxes outside the window. The dock holds the map and the Save row, so
+## those are checked against the dock instead: they must sit inside it.
+func _layout_problems() -> Array[String]:
+	var parts: Array = [["hud", _main.get_node("Hud/Bar")], ["toolbar", _toolbar.get_node("Bar")], ["submenu", _toolbar.get_node("SubMenu")],
+		["viewmenu", _toolbar.get_node("ViewMenu")], ["news", _main.get_node("NewsTicker/NewsRow")], ["dock", _main.get_node("Dock/Backing")]]
+	var boxes: Array = []
+	for pair: Array in parts:
+		var node := pair[1] as Control
+		if node.is_visible_in_tree():
+			boxes.append([pair[0], node.get_global_rect()])
+	var out: Array[String] = []
+	var view := Rect2(Vector2.ZERO, root.get_visible_rect().size)
+	for i: int in boxes.size():
+		var a: Rect2 = boxes[i][1]
+		if not view.grow(1.0).encloses(a):
+			out.append("%s leaves the window" % boxes[i][0])
+		for j: int in range(i + 1, boxes.size()):
+			if a.grow(-1.0).intersects((boxes[j][1] as Rect2).grow(-1.0)):
+				out.append("%s overlaps %s" % [boxes[i][0], boxes[j][0]])
+	var dock: Rect2 = (_main.get_node("Dock/Backing") as Control).get_global_rect()
+	for held: Array in [[_main.get_node("OverviewMap").get("panel"), "map"], [_main.get_node("SaveMenu").get("_top"), "save row"]]:
+		var control := held[0] as Control
+		if control.is_visible_in_tree() and not dock.grow(1.0).encloses(control.get_global_rect()):
+			out.append("%s is not inside the dock" % held[1])
+	return out
+
+
 ## Settings window (#248): F10 opens it, a key is rebound by clicking its button then pressing the new key
 ## (and the game obeys the new key), reset restores the defaults, the starting-funds preset changes the setting,
 ## and Esc closes it. The saved values are put back afterwards.
@@ -385,7 +436,7 @@ func _settings_cases() -> void:
 ## Graphics setting (#301): choosing Detailed in the toolbar switches the style the renderer draws with, live,
 ## and Classic switches it back. The saved setting is restored afterwards.
 func _graphics_cases() -> void:
-	var picker := _toolbar.find_child("Graphics", true, false) as OptionButton
+	var picker := _main.find_child("Graphics", true, false) as OptionButton
 	var renderer := _main.find_child("TowerRenderer", true, false)
 	var was := ViewSettingsScript.detailed_graphics
 	var found := picker != null and renderer != null
@@ -396,7 +447,7 @@ func _graphics_cases() -> void:
 	var zoom_ok := false
 	var filter_ok := false
 	if found:
-		var button := _toolbar.find_child("Graphics", true, false) as Button
+		var button := _main.find_child("Graphics", true, false) as Button
 		var classic_fill := (button.get_theme_stylebox("normal") as StyleBoxFlat).bg_color
 		_save_shot("graphics_classic")
 		picker.select(1)
@@ -441,7 +492,7 @@ func _save_shot(shot_name: String) -> void:
 ## Synergy overlay (#294): the toolbar's Synergies switch turns the overlay on and off live, in Classic and in
 ## Detailed. (That reading changes nothing in the tower is in tests/test_synergy_look.gd: here the sim runs.)
 func _synergy_cases() -> void:
-	var button := _toolbar.find_child("Synergies", true, false) as CheckButton
+	var button := _main.find_child("Synergies", true, false) as CheckButton
 	var renderer := _main.find_child("TowerRenderer", true, false)
 	var overlay: Node = null
 	if renderer != null:
@@ -468,7 +519,7 @@ func _synergy_cases() -> void:
 
 ## Disruptions view (#487): the toolbar's Disruptions switch turns the view on and off live, in Classic and in Detailed.
 func _disruption_cases() -> void:
-	var button := _toolbar.find_child("Disruptions", true, false) as CheckButton
+	var button := _main.find_child("Disruptions", true, false) as CheckButton
 	var renderer := _main.find_child("TowerRenderer", true, false)
 	var overlay: Node = null
 	if renderer != null:
@@ -551,7 +602,7 @@ func _window_cases() -> void:
 	await _move(button_at)
 	await _click_at(button_at)
 	await _frames(40)
-	var want := TowerCameraScript.view_position(PersonInfo.figure_center(figure), root.get_visible_rect().size, int(_camera.zoom.x), VC.world_rect())
+	var want := TowerCameraScript.view_position(PersonInfo.figure_center(figure), root.get_visible_rect().size, int(_camera.zoom.x), VC.world_rect(), float(Dock.reserved))
 	var near := _camera.position.distance_to(want) <= 2.0
 	_finish_case("window.follow", "windows", "Press Follow: the camera centres on the person", {},
 		person_window.is_following() and near, "following %s, camera at %s, wanted %s" % [str(person_window.is_following()), str(_camera.position), str(want)])

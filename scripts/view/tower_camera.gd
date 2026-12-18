@@ -48,9 +48,17 @@ static func start_focus() -> Vector2:
 	return Vector2(ViewConsts.world_rect().size.x / 2.0, (row + 0.5) * ViewConsts.CELL_H)
 
 
-## Applied camera position for an intended focus: view-clamped, whole pixels.
-static func view_position(focus: Vector2, view_px: Vector2, zoom: int, world: Rect2) -> Vector2:
-	return clamp_position(focus, view_px, zoom, world).round()
+## Applied camera position for an intended focus: view-clamped, whole pixels. inset_px is the strip at the right edge the
+## dock covers (#683): the focus is the centre of the view left of it, so the tower never slides under the dock; the
+## camera itself sits half the strip to the right of that, as it centres the whole window.
+static func view_position(focus: Vector2, view_px: Vector2, zoom: int, world: Rect2, inset_px: float = 0.0) -> Vector2:
+	var clamped: Vector2 = clamp_position(focus, view_px - Vector2(inset_px, 0.0), zoom, world)
+	return (clamped + Vector2(inset_px / (2.0 * zoom), 0.0)).round()
+
+
+## How far the camera sits right of the centre of the view the dock leaves, in world pixels at a zoom.
+static func dock_shift(zoom: int) -> Vector2:
+	return Vector2(float(Dock.reserved) / (2.0 * zoom), 0.0)
 
 
 ## One easing step of a followed focus toward its target: snaps once within FOLLOW_SNAP_PX.
@@ -130,7 +138,7 @@ func zoom_at_world(step: int, cursor_world: Vector2) -> void:
 	var new_z: int = ZOOM_STEPS[_zoom_index]
 	if new_z == old_z:
 		return
-	_focus = _clamp_focus(zoom_about(centre, cursor_world, old_z, new_z))
+	_focus = _clamp_focus(zoom_about(centre, cursor_world, old_z, new_z) - dock_shift(new_z))
 	_apply()
 
 
@@ -164,7 +172,8 @@ func jump_to(target: Vector2) -> void:
 ## Pans just enough to keep a world rectangle on screen (the keyboard build cursor, #613). Ends any follow.
 func reveal(rect: Rect2) -> void:
 	stop_follow()
-	_focus = _clamp_focus(reveal_focus(position, get_viewport_rect().size, ZOOM_STEPS[_zoom_index], rect, REVEAL_MARGIN_PX))
+	var z: int = ZOOM_STEPS[_zoom_index]
+	_focus = _clamp_focus(reveal_focus(position - dock_shift(z), get_viewport_rect().size - Vector2(Dock.reserved, 0.0), z, rect, REVEAL_MARGIN_PX))
 	_apply()
 
 
@@ -185,7 +194,7 @@ func _apply() -> void:
 	var z: int = ZOOM_STEPS[_zoom_index]
 	zoom = Vector2(z, z)
 	# Whole pixels keep integer zoom sharp; _focus is left alone so zooming back recovers it.
-	position = view_position(_focus, get_viewport_rect().size, z, ViewConsts.world_rect())
+	position = view_position(_focus, get_viewport_rect().size, z, ViewConsts.world_rect(), float(Dock.reserved))
 
 
 func _process(delta: float) -> void:
@@ -207,12 +216,14 @@ func _process(delta: float) -> void:
 	elif _following:
 		_focus = _clamp_focus(follow_step(_focus, _follow_target))
 		_apply()
-	elif get_viewport_rect().size != _last_view:
+	elif get_viewport_rect().size != _last_view or Dock.reserved != _last_reserved:
 		_apply()
 	_last_view = get_viewport_rect().size
+	_last_reserved = Dock.reserved
 
 
 var _last_view: Vector2 = Vector2.ZERO
+var _last_reserved: int = 0
 
 
 func _edge_direction() -> Vector2:
