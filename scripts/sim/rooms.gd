@@ -28,6 +28,7 @@ const UNKNOWN_KIND := 20  ## Not a room kind that can be placed yet.
 const BELOW_GROUND := 21  ## Basements take no office or condo.
 const LOBBY_FLOOR := 22  ## Floor 1 is the lobby floor (unverified): only the GROUND_KINDS may stand beside the lobby on it.
 ## Food and shop kinds that may stand on floor 1 outside the lobby's span (owner ruling 2026-12-04, #549).
+const COGEN_KIND := "cogen_plant"  ## The basement co-generation plant (#675); cogen.gd holds its saving.
 const GROUND_KINDS: Array[String] = ["fast_food", "restaurant", "retail", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "parcel_room"]
 const NOT_ON_LOBBY := 98  ## A floor-1 shop must touch the lobby, directly or through a chain of floor-1 shops (#561).
 const NOT_LOBBY_FLOOR := 101  ## The parcel room stands on a lobby floor only: floor 1 or a sky lobby (#606).
@@ -80,6 +81,8 @@ const NOT_OPEN_SKY := 84  ## Outdoor space: a floor unit stands over it; it need
 const ONE_DECK := 76  ## Observation deck: the tower already has its one deck.
 const ONE_HELIPAD := 79  ## Helicopter pad: the tower already has its one pad (#409).
 const NOT_CHARRED := 78  ## Repair: the cell holds no burned-out room (#373).
+const ONE_PLANT := 103  ## Co-generation plant: the tower already has its one plant (#675).
+const PLANT_FLOOR := 104  ## Co-generation plant: a metro station or recycling centre is on this basement floor, and the plant shares none with them (#675).
 const ONE_CASINO := 77  ## Casino: the tower already has its one casino (#319).
 const NOT_UNDERGROUND := 60  ## A basement-only room (recycling) needs every one of its floors below ground.
 const NOT_TOUCHING := 61  ## Recycling: a new centre must touch an existing centre.
@@ -121,7 +124,7 @@ const EXPRESS_CAR_CAPACITY := 36  ## People an express car holds (owner ruling 2
 const CARS_BY_STAR: Array[int] = [2, 4, 8, 8, 8]
 const SHAFT_FLOOR_LIMIT := 30  ## Local and service shafts span at most this many floors (I, K).
 
-const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev", "solar_roof"]
+const PLACEABLE: Array[String] = ["office", "condo", "fast_food", "restaurant", "retail", "housekeeping", "security", "medical", "recycling", "parking_ramp", "parking_space", "hotel_single", "hotel_twin", "hotel_suite", "gym", "daycare", "clinic", "nightclub", "coworking", "metro", "cathedral", "observation_deck", "casino", "cafe", "pizza", "sushi", "fine_dining", "bar", "grocery", "deli", "pool", "helipad", "school", "ballroom", "conference_center", "movie_theatre", "party_hall", "bowling", "arcade", "apartment", "studio", "penthouse", "assisted", "roof_deck", "garden", "pool_deck", "playground", "parcel_room", "emergency_room", "operating_room", "imaging", "patient_ward", "data_centre", "parking_ev", "solar_roof", "cogen_plant"]
 ## Rooms two floors tall, underground (recycling) or above ground (a kind whose placement is not underground,
 ## #328; see _check_place_tall). Their grid run is on the lower (deeper) floor under the room's id, and the
 ## upper floor is a second grid occupant under id + 1 that is not a room of its own (see room_of).
@@ -320,12 +323,15 @@ func check_place(grid: GridScript, floors: FloorsScript, kind: String, floor_num
 		return result
 	if TALL_KINDS.has(kind):
 		return _check_place_tall(grid, floors, own, floor_number, x_left)
-	if kind == "metro":  # one station, in a basement (#325)
+	if kind == "metro" or kind == COGEN_KIND:  # one station or plant, in a basement (#325, #675)
 		if floor_number > 0:
 			result["reason"] = NOT_BASEMENT
 			return result
 		if _has_kind(kind):
-			result["reason"] = ONE_STATION
+			result["reason"] = ONE_STATION if kind == "metro" else ONE_PLANT
+			return result
+		if _plant_clashes(grid, kind, floor_number):
+			result["reason"] = PLANT_FLOOR
 			return result
 	elif floor_number < 0 and not parking and CatalogueScript.field(kind, "placement") != CatalogueScript.PLACE_ANYWHERE:
 		result["reason"] = BELOW_GROUND
@@ -523,6 +529,9 @@ func _check_place_tall(grid: GridScript, floors: FloorsScript, kind: String, flo
 			result["reason"] = above_reason
 			return result
 	var width: int = width_of(kind)
+	if kind == "recycling" and (_plant_clashes(grid, kind, floor_number) or _plant_clashes(grid, kind, upper)):
+		result["reason"] = PLANT_FLOOR
+		return result
 	if x_left < 0 or x_left + width > lot.width:
 		result["reason"] = OFF_TOWER
 		return result
@@ -609,7 +618,7 @@ func is_charred(id: int) -> bool:
 
 ## Kinds whose use does not depend on a walking route (#368): the building fabric and links, the car-reached parking,
 ## and the recycling centre (trucks, not people, come to it). Owner to confirm the last two.
-const ALWAYS_OPEN_KINDS: Array[String] = ["lobby", "floor", "parking_ramp", "parking_space", "parking_ev", "recycling"]
+const ALWAYS_OPEN_KINDS: Array[String] = ["lobby", "floor", "parking_ramp", "parking_space", "parking_ev", "recycling", "cogen_plant"]
 
 
 ## True for a kind that is only usable while a route from the ground lobby reaches it (#368).
@@ -704,6 +713,21 @@ func _count_of_kind(kind: String, skip_id: int = -1) -> int:
 		if id != skip_id and kind_of(id) == kind:
 			count += 1
 	return count
+
+
+## True when the plant and a metro station or recycling centre would share basement floor floor_number (#675): placing
+## either kind there is refused while the other stands on it. A recycling centre is two floors, so it is on both.
+func _plant_clashes(grid: GridScript, kind: String, floor_number: int) -> bool:
+	var others: Array[String] = [COGEN_KIND]
+	if kind == COGEN_KIND:
+		others = ["metro", "recycling"]
+	for id in room_ids():
+		var other := kind_of(id)
+		if others.has(other) and grid.has_occupant(id):
+			var on: int = grid.run_of(id)[0]
+			if on == floor_number or (other == "recycling" and lot.above(on) == floor_number):
+				return true
+	return false
 
 
 func _has_kind(kind: String) -> bool:

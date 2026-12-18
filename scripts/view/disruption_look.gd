@@ -61,7 +61,7 @@ static func context(tower: Object) -> Dictionary:
 		if not NoiseScript.is_source(kind) or not tower.grid.has_occupant(id):
 			continue
 		var pair := [kind, tower.grid.run_of(id)]
-		if NoiseScript.REACH_BELOW.has(kind):
+		if NoiseScript.REACH_BELOW.has(kind) or NoiseScript.REACH_ABOVE.has(kind):
 			roof.append(pair)
 		else:
 			var floor_number: int = pair[1][0]
@@ -89,6 +89,10 @@ static func noise_causes(kind: String, run: Array, ctx: Dictionary) -> Array:
 			if int(run[0]) >= int(there[0]):
 				continue
 			reach = NoiseScript.REACH_BELOW[other_kind]
+		elif NoiseScript.REACH_ABOVE.has(other_kind):  # a basement plant (#675): only rooms above it
+			if int(run[0]) <= int(there[0]):
+				continue
+			reach = NoiseScript.REACH_ABOVE[other_kind]
 		var d := NoiseScript.distance(run, there, reach)
 		if d < 0:
 			continue

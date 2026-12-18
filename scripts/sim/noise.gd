@@ -20,7 +20,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 ## Noise a source makes right beside a room (distance 0). Offices, commercial, communal.
 const SOURCES: Dictionary = {
 	"office": 3, "fast_food": 4, "restaurant": 5, "retail": 3,
-	"movie_theatre": 6, "party_hall": 8, "nightclub": 9, "cafe": 2, "pizza": 3, "sushi": 1, "fine_dining": 1, "bar": 6, "casino": 8, "deli": 2, "pool": 3, "bowling": 6, "arcade": 4, "helipad": 6, "ballroom": 6, "conference_center": 2, "data_centre": 5,
+	"movie_theatre": 6, "party_hall": 8, "nightclub": 9, "cafe": 2, "pizza": 3, "sushi": 1, "fine_dining": 1, "bar": 6, "casino": 8, "deli": 2, "pool": 3, "bowling": 6, "arcade": 4, "helipad": 6, "ballroom": 6, "conference_center": 2, "data_centre": 5, "cogen_plant": 5,
 }
 ## Kinds that can be disturbed: residential and hotel rooms.
 const SENSITIVE: Array[String] = ["condo", "studio", "penthouse", "condo_double", "condo_triple", "apartment", "assisted", "hotel_single", "hotel_twin", "hotel_suite"]
@@ -34,6 +34,9 @@ const FALLOFF_PER_STEP := 1  ## A source loses this much per floor and per sidew
 ## Sources that reach further than RANGE_FLOORS, and only downward from themselves (#409): the helicopter pad
 ## disturbs hotel rooms and condos up to 3 floors below it and beside it (the same floor, within RANGE_UNITS), with the usual falloff.
 const REACH_BELOW: Dictionary = {"helipad": 3}
+## Sources that reach further than RANGE_FLOORS, and only upward from themselves (#675): the basement co-generation plant
+## disturbs hotel rooms and condos up to 3 floors above it (the ground counts as one floor apart), within RANGE_UNITS sideways.
+const REACH_ABOVE: Dictionary = {"cogen_plant": 3}
 const ASSISTED_FACTOR := 2  ## Assisted living feels noise this many times over (#378, tunable).
 const MAX_LEVEL := 10  ## Noise level never exceeds this.
 const STRESS_PER_NOISE_LEVEL := 5  ## Stress added to a room's grade average per noise level (tunable, unverified; 0 turns it off).
@@ -78,6 +81,10 @@ static func level_among(kind: String, run: Array, others: Array) -> int:
 			if floor_here > floor_there:  # same floor counts: beside a pad on a setback (#409)
 				continue
 			reach = REACH_BELOW[other_kind]
+		elif REACH_ABOVE.has(other_kind):  # a basement source: only rooms above it, within its own reach (#675)
+			if floor_here < floor_there:
+				continue
+			reach = REACH_ABOVE[other_kind]
 		# distance(), inline: this loop is the cost of a cold noise cache.
 		var apart := absi(floor_here - floor_there)
 		if (floor_here > 0) != (floor_there > 0):
@@ -161,7 +168,7 @@ static func _index(others: Array) -> Dictionary:
 		var other_kind: String = other[0]
 		if not (SOURCES.has(other_kind) or BUFFERS.has(other_kind)):
 			continue
-		if REACH_BELOW.has(other_kind):
+		if REACH_BELOW.has(other_kind) or REACH_ABOVE.has(other_kind):
 			roof.append(other)
 			continue
 		var floor_number: int = other[1][0]

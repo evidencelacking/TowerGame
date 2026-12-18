@@ -18,6 +18,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const ClockScript := preload("res://scripts/sim/clock.gd")
 const WeatherScript := preload("res://scripts/sim/weather.gd")
 const DataCentreScript := preload("res://scripts/sim/data_centre.gd")
+const CogenScript := preload("res://scripts/sim/cogen.gd")
 const ParkingEvScript := preload("res://scripts/sim/parking_ev.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
 
@@ -96,6 +97,7 @@ static func step(t: Tower, mark: Callable) -> void:
 		if rent_income > 0 or running > 0:
 			t.messages.add(t.tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
 		t.solar.settle(t.rooms, t.grid, t.ledger, t.tick, t.clock.quarter(), running)
+		CogenScript.settle(t.rooms, t.ledger, t.tick, t.clock.quarter(), running)
 		mark.call("quarter")
 	t.solar.tick(t.clock, t.weather.is_raining(t.clock))
 	t.trips.tick(t.clock, t.floors, t.rooms, t.grid, t.people)

@@ -8,7 +8,7 @@ extends RefCounted
 ##   - in the winter quarter (Q4, as the upkeep's summer extra reads the quarter that begins) it saves half;
 ##   - the rain share of the quarter just ended gives none: the saving is scaled by the dry periods over all periods;
 ##   - all the roofs together save at most CAP_PERCENT of that quarter's total running costs.
-## The saving is booked as its own ledger kind (Ledger.SAVING, "Solar savings" in the finance report).
+## The saving is booked as its own ledger kind (Ledger.SAVING, "Running-cost savings" in the finance report, shared with the basement plant, cogen.gd).
 ##
 ## Saved: the periods counted this quarter and how many of them were rainy (so the rain share survives a load).
 
