@@ -46,7 +46,7 @@ static func run(check: Callable) -> void:
 static func _data(check: Callable) -> void:
 	check.call(ScenarioTable.ids() == ALL_IDS, "scenarios: three scenarios in the table")
 	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "quarters") == 16 and ScenarioTable.field(ScenarioTable.RESCUE, "quarters") == 6 and ScenarioTable.field(ScenarioTable.SKYLINE, "quarters") == 16, "scenarios: deadlines are 16, 6 and 16 quarters (year 4, 6 quarters, year 4)")
-	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "stars") == 2 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "hotel_rooms") == 150 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "max_count") == {"office": 8} and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "funds") == 2000000, "scenarios: Hotel boom is 2 stars and 150 hotel rooms, at most 8 offices, $2,000,000")
+	check.call(ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "stars") == 2 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "hotel_rooms") == 60 and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "max_count") == {"office": 8} and ScenarioTable.field(ScenarioTable.HOTEL_BOOM, "funds") == 2000000, "scenarios: Hotel boom is 2 stars and 60 hotel rooms, at most 8 offices, $2,000,000")
 	check.call(ScenarioTable.field(ScenarioTable.RESCUE, "stars") == 3 and ScenarioTable.field(ScenarioTable.RESCUE, "fail_funds_below") == -1000000, "scenarios: Rescue is 3 stars, lost below -$1,000,000")
 	check.call(ScenarioTable.field(ScenarioTable.SKYLINE, "floor") == 60 and ScenarioTable.field(ScenarioTable.SKYLINE, "population") == 500 and ScenarioTable.field(ScenarioTable.SKYLINE, "funds_over") == 0, "scenarios: Skyline is floor 60, 500 people, funds above zero")
 	for id in ScenarioTable.ids():
@@ -197,7 +197,7 @@ static func _hotel_rooms(check: Callable) -> void:
 	for n in 3:
 		t.rooms.place_room(t.grid, t.floors, t.ledger, 0, Catalogue.IDS.find(kinds[n]), 3, 20 + 20 * n, 5)
 	check.call(t.hotel_room_count() == 3, "scenarios: single, twin and suite each count one hotel room (%d)" % t.hotel_room_count())
-	check.call(ScenarioTable.goal_text(ScenarioTable.HOTEL_BOOM).contains("150 hotel rooms"), "scenarios: the goal text names the hotel rooms")
+	check.call(ScenarioTable.goal_text(ScenarioTable.HOTEL_BOOM).contains("60 hotel rooms"), "scenarios: the goal text names the hotel rooms")
 	var rooms_only := _tower({"quarters": 4, "stars": 9, "hotel_rooms": 1}, 20000000)
 	rooms_only.rooms.place_room(rooms_only.grid, rooms_only.floors, rooms_only.ledger, 0, Catalogue.IDS.find("hotel_single"), 3, 20, 5)
 	_step_to_quarter_start(rooms_only)
@@ -298,7 +298,7 @@ static func _views(check: Callable) -> void:
 	check.call(not banner.is_card_showing(), "scenarios: no card while it runs")
 	t.stars = 3
 	t.clock.quarter_started = true  # the hotel goal is judged at a quarter start
-	t.scenario.judge(t.clock, 3, 100, 5, 1000000, 150)
+	t.scenario.judge(t.clock, 3, 100, 5, 1000000, 60)
 	t.clock.quarter_started = false
 	banner.refresh()
 	check.call(banner.is_card_showing() and banner.card_title.text.contains("goal reached") and banner.card_body.text.contains("Year") and banner.card_body.text.contains("Score: %d" % t.scenario.score), "scenarios: the win card shows the date and the score")
