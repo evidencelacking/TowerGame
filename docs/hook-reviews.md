@@ -3,6 +3,26 @@
 Newest first. The latest date here sets when the next review is due. Firings logged on that
 date count as reviewed.
 
+## 2026-12-18
+
+Firings since 2026-12-09: script-logic 63, unbounded-script 23, protected-file 4, history-rewrite 1,
+manual-full-check 1, no-verify 1, hooks-path 1.
+
+- **Fix (root cause, needs the owner):** hooks run the guard from the main checkout
+  (`D:\Claude\TowerGame`), which sits 384 commits behind origin/main, at #507. Its guard.py predates
+  8336cae (2026-12-11), so firings are still logged without command text and unbounded-script still
+  uses the old, loose pattern. That explains the jump to 23 unbounded-script firings and why no
+  logged commands exist. Fast-forward the main checkout (`git pull` on main; it is clean apart from
+  an untracked `out_probe.txt`). Every pending fix from earlier reviews (command logging, the
+  unbounded-script tightening) is already on main and takes effect then.
+- **Working as designed:** script-logic (deny-once nudges across many builder runs);
+  protected-file (asks); history-rewrite, no-verify, hooks-path, manual-full-check (one each).
+- **Owner-move anchoring (2026-11-22):** not fired since; still open, low priority.
+- **Retire:** none. The never-fired rules (force-push, push-main, pr-merge, raw-issue-close,
+  raw-status-label, raw-api, owner-move, recursive-delete, pr-closing-keyword) guard rare but costly
+  mistakes. **Trim:** CLAUDE.md is 51 lines.
+- **Add:** none until the updated guard has logged a review period of commands.
+
 ## 2026-12-09
 
 Firings since 2026-11-25: script-logic 67, unbounded-script 8, owner-move 1, force-push 1,
