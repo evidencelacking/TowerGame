@@ -1,4 +1,4 @@
-# Tower Game
+# SkyTower
 
 A vertical tower-building simulation: an original homage to SimTower (1994), built with
 Godot 4 and GDScript. It copies the genre's design, never the original's work.

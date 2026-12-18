@@ -33,7 +33,7 @@ systems, and then becomes our own.
 | Platforms | Windows first; Mac and Linux checked at milestones | The owner's machine |
 | Repo | `evidencelacking/TowerGame` (public, empty) | Owner's choice; strict content boundary |
 | Values in conflict | Manual wins unless the player guides agree with each other; else we tune | Owner, 2026-11-10 |
-| Name | "Tower Game" until the art direction (M10) | |
+| Name | **SkyTower** (owner decision 2026-12-17, #240); the repo, folders and code keep "TowerGame" | |
 
 ## Who decides what
 
