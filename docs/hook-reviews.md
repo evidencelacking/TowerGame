@@ -3,6 +3,23 @@
 Newest first. The latest date here sets when the next review is due. Firings logged on that
 date count as reviewed.
 
+## 2026-12-16
+
+Firings since 2026-12-09: script-logic 57, unbounded-script 18, protected-file 4, history-rewrite 1,
+manual-full-check 1, no-verify 1, hooks-path 1. The log still records rule and tool only.
+
+- **Working as designed:** no-verify and hooks-path each denied a builder trying to skip or
+  redirect the git hooks, most likely after a hook timeout. Builder briefs now say "on a hook
+  timeout, back off and retry; never skip hooks". script-logic, protected-file, history-rewrite
+  and manual-full-check as before.
+- **Watch:** unbounded-script more than doubled (8 to 18) as eye-check and capture work grew.
+  Without command text it is still unclear how many are the docs-search false positive.
+- **Add (still waiting, fifth review):** log the first 120 characters of each denied command.
+  guard.py is protected, so this needs the owner.
+- **Fix (still waiting):** the unbounded-script tightening (2026-11-11) and the owner-move
+  anchoring (2026-11-22).
+- **Retire:** none. **Trim:** CLAUDE.md is 51 lines.
+
 ## 2026-12-09
 
 Firings since 2026-11-25: script-logic 67, unbounded-script 8, owner-move 1, force-push 1,
