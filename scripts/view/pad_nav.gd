@@ -472,7 +472,7 @@ func _find_layer(entry: String) -> Node:
 			"Finance":
 				if node is FinanceWindow: return node
 			"Stars":
-				if node is StarWindow: return node
+				if node is TowerDesk: return node  # the Goals window lives in the Desk's Milestones tab (#692)
 			"Save", "Load":
 				if node is SaveMenu: return node
 			"Settings":

@@ -109,6 +109,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
+		79:
+			out.erase("records")  # #692
 		78:
 			pass  # the test tower is a preset game: no Custom array to widen (#690)
 		77:
