@@ -15,6 +15,11 @@ var _title: Label
 var _top: VBoxContainer  ## The Save / Load / Quit row and the status line under it.
 var _name_edit: LineEdit
 var _saving: bool = false
+const STATUS_HOLD := 4.0  ## Seconds a status line stays at full strength, then it fades over STATUS_FADE (#702).
+const STATUS_FADE := 1.0
+var status_hold: float = STATUS_HOLD  ## Tests shorten these two.
+var status_fade: float = STATUS_FADE
+var _status_tween: Tween = null
 var _show_all: bool = false  ## List both modes' saves (the start menu's Load).
 
 
@@ -140,15 +145,30 @@ func _pick(entry: Dictionary) -> void:
 	panel.visible = false
 
 
+## Show a status line under the buttons; it holds a few seconds, fades and clears.
+func _say(text: String) -> void:
+	status.text = text
+	status.modulate.a = 1.0
+	if _status_tween != null:
+		_status_tween.kill()
+		_status_tween = null
+	if text == "" or not is_inside_tree():
+		return
+	_status_tween = create_tween()
+	_status_tween.tween_interval(status_hold)
+	_status_tween.tween_property(status, "modulate:a", 0.0, status_fade)
+	_status_tween.tween_callback(func() -> void: status.text = "")
+
+
 func save_slot(path: String, slot_name: String) -> bool:
 	var ok := SaveFiles.write(driver.tower, path, slot_name, SaveFiles.demo)
-	status.text = "Saved" if ok else "Save failed"
+	_say("Saved" if ok else "Save failed")
 	return ok
 
 
 func quick_save() -> bool:
 	var ok := SaveFiles.write(driver.tower, SaveFiles.quick_path(SaveFiles.demo), "Quick save", SaveFiles.demo)
-	status.text = "Quick saved" if ok else "Quick save failed"
+	_say("Quick saved" if ok else "Quick save failed")
 	return ok
 
 
@@ -165,8 +185,8 @@ func _load(path: String, is_demo: bool) -> bool:
 		return true
 	var ok := path != "" and SaveFiles.load_into(driver.tower, path)
 	if ok:
-		status.text = "Loaded"
+		_say("Loaded")
 	else:
 		var why := SaveFiles.problem(path)
-		status.text = "Load failed: " + (why if why != "" else "the save is damaged")
+		_say("Load failed: " + (why if why != "" else "the save is damaged"))
 	return ok

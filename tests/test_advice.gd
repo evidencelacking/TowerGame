@@ -59,7 +59,7 @@ static func run(check: Callable) -> void:
 		["parking", {"demand_parking": 1}], ["vip", {"vip_due": 1}], ["no_food", {"c_food": 12}], ["distance", {"c_distance": 5}],
 		["unreached", {"c_unreached": 2}], ["noise", {"c_noise": 4}], ["rent", {"c_rent": 3}], ["grocery", {"c_grocery": 11}],
 		["grow_condo", {"grow_condo": 120, "star": 3}], ["grow_office", {"grow_office": 80, "star": 3}], ["vacant", {"vacant_offices": 5}],
-		["condos_full", {"condos_full": 1}], ["requests", {"requests_open": 2}],
+		["condos_full", {"condos_full": 1}], ["requests", {"requests_open": 2}], ["cathedral", {"cathedral_short": 1}],
 	]
 	var covered: Dictionary = {}
 	for c: Array in cases:
@@ -85,7 +85,7 @@ static func run(check: Callable) -> void:
 	var row: Dictionary = Advice.rank({"security_short": 1, "star": 3})[0]
 	check.call(row["reason"] == "Needed for star 3." and row["target"] == {"kind": "security"}, "advice: the reason names the star and the target is a build kind")
 	row = Advice.rank({"c_food": 14, "w_food": 22})[0]
-	check.call("14 offices" in str(row["reason"]) and row["target"] == {"kind": "fast_food", "room": 22}, "advice: a complaint row names the count and the worst room")
+	check.call("lunch: 14" in str(row["reason"]) and row["target"] == {"kind": "fast_food", "room": 22}, "advice: a complaint row names the count and the worst room")
 	row = Advice.rank({"c_noise": 3, "w_noise": -1})[0]
 	check.call(row["target"] == {}, "advice: no room found means no room target")
 

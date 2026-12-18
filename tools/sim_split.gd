@@ -56,6 +56,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.commerce.tick(t.clock, t.floors, t.rooms, t.grid, t.people, t.tenancy, t.rng, t.ledger, t.messages, t.tick, t.life)
 	mark.call("commerce")
 	t.theatre.tick(t.clock, t.floors, t.rooms, t.grid, t.people, t.tenancy, t.ledger, t.tick)
+	t.hospital.tick(t.clock, t.floors, t.rooms, t.grid, t.people)
 	mark.call("theatre")
 	t.parcels.tick(t.clock, t.floors, t.rooms, t.grid, t.people)
 	mark.call("parcels")
@@ -86,7 +87,7 @@ static func step(t: Tower, mark: Callable) -> void:
 		t.commerce.collect_rent(t.rooms, t.rent, t.ledger, t.tick, t.clock.quarter_started)
 		HelipadScript.collect(t.rooms, t.ledger, t.tick)
 		ParkingEvScript.collect(t.rooms, t.grid, t.people, t.hotel, t.ledger, t.tick)
-		HospitalScript.collect(t.rooms, t.grid, t.people, t.ledger, t.tick)
+		t.hospital.collect(t.rooms, t.grid, t.people, t.ledger, t.tick)
 		mark.call("daily rent")
 	if t.clock.quarter_started:
 		t.records.note_quarter(t.ledger, t.tick)
