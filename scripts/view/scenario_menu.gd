@@ -37,7 +37,7 @@ static func build(on_pick: Callable, on_back: Callable) -> Control:
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inner.add_child(title)
 		var blurb := Label.new()
-		blurb.text = ScenarioTable.blurb(id, pct, Difficulty.value_in(NewGameSettings.difficulty(), NewGameSettings.custom(), Difficulty.FUNDS, true))  # a Hard scenario keeps Normal funds (#690)
+		blurb.text = ScenarioTable.blurb(id, pct, Difficulty.value_in(NewGameSettings.difficulty(), NewGameSettings.custom(), Difficulty.FUNDS, true))  # a Hard scenario reads its own funds (#690)
 		blurb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		inner.add_child(blurb)
 		var start := Button.new()

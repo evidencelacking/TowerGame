@@ -134,16 +134,17 @@ static func value(preset: int, custom: Array, knob: String) -> int:
 	return 100
 
 
-## The knobs a scenario on Hard leaves at Normal (#690): a Hard scenario keeps Normal money (funds, rent, building cost), so
-## the chosen difficulty bites through its events, mood and deadline rather than through a poorer start.
-const SCENARIO_NORMAL_KNOBS: Array[String] = [FUNDS, INCOME, BUILD]
+## The money knobs a scenario on Hard reads instead of Hard's free-play row (#690): a mild penalty (funds and building cost
+## Normal, rent 95%) so a Hard scenario is harder to win but never starts poor. Hard's event, cost and mood knobs still apply.
+## Measured with the scenario bot (docs/scenarios.md): building at 102% or more loses Hotel boom, which wins with 0 days to spare at rent 95%.
+const SCENARIO_HARD: Dictionary = {FUNDS: 100, INCOME: 95, BUILD: 100}
 
 
-## What a knob reads when the tower may be playing a scenario: a Hard preset's money knobs read Normal's inside one.
+## What a knob reads when the tower may be playing a scenario: a Hard preset's money knobs read the SCENARIO_HARD row inside one.
 ## Easy and Custom (never judged) keep their own numbers.
 static func value_in(preset: int, custom: Array, knob: String, in_scenario: bool) -> int:
-	if in_scenario and preset == HARD and SCENARIO_NORMAL_KNOBS.has(knob):
-		return value(NORMAL, custom, knob)
+	if in_scenario and preset == HARD and SCENARIO_HARD.has(knob):
+		return int(SCENARIO_HARD[knob])
 	return value(preset, custom, knob)
 
 
@@ -219,7 +220,7 @@ static func summary(preset: int, custom: Array, sandbox: bool, starting_funds: i
 	if deadline != 100:
 		parts.append("scenario deadlines %d%%" % deadline)
 	if preset == HARD and not sandbox:
-		parts.append("scenarios keep Normal money")
+		parts.append("in a scenario, rent and hotel takings %d%%" % SCENARIO_HARD[INCOME])
 	var off: Array[String] = []
 	for knob in TOGGLE_KNOBS:
 		if value(preset, custom, knob) == 0:
