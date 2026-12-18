@@ -189,6 +189,15 @@ static func vip_reasons(mask: int) -> String:
 	return "; ".join(parts) if not parts.is_empty() else "no reason recorded"
 
 
+## The penthouse line of a verdict, from the message's FLAG_PENTHOUSE_* bits; empty when none (#369).
+static func vip_penthouse_line(mask: int) -> String:
+	if mask & VipScript.FLAG_PENTHOUSE_BONUS:
+		return ". Penthouse owner hosts: +%d quality" % VipScript.PENTHOUSE_BONUS
+	if mask & VipScript.FLAG_PENTHOUSE_PENALTY:
+		return ". Penthouse owner unhappy (noise or no route): -%d quality" % VipScript.PENTHOUSE_PENALTY
+	return ""
+
+
 static func _floor_name(floor_number: int) -> String:
 	return "B%d" % -floor_number if floor_number < 0 else str(floor_number)
 
@@ -226,8 +235,8 @@ static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 		Msg.GUEST_UNREACHED: return "Hotel guests could not reach their room and left"
 		Msg.VIP_ARRIVED: return "A VIP has arrived: choose the rate on the notice"
 		Msg.VIP_DECLINED: return "The VIP was turned away: another visit in a few days"
-		Msg.VIP_GOOD: return "The VIP left delighted" if b == 0 else "The VIP left satisfied, overlooking the travel (%s)" % vip_reasons(b)
-		Msg.VIP_BAD: return "The VIP left disappointed (%s): another will visit in a few days" % vip_reasons(b)
+		Msg.VIP_GOOD: return ("The VIP left delighted" if b & VipScript.WHY_ALL == 0 else "The VIP left satisfied, overlooking the travel (%s)" % vip_reasons(b)) + vip_penthouse_line(b)
+		Msg.VIP_BAD: return "The VIP left disappointed (%s): another will visit in a few days" % vip_reasons(b) + vip_penthouse_line(b)
 		Msg.FIRE_STARTED: return "Fire in a %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.FIRE_OUT: return "Guards put out the fire in a %s on floor %s" % [_kind_name(a), _floor_name(b)]
 		Msg.ROOM_BURNED: return "A %s on floor %s burned out and stands charred until repaired" % [_kind_name(a), _floor_name(b)]
