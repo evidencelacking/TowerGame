@@ -174,6 +174,7 @@ func click_at(world: Vector2, person_radius: float) -> void:
 
 
 func close() -> void:
+	CogenHazard.selected = -1
 	room_id = -1
 	pinned = false
 	panel.visible = false
@@ -346,6 +347,7 @@ func _refresh() -> void:
 	if charred:
 		lines.append("Burned out: empty and earning nothing until repaired (or bulldozed)")
 	panel.show_info(info["label"], lines)
+	CogenHazard.selected = room_id if tower.rooms.kind_of(room_id) == "cogen_plant" else -1
 	repair_button.visible = charred
 	if charred:
 		var cost := FireScript.repair_cost(tower.rooms.kind_of(room_id))

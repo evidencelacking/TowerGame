@@ -128,7 +128,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 82  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 83  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -294,6 +294,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	weather.reseed(seed_value)
 	pipe.reseed(seed_value)
 	cogen.reseed(seed_value)
+	cogen.saving_estimate = _cogen_saving.bind(weakref(self))  # the outage card's live figure (#675); a weak reference, so the tower and plant are no cycle
 	stall.reseed(seed_value)
 	festival.reseed(seed_value)
 	rooms.rush_report = rush_report
@@ -391,6 +392,14 @@ func set_difficulty(preset: int, custom_values: Array[int] = []) -> void:
 				events.kinds[i] = def  # only the cards whose prices or odds moved: a test may register its own kinds
 
 
+## The plant's whole saving this quarter at today's running costs, for the outage card (#675). Static so the callable holds no tower.
+static func _cogen_saving(tower_ref: WeakRef) -> int:
+	var t: Object = tower_ref.get_ref()
+	if t == null:
+		return 0
+	return CogenScript.saving_for(RunningCostsScript.quarterly_total(t.rooms, t.floors, t.clock.quarter()), t.clock.quarter())
+
+
 ## A difficulty knob at this tower's preset and Custom values (#639).
 func _knob(knob: String) -> int:
 	return DifficultyScript.value_in(difficulty, custom, knob, scenario.is_set())
@@ -452,7 +461,7 @@ func permanent_population() -> int:
 
 ## People's guest seam: a hotel room's guests and a theatre's audience stay in their room rather than keep a resident's day.
 func _is_guest_home(room: int) -> bool:
-	return hotel.is_hotel(room) or theatre.is_theatre(room) or hospital.is_er(room)
+	return hotel.is_hotel(room) or theatre.is_theatre(room) or hospital.is_patient_home(room)
 
 
 ## The guest seam's goal and next-change minute: a theatre's audience, else an emergency room's outside patients (#703).
