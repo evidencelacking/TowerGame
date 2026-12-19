@@ -25,6 +25,8 @@ const DIM := 0.4  ## Unpainted rooms of a filter keep their kind colour at this 
 const VIEW_EDGE := Color(1.0, 1.0, 1.0, 0.95)
 const PIN_RADIUS := 3.0
 const PIN_EDGE := Color(0.0, 0.0, 0.0, 0.9)
+const PAD_STEP_CELLS := 3  ## Map cells the gamepad's pad cursor moves per press (#629).
+const PAD_CURSOR := Color(1.0, 0.85, 0.3)
 const PIN_REFRESH_TICKS := 10  ## How often the sim's alert list is read.
 const NEVER := 1 << 30  ## An interval that never passes (the Off filter changes only with the layout).
 
@@ -53,6 +55,7 @@ var _pins: Array[Dictionary] = []
 var _pins_tick: int = -NEVER
 var _mark_key: String = ""
 var _dragging: bool = false
+var pad_point: Vector2 = Vector2.INF  ## The gamepad's spot on the map control (#629), or INF while the pad has not touched it.
 
 
 func _init() -> void:
@@ -92,6 +95,8 @@ func _init() -> void:
 	map_view.custom_minimum_size = display()
 	map_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	map_view.gui_input.connect(_on_gui_input)
+	map_view.set_meta("pad_step", pad_step)  # the pad navigator moves the camera over the picture (#629)
+	map_view.set_meta("pad_press", pad_jump)
 	column.add_child(map_view)
 	var backing := ColorRect.new()
 	backing.color = BACKGROUND
@@ -338,7 +343,7 @@ func _camera_rect() -> Rect2:
 
 func _marks_key() -> String:
 	var rect := _camera_rect()
-	var parts: Array[String] = ["%d,%d,%d,%d" % [roundi(rect.position.x * 4.0), roundi(rect.position.y * 4.0), roundi(rect.size.x * 4.0), roundi(rect.size.y * 4.0)]]
+	var parts: Array[String] = ["%d,%d,%d,%d" % [roundi(rect.position.x * 4.0), roundi(rect.position.y * 4.0), roundi(rect.size.x * 4.0), roundi(rect.size.y * 4.0)], str(pad_point)]
 	for pin: Dictionary in _pins:
 		parts.append("%d:%d:%d" % [pin["kind"], pin["floor"], roundi(pin["pos"].x)])
 	return "|".join(parts)
@@ -347,6 +352,10 @@ func _marks_key() -> String:
 func _draw_marks() -> void:
 	if camera != null:
 		_marks.draw_rect(_camera_rect().intersection(Rect2(Vector2.ZERO, display())), VIEW_EDGE, false, 1.0)
+	if pad_point != Vector2.INF:
+		var arm := 5.0
+		_marks.draw_line(pad_point - Vector2(arm, 0.0), pad_point + Vector2(arm, 0.0), PAD_CURSOR, 2.0)
+		_marks.draw_line(pad_point - Vector2(0.0, arm), pad_point + Vector2(0.0, arm), PAD_CURSOR, 2.0)
 	for pin: Dictionary in _pins:
 		var colour: Color = AlertMarkers.KIND_COLORS.get(pin["kind"], Color.WHITE)
 		_marks.draw_circle(pin["pos"], PIN_RADIUS + 1.0, PIN_EDGE)
@@ -381,3 +390,36 @@ func _accept() -> void:
 func jump_to_map_point(p: Vector2) -> void:
 	if camera != null and camera.has_method("jump_to"):
 		camera.call("jump_to", map_to_world(p))
+
+
+# ---- gamepad (#629) ----
+
+## One D-pad press over the picture: the pad's spot moves PAD_STEP_CELLS cells and the camera jumps to it, as a drag would.
+## False, with nothing moved, when the spot is already at the edge in that direction, so the press moves the focus on instead
+## (up from the top edge reaches the filter buttons).
+func pad_step(dir: Vector2i) -> bool:
+	if pad_point == Vector2.INF:
+		pad_point = world_to_map(camera.position) if camera != null else display() * 0.5
+	var cell := display() / Vector2(float(cols()), float(rows()))
+	var moved := pad_point + Vector2(dir) * cell * float(PAD_STEP_CELLS)
+	var inside := Rect2(Vector2.ZERO, display())
+	moved = Vector2(clampf(moved.x, inside.position.x, inside.end.x), clampf(moved.y, inside.position.y, inside.end.y))
+	if moved == pad_point:
+		return false
+	pad_point = moved
+	pad_jump()
+	return true
+
+
+## A over the picture: the camera goes to the pad's spot.
+func pad_jump() -> void:
+	if pad_point == Vector2.INF:
+		pad_point = world_to_map(camera.position) if camera != null else display() * 0.5
+	jump_to_map_point(pad_point)
+	_mark_key = ""
+
+
+## The pad hands the map back: its spot is forgotten.
+func pad_leave() -> void:
+	pad_point = Vector2.INF
+	_mark_key = ""

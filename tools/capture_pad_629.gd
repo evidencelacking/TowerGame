@@ -7,6 +7,11 @@ extends SceneTree
 
 const MAX_FRAMES := 900
 const TestEvents := preload("res://tests/test_events.gd")
+const TestPersonWindow := preload("res://tests/test_person_window.gd")
+const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
+const PeopleView := preload("res://scripts/view/people_view.gd")
+const PersonInfo := preload("res://scripts/view/person_info.gd")
+const VC := preload("res://scripts/view/view_consts.gd")
 
 var _out: String = "docs/shots/629"
 var _main: Node = null
@@ -98,6 +103,75 @@ func _run() -> void:
 
 	await _open("Map")
 	await _shot("pad_overview_map", (_main.find_children("*", "OverviewMap", false, false)[0] as OverviewMap).panel)
+	_tap(JOY_BUTTON_B)
+
+	# Rooms to look at: offices on floor 3 of the running tower, so the picking frame has something under it.
+	var tower := (_main.get_node("Hud/SimDriver") as SimDriver).tower
+	var camera := _main.get_node("TowerCamera") as TowerCamera
+	var ghost := _main.get_node("PlacementGhost") as PlacementGhost
+	if tower.floors.is_floor(1):
+		tower.floors.fill_span(3, 100, 131)
+	else:
+		tower.floors.build_lobby(tower.ledger, 0, 1, 100, 131, 2)
+		tower.floors.fill_span(3, 100, 131)
+	for col: int in [104, 112, 120]:
+		tower.rooms.place_room(tower.grid, tower.floors, tower.ledger, 0, Catalogue.IDS.find("office"), 3, col)
+	camera.jump_to(Vector2(112.0 * VC.CELL_W, VC.floor_to_row(3) * VC.CELL_H))
+	await _frames(3)
+
+	# The map, steered by the pad: the spot is the cross, the white frame is where the camera now looks.
+	await _open("Map")
+	var map := _main.find_children("*", "OverviewMap", false, false)[0] as OverviewMap
+	for _i in 60:
+		if _nav.focused() != null and String(_nav.focused().name) == "Map":
+			break
+		_tap(JOY_BUTTON_DPAD_DOWN)
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_DPAD_DOWN)
+	await _shot("pad_overview_map_steer", map.panel)
+	_tap(JOY_BUTTON_B)
+	camera.jump_to(Vector2(112.0 * VC.CELL_W, VC.floor_to_row(3) * VC.CELL_H))
+	await _frames(3)
+
+	# Bulk rent: the pad picks a rectangle of rooms.
+	var bulk := _main.find_children("*", "BulkRent", false, false)[0] as BulkRent
+	await _open("BulkRent")
+	for _i in 8:
+		if _nav.focused() != null and String(_nav.focused().name) == "PickRooms":
+			break
+		_tap(JOY_BUTTON_DPAD_RIGHT)
+	_tap(JOY_BUTTON_A)
+	ghost.build_cursor.set_cell(3, 104)
+	_tap(JOY_BUTTON_A)
+	for _i in 20:
+		_tap(JOY_BUTTON_DPAD_RIGHT)
+	await _shot("pad_bulk_rent_pick", bulk.panel)
+	_tap(JOY_BUTTON_B)
+	_tap(JOY_BUTTON_B)
+	_tap(JOY_BUTTON_B)
+
+	# Inspect at the cursor on a person: the person window, navigated by the pad.
+	var person_window := _main.get_node("PersonWindow") as PersonWindow
+	var person_tower := TestPersonWindow._fixture()
+	person_window.bind(person_tower, ghost, null)
+	var found := -1
+	var best_gap := INF
+	var spot := Vector2i.ZERO
+	for figure: Dictionary in PeopleView.new().figures(person_tower):
+		var centre := PersonInfo.figure_center(figure)
+		var cell := BuildCursor.cell_at_world(centre)
+		var gap := centre.distance_to(Rect2(cell.y * VC.CELL_W, VC.floor_to_row(cell.x) * VC.CELL_H, VC.CELL_W, VC.CELL_H).get_center())
+		if gap < best_gap:
+			best_gap = gap
+			found = int(figure["id"])
+			spot = cell
+	ghost.build_cursor.set_cell(spot.x, spot.y)
+	await _open("Inspect")
+	if not person_window.is_open() or person_window.person_id != found:
+		push_error("Inspect did not open the person window")
+		quit(1)
+		return
+	await _shot("pad_person_window", person_window.panel)
 	_tap(JOY_BUTTON_B)
 
 	var events := _main.find_children("*", "EventWindow", false, false)[0] as EventWindow
