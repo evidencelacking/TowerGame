@@ -10,6 +10,7 @@ const People := preload("res://scripts/sim/people.gd")
 const Rent := preload("res://scripts/sim/rent.gd")
 const Mood := preload("res://scripts/sim/mood.gd")
 const Names := preload("res://scripts/sim/names.gd")
+const Ageing := preload("res://scripts/sim/ageing.gd")
 const Grades := preload("res://scripts/sim/grades.gd")
 const NoiseScript := preload("res://scripts/sim/noise.gd")
 const Synergy := preload("res://scripts/sim/synergy.gd")
@@ -21,7 +22,7 @@ const TestApartments := preload("res://tests/test_apartments.gd")
 
 const DAY_TICKS := 2550
 ## state_hash of old_tower_hash() taken on main before assisted living existed (condo, apartment, clinic, medical).
-const OLD_TOWER_HASH := 5413514333826472355  ## Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
+const OLD_TOWER_HASH := 4465863179757249663  ## Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func _place(t: TowerSim, kind: String, floor_number: int, x: int) -> int:
@@ -144,7 +145,7 @@ static func run(check: Callable) -> void:
 		seen = maxi(seen, f.people.homes_in(home))
 	var seniors := true
 	for i in f.people.count():
-		seniors = seniors and Names.age_band(f.names.name_seed, f.people.id_at(i)) == Names.BAND_SENIOR
+		seniors = seniors and f.people.age_of(i) >= 65 and f.people.age_of(i) <= 80
 	check.call(seen == 4 and f.people.homes_in(home) <= 4 and seniors, "fill: four residents move in over the days and every one is a senior (%d)" % seen)
 	var cut := _tower([], false)
 	for day in 30:
@@ -200,11 +201,8 @@ static func run(check: Callable) -> void:
 	s.life.retire_per_100000 = 100000
 	s.life.retire_stay_percent = 100
 	var office := _room(s, "office")
-	var guard := 0
-	while Names.age_band(s.names.name_seed, s.people.next_id()) != Names.BAND_SENIOR and guard < 64:
-		s.people.skip_id()
-		guard += 1
-	s.people.add_person(People.NONE, office, s.rng)
+	var worker := s.people.add_person(People.NONE, office, s.rng)
+	s.people.set_birth(s.people.index_of(worker), s.people.today - Ageing.days_for(Ageing.RETIRE_AGE + 1))  # old enough to retire (#713)
 	var workers_before := s.people.workers_in(office)
 	s.life.retire(s)
 	check.call(s.people.homes_in(_room(s, "assisted")) >= 1 and s.people.workers_in(office) == workers_before, "retire: retirees with no condo place stay on in assisted living (%d) and the office is refilled" % s.people.homes_in(_room(s, "assisted")))
