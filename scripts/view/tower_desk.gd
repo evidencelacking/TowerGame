@@ -202,21 +202,31 @@ func set_tab(which: int) -> void:
 
 # --- the data each tab shows ---
 
-## The facts the advice reads. The first read is whole (nothing to show yet); after that, opening the Desk or a new game day
-## starts a sliced read that _process advances one slice a frame (Advice.step, #700), and the old facts stay until it finishes,
-## so no frame carries the whole 20 ms.
+## The facts the advice reads, or an empty dictionary while the very first read is still running (reading()). Every read is
+## sliced: opening the Desk or a new game day starts one that _process advances a slice a frame (Advice.step, #700), and the old
+## facts stay until it finishes, so no frame carries the whole 20 ms. The first open has no old facts, so it shows a
+## "Reading the tower..." row until the read completes.
 func facts() -> Dictionary:
 	var day: int = HotelScript.night_of(tower.clock)
-	if _facts.is_empty():
-		_facts = AdviceScript.facts(tower)
-		_job = {}
-		_facts_day = day
-		_facts_open_count = _opens
-	elif _job.is_empty() and (day != _facts_day or _facts_open_count != _opens):
+	if _job.is_empty() and (_facts.is_empty() or day != _facts_day or _facts_open_count != _opens):
 		_job = AdviceScript.begin(tower)
 		_job_day = day
 		_job_opens = _opens
 	return _facts
+
+
+## True while the first read of the tower has not finished, so there are no facts to rank yet.
+func reading() -> bool:
+	return _facts.is_empty()
+
+
+## Finishes any read in progress at once. For tests and tools; the game never calls it.
+func settle() -> void:
+	facts()
+	var guard := 0
+	while not _job.is_empty() and guard < AdviceScript.MAX_SLICES:
+		_pump_facts()
+		guard += 1
 
 
 ## One slice of the read facts() started; when it completes the new facts replace the old and the content is rebuilt.
@@ -409,14 +419,15 @@ func pop(text: String) -> void:
 
 ## What the Desk would show now, as a string: the content is only rebuilt when it changes, so a click is never lost to a rebuild.
 func _signature_of() -> String:
-	var parts: Array[String] = [str(tab), notice, str(_card_quarter == _card_dismissed), str(_card_quarter), str(_focus_needs)]
+	var parts: Array[String] = [str(tab), notice, str(_card_quarter == _card_dismissed), str(_card_quarter), str(_focus_needs), str(reading())]
 	match tab:
 		Tab.NEXT:
 			var f := facts()
-			for row: Dictionary in AdviceScript.rank(f):
-				parts.append("%s|%s|%d" % [row["id"], row["reason"], int(row["weight"])])
-			parts.append(money_line(tower, f))
-			parts.append(star_line(tower, f))
+			if not f.is_empty():
+				for row: Dictionary in AdviceScript.rank(f):
+					parts.append("%s|%s|%d" % [row["id"], row["reason"], int(row["weight"])])
+				parts.append(money_line(tower, f))
+				parts.append(star_line(tower, f))
 		Tab.MILESTONES:
 			parts.append(str(tower.stars))
 			parts.append("\n".join(StarWindowScript.lines_for(tower)))
@@ -425,8 +436,9 @@ func _signature_of() -> String:
 			parts.append(reached_line(tower) + records_line(tower) + crossing_line(tower) + "\n".join(scenario_lines(tower)))
 		Tab.APPROACHES:
 			var f := facts()
-			for a: Dictionary in AdviceScript.APPROACHES:
-				parts.append("%s=%s%s" % [a["id"], AdviceScript.approach_fit(a, f)["verdict"], str(_expanded.has(a["id"]))])
+			if not f.is_empty():
+				for a: Dictionary in AdviceScript.APPROACHES:
+					parts.append("%s=%s%s" % [a["id"], AdviceScript.approach_fit(a, f)["verdict"], str(_expanded.has(a["id"]))])
 	return "|".join(parts)
 
 
@@ -444,7 +456,7 @@ func _refresh() -> void:
 		child.queue_free()
 	if notice != "":
 		_content.add_child(_note(notice))
-	if _card_quarter >= 0 and _card_quarter != _card_dismissed:
+	if _card_quarter >= 0 and _card_quarter != _card_dismissed and not reading():
 		_content.add_child(_build_card())
 	match tab:
 		Tab.NEXT: _build_next()
@@ -510,8 +522,18 @@ func dismiss_card() -> void:
 	_refresh()
 
 
+## The one row shown while the first read of the tower runs.
+func _reading_row() -> Control:
+	var l := _label("Reading the tower...", DIM)
+	l.name = "Reading"
+	return l
+
+
 func _build_next() -> void:
 	var f := facts()
+	if f.is_empty():
+		_content.add_child(_reading_row())
+		return
 	var rows := AdviceScript.rank(f)
 	if rows.is_empty():
 		_content.add_child(_label("Nothing urgent. Keep growing, and check the Approaches tab for ideas.", DIM))
@@ -587,6 +609,9 @@ func _build_milestones() -> void:
 
 func _build_approaches() -> void:
 	var f := facts()
+	if f.is_empty():
+		_content.add_child(_reading_row())
+		return
 	for a: Dictionary in AdviceScript.APPROACHES:
 		var fit := AdviceScript.approach_fit(a, f)
 		var box := VBoxContainer.new()

@@ -9,6 +9,11 @@ const TestEvents := preload("res://tests/test_events.gd")
 const PhotoTime := preload("res://scripts/view/photo_time.gd")
 const DisruptionLook := preload("res://scripts/view/disruption_look.gd")
 const HeatLook := preload("res://scripts/view/heat_look.gd")
+const VC := preload("res://scripts/view/view_consts.gd")
+const PeopleView := preload("res://scripts/view/people_view.gd")
+const PersonInfo := preload("res://scripts/view/person_info.gd")
+const TestRent := preload("res://tests/test_rent.gd")
+const TestPersonWindow := preload("res://tests/test_person_window.gd")
 
 var _pad: PadControls
 var _nav: PadNav
@@ -47,6 +52,30 @@ func _go_to(control_name: String) -> bool:
 			return true
 		_tap(JOY_BUTTON_DPAD_DOWN)
 	return _focus_name() == control_name
+
+
+## Taps the shortest D-pad path from the focus to the control with this name. True if it got there.
+func _seek(control_name: String) -> bool:
+	var start := _nav.focused()
+	if start == null:
+		return false
+	var came: Dictionary = {start: [] as Array[Vector2i]}
+	var queue: Array[Control] = [start]
+	while not queue.is_empty():
+		var at: Control = queue.pop_front()
+		var path: Array[Vector2i] = came[at]
+		if String(at.name) == control_name:
+			for dir: Vector2i in path:
+				_tap({Vector2i.UP: JOY_BUTTON_DPAD_UP, Vector2i.DOWN: JOY_BUTTON_DPAD_DOWN, Vector2i.LEFT: JOY_BUTTON_DPAD_LEFT, Vector2i.RIGHT: JOY_BUTTON_DPAD_RIGHT}[dir])
+			return _focus_name() == control_name
+		for dir: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var next := _nav.neighbor_of(at, dir)
+			if next != null and not came.has(next):
+				var longer: Array[Vector2i] = path.duplicate()
+				longer.append(dir)
+				came[next] = longer
+				queue.append(next)
+	return false
 
 
 func _open_from_menu(entry: String) -> void:
@@ -148,6 +177,47 @@ func _run(check: Callable) -> void:
 	await _frames(2)
 	check.call(not bulk.is_open() and not _nav.modal(), "B closes bulk rent")
 
+	# Bulk rent picking (#629): A on Pick rooms hands the D-pad to a cell cursor, A sets a corner and A the other, B stops.
+	var ghost := _main.get_node("PlacementGhost") as PlacementGhost
+	var office_tower := TestRent._two_offices()
+	bulk.bind(office_tower, ghost)
+	var offices: Array[int] = office_tower.rooms.ids_of_kind("office")
+	offices.sort()
+	var first_run: Array = office_tower.grid.run_of(offices[0])
+	var last_run: Array = office_tower.grid.run_of(offices[offices.size() - 1])
+	var start_col: int = mini(first_run[1] as int, last_run[1] as int)
+	var end_col: int = maxi(first_run[1] as int + (first_run[2] as int), last_run[1] as int + (last_run[2] as int)) - 1
+	await _open_from_menu("BulkRent")
+	check.call(_seek("PickRooms"), "the D-pad reaches the Pick rooms button in bulk rent")
+	_tap(JOY_BUTTON_A)
+	check.call(bulk.pad_picking and bulk.pad_capture(), "A on Pick rooms starts picking")
+	ghost.build_cursor.set_cell(first_run[0] as int, start_col)
+	_tap(JOY_BUTTON_DPAD_RIGHT)
+	check.call(ghost.build_cursor.column == start_col + 1, "while picking, the D-pad moves the cell cursor, not the focus")
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_A)
+	check.call(bulk.selection.size() == 1 and bulk.selection[0] == offices[0], "A on a room sets the first corner and selects that room")
+	for _i in end_col - start_col + 1:
+		_tap(JOY_BUTTON_DPAD_RIGHT)
+	check.call(bulk.selection.size() == offices.size(), "moving the cursor stretches the selection over the next room (%d rooms)" % bulk.selection.size())
+	_tap(JOY_BUTTON_A)
+	check.call(not bulk.pad_picking and bulk.target_ids().size() == offices.size(), "A again sets the other corner, ends picking and keeps the selection")
+	_seek("Level1")
+	_tap(JOY_BUTTON_A)
+	await _frames(2)
+	check.call(bulk.status.text != "" and not bulk.pad_picking, "a level button works from the pad after picking")
+	check.call(_seek("PickRooms"), "Pick rooms is reachable again")
+	_tap(JOY_BUTTON_A)
+	_tap(JOY_BUTTON_A)  # a corner
+	_tap(JOY_BUTTON_B)
+	check.call(bulk.pad_picking and bulk.is_open(), "B with a corner set clears it and keeps picking")
+	_tap(JOY_BUTTON_B)
+	check.call(not bulk.pad_picking and bulk.is_open(), "B again stops picking and leaves bulk rent open")
+	_tap(JOY_BUTTON_B)
+	await _frames(2)
+	check.call(not bulk.is_open(), "B once more closes bulk rent")
+	bulk.bind(tower, ghost)
+
 	# Cheats (only while the setting is on; nothing is saved).
 	var was_enabled := CheatSettings.enabled
 	CheatSettings.enabled = true
@@ -169,8 +239,27 @@ func _run(check: Callable) -> void:
 			_tap(JOY_BUTTON_DPAD_RIGHT)
 	_tap(JOY_BUTTON_A)
 	check.call(map.filter == HeatLook.MOOD, "A on a filter button sets the map filter")
+	# The pad moves the camera over the picture (#629): the D-pad steps a spot on the map, A jumps to it, up from the top edge
+	# leaves the picture for the filter buttons.
+	var camera := _main.get_node("TowerCamera") as TowerCamera
+	check.call(_seek("Map"), "the D-pad reaches the map picture")
+	var camera_before := camera.position
+	_tap(JOY_BUTTON_DPAD_LEFT)
+	_tap(JOY_BUTTON_DPAD_UP)
+	check.call(map.pad_point != Vector2.INF and camera.position != camera_before, "a D-pad press over the picture moves the camera (%s to %s)" % [camera_before, camera.position])
+	check.call(camera.position.distance_to(OverviewMap.map_to_world(map.pad_point)) < 400.0, "the camera goes to the spot the pad is on")
+	var spot := map.pad_point
+	camera.jump_to(Vector2.ZERO)
+	_tap(JOY_BUTTON_A)
+	check.call(camera.position != Vector2.ZERO and map.pad_point == spot, "A on the picture jumps the camera to the pad's spot")
+	for _i in 200:
+		if _focus_name() != "Map":
+			break
+		_tap(JOY_BUTTON_DPAD_UP)
+	check.call(_focus_name() != "Map" and map.pad_point.y <= 0.5, "up from the top edge of the picture reaches the filter buttons (focus %s)" % _focus_name())
 	_tap(JOY_BUTTON_B)
 	await _frames(2)
+	check.call(map.pad_point == Vector2.INF, "handing the map back forgets the pad's spot")
 	check.call(OverviewMap.open and not _nav.modal(), "B hands the map back to the build cursor and leaves it open")
 	OverviewMap.open = false
 	map.set_filter(HeatLook.OFF)
@@ -212,6 +301,36 @@ func _run(check: Callable) -> void:
 	_tap(JOY_BUTTON_B)
 	await _frames(2)
 	check.call(not desk.is_open() and not _nav.modal(), "B closes the Desk")
+
+	# Inspect reaches a person (#629): the person window opens for a figure at the cursor, the pad navigates it and B closes it.
+	var person_window := _main.get_node("PersonWindow") as PersonWindow
+	var person_tower := TestPersonWindow._fixture()
+	person_window.bind(person_tower, ghost, null)
+	var figures := PeopleView.new().figures(person_tower)
+	var best := -1
+	var best_gap := INF
+	for figure: Dictionary in figures:
+		var centre := PersonInfo.figure_center(figure)
+		var cell := BuildCursor.cell_at_world(centre)
+		var cell_centre := Rect2(cell.y * VC.CELL_W, VC.floor_to_row(cell.x) * VC.CELL_H, VC.CELL_W, VC.CELL_H).get_center()
+		if centre.distance_to(cell_centre) < best_gap:
+			best_gap = centre.distance_to(cell_centre)
+			best = int(figure["id"])
+	check.call(best != -1 and best_gap < PersonInfo.PICK_RADIUS_PX, "fixture: a person stands close to a cell centre (%.1f px)" % best_gap)
+	for figure: Dictionary in figures:
+		if int(figure["id"]) == best:
+			var at := BuildCursor.cell_at_world(PersonInfo.figure_center(figure))
+			ghost.build_cursor.set_cell(at.x, at.y)
+	await _open_from_menu("Inspect")
+	check.call(person_window.is_open() and person_window.person_id == best, "Inspect at the cursor opens the person window on the person there")
+	check.call(_nav.window_panel() == person_window.panel and _nav.focused() != null, "the pad navigates the person window")
+	check.call(_go_to("FollowButton"), "the D-pad reaches the Follow button")
+	_tap(JOY_BUTTON_A)
+	check.call(person_window.follow_button.button_pressed, "A on Follow turns following on")
+	_tap(JOY_BUTTON_A)
+	_tap(JOY_BUTTON_B)
+	await _frames(2)
+	check.call(not person_window.is_open() and not _nav.modal(), "B closes the person window")
 
 	# Photo mode: the controls strip is navigated, A on a time preset changes the time, B leaves.
 	var photo := _main.find_children("*", "PhotoMode", false, false)[0] as PhotoMode
