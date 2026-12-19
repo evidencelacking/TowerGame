@@ -84,11 +84,11 @@ func bind(main: Node, ghost: PlacementGhost) -> void:
 	_hint_panel.name = "PadWindowHint"
 	_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_panel.visible = false
-	_hint_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_panel.offset_top -= 120.0  # above the two toolbar rows
-	_hint_panel.offset_bottom -= 120.0
+	_hint_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_hint_panel.offset_top += 40.0  # under the status bar; the toolbar menus open upward from the bottom, so nothing hides it
+	_hint_panel.offset_bottom += 40.0
 	_hint_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hint_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_hint_panel.grow_vertical = Control.GROW_DIRECTION_END
 	top.add_child(_hint_panel)
 	_hint_row = HBoxContainer.new()
 	_hint_row.add_theme_constant_override("separation", 10)
