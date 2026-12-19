@@ -40,7 +40,7 @@ const ADVICE_MASK := (1 << (FOOD - 1)) | (1 << (NYE_ROOMS - 1)) | (1 << (NYE_FOO
 
 const STAGGER_ORDER: Array[int] = [RECYCLING, MEDICAL, SUITE, PARKING]  ## The order the 3-star demands open, one per game day.
 const EARLY_PERCENT := 75  ## Early warning once the population reaches this percent of the 3-star requirement.
-const OFFICES_PER_MEDICAL := 20  ## Offices one medical centre serves, no distance (owner ruling, #170; tunable).
+const OFFICES_PER_MEDICAL := 100  ## Offices one medical centre serves, no distance (owner ruling, #170; tunable).
 const SUITES_FOR_STAR_4 := 2  ## Mirrors StarRules.REQUIREMENTS[4]["suites"].
 const _REMEDY: Dictionary = {SECURITY: "security", MEDICAL: "medical", RECYCLING: "recycling", PARKING: "parking_space", FOOD: "fast_food"}
 const _MIN_STARS: Dictionary = {SECURITY: 2, SUITE: 3, MEDICAL: 3, RECYCLING: 3, PARKING: 3, FOOD: 1, NYE_ROOMS: 1, NYE_FOOD: 1}

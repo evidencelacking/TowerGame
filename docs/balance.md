@@ -159,9 +159,16 @@ What the runs show (measured unless marked):
 
 - 3 stars at game year 3.5 (faster than the older strategies' year 4 to 9). The VIP visit works: `vip_good` is true in both runs, with 2 suites, a parking ramp and housekeeping.
 - Run A fills the 29-floor, 11-wing box at about 3,500 people (621 offices), with $85M unspent. That is below the 5,000 for 4 stars.
-- 4 stars also needs no open demand. The medical demand opens while offices exceed 20 per medical centre (`demands.gd` OFFICES_PER_MEDICAL), and medical shares a limit of 15 with security (`rooms.cfg` limit_group medical_security), so a tower with security holds at most 14 centres and stays demand-free only up to 280 offices. A tower of more offices keeps star 4 out of reach. Run B keeps to 280 offices and the parking demand (one working space per office, 281 built).
+- (Superseded by the update below.) 4 stars also needs no open demand. The medical demand opens while offices exceed 20 per medical centre (`demands.gd` OFFICES_PER_MEDICAL), and medical shares a limit of 15 with security (`rooms.cfg` limit_group medical_security), so a tower with security holds at most 14 centres and stays demand-free only up to 280 offices. A tower of more offices keeps star 4 out of reach. Run B keeps to 280 offices and the parking demand (one working space per office, 281 built).
 - Under that cap the other people come from hotel rooms and condos, which hold under half as many people per column as an office (office 6 in 9 columns; twin 2 in 6; condo 3 in 16). Run B grows about 350 a year and has not reached 5,000 by year 8. By floor area (my estimate, unverified), 29 floors of 11 wings hold about 4,000 people under the cap, so 5,000 looks out of reach below floor 30. Higher floors need sky lobbies and an express lift (the scenario bot's spire, `tools/scenario_bot.gd`), which the climber does not build yet.
 - Run B still shows `demands_met` false at year 8 and the cause was not found (unverified: recycling, parking or suite demand). Not chased.
 - 5 stars (10,000 people and a metro) was not reached. The metro is built; the people are the gap.
 
-Stopped here per the brief: 4 and 5 stars need either a tall tower with sky lobbies (more bot work, not a balance change) or a change to the medical cap or the offices-per-centre ratio (a balance change, for the owner). Numbers above are the evidence.
+- Update (#731, owner decision 2026-12-19: one medical centre per 100 offices, was 20; `STAR_OFFICES` in the bot raised from 280 to 1400, tools only). Seed 42, Normal, 12 years, measured: stars 1 at day 1, 2 at day 17, 3 at game year 3.5 (day 71 of year 4); 4 and 5 stars not reached by year 12.
+
+| Year | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Population | 324 | 438 | 750 | 1,014 | 1,590 | 2,454 | 3,576 | 4,494 | 4,482 | 4,476 | 4,476 |
+
+- Built at the end: 753 offices, 11 medical centres (8 needed), 314 parking spaces, 2 suites, 1 security, no metro. The offices alone now fit the box, so the medical cap (15 shared with security) no longer binds.
+- Blockers (measured facts, causes partly unverified): the population stops at 4,476, short of 5,000, because the 29-floor, 11-wing box is full; `demands_met` is false at year 12 (unverified cause: 314 parking spaces against 753 offices and 2 suites looks like an open parking demand, not chased); the metro is not built, and 5 stars needs 10,000 people. Next step is bot work (a taller tower with sky lobbies and parking), not a balance change.
