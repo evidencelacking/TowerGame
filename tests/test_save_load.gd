@@ -10,8 +10,8 @@ const Driver := preload("res://scripts/view/sim_driver.gd")
 
 ## Files of this run only (process id and clock), so two test runs at once never share one.
 static var _run_id: String = "%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
-static var PATH: String = "user://test_save_load_%s.sav" % _run_id
-static var BAD_PATH: String = "user://test_save_load_bad_%s.sav" % _run_id
+static var PATH: String = UserFiles.path("test_save_load_%s.sav") % _run_id
+static var BAD_PATH: String = UserFiles.path("test_save_load_bad_%s.sav") % _run_id
 
 
 static func _busy() -> TowerSim:
@@ -40,7 +40,7 @@ static func _run_ticks(t: TowerSim, count: int) -> void:
 
 static func run(check: Callable) -> void:
 	var real_template := SaveFiles.autosave_template
-	SaveFiles.autosave_template = "user://test_autosave_%s_%%d.sav" % _run_id
+	SaveFiles.autosave_template = UserFiles.path("test_autosave_%s_%%d.sav") % _run_id
 	var t := _busy()
 	var quarters := 0
 	while quarters < 2 and t.tick < 40000:
@@ -66,7 +66,7 @@ static func run(check: Callable) -> void:
 	junk.store_string("not a save")
 	junk.close()
 	check.call(not SaveFiles.load_into(untouched, BAD_PATH) and untouched.state_hash() == before, "save: a junk file is refused")
-	check.call(not SaveFiles.load_into(untouched, "user://does_not_exist.sav"), "save: a missing file is refused")
+	check.call(not SaveFiles.load_into(untouched, UserFiles.path("does_not_exist.sav")), "save: a missing file is refused")
 	var old_data := TowerSim.new(5).save()
 	old_data["version"] = 39  # below the oldest version the migrator upgrades (#395)
 	var old := FileAccess.open(BAD_PATH, FileAccess.WRITE)
@@ -111,8 +111,8 @@ static func run(check: Callable) -> void:
 
 ## Named slots, demo separation and the refused-version message (#386).
 static func _slots(check: Callable, t: TowerSim) -> void:
-	var normal_path := "user://test_slot_normal_%s.sav" % _run_id
-	var demo_path := "user://test_slot_demo_%s.sav" % _run_id
+	var normal_path := UserFiles.path("test_slot_normal_%s.sav") % _run_id
+	var demo_path := UserFiles.path("test_slot_demo_%s.sav") % _run_id
 	check.call(SaveFiles.slot_path(1, false) != SaveFiles.slot_path(1, true), "save: demo slots are separate files from normal slots")
 	check.call(SaveFiles.quick_path(false) != SaveFiles.quick_path(true), "save: demo quick save is a separate file")
 	check.call(SaveFiles.write(t, normal_path, "Alpha", false) and SaveFiles.write(t, demo_path, "Beta", true), "save: named slots write")
@@ -121,7 +121,7 @@ static func _slots(check: Callable, t: TowerSim) -> void:
 	check.call(entry["name"] == "Alpha" and entry["stars"] == t.stars and entry["population"] == t.permanent_population() and entry["day"] == SaveFiles.day_number(t), "save: a slot lists name, stars, population and day")
 	var text := SaveFiles.describe(entry)
 	check.call(text.contains("Alpha") and text.contains("%d stars" % t.stars) and text.contains("pop %d" % t.permanent_population()) and text.contains("day %d" % SaveFiles.day_number(t)), "save: the slot description shows the details")
-	check.call(SaveFiles.describe(SaveFiles.entry_for("user://no_such_slot_%s.sav" % _run_id, "Slot 2", false)) == "Slot 2: empty", "save: a missing slot reads as empty")
+	check.call(SaveFiles.describe(SaveFiles.entry_for(UserFiles.path("no_such_slot_%s.sav") % _run_id, "Slot 2", false)) == "Slot 2: empty", "save: a missing slot reads as empty")
 	var loaded := TowerSim.new(0)
 	check.call(SaveFiles.load_into(loaded, demo_path) and loaded.state_hash() == t.state_hash(), "save: a slot with a summary record still loads exactly")
 	# An old version is refused with a message naming both versions, and the slot says so too.

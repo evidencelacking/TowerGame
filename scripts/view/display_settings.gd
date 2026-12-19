@@ -6,7 +6,7 @@ extends Node
 ## sharp and the world view simply shows more or less area. The scale is picked automatically
 ## from the window size (pixel_scale 0 = Auto) or forced to 1-4. Recomputed on every resize.
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "display"
 const KEY_FULLSCREEN := "fullscreen"
 const KEY_PIXEL_SCALE := "pixel_scale"

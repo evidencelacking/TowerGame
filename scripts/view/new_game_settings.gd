@@ -4,7 +4,7 @@ extends RefCounted
 ## (section "game") and read once when a new tower is built, which hands the number to Tower.new(). The sim
 ## never reads this file. The default is the sim's own starting funds; the other presets are our own.
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "game"
 const KEY_FUNDS := "starting_funds"
 const KEY_DIFFICULTY := "difficulty"

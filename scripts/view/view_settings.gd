@@ -1,7 +1,7 @@
 extends RefCounted
 ## View settings kept in user://settings.cfg with the display settings, never in the tower or a save.
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "view"
 const KEY_AUTO_FILL := "auto_fill_floor"
 const KEY_DETAILED := "graphics_detailed"

@@ -126,7 +126,7 @@ static func search_dirs() -> Array[String]:
 		project.path_join("../../../local_sounds").simplify_path(),
 		OS.get_executable_path().get_base_dir().path_join("local_sounds"),
 		project.path_join("assets/sounds"),
-		ProjectSettings.globalize_path("user://sounds"),
+		ProjectSettings.globalize_path(UserFiles.path("sounds")),
 	]
 	return dirs
 

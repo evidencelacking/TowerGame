@@ -10,7 +10,7 @@ extends RefCounted
 const Loader := preload("res://scripts/mods/mod_loader.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "mods"
 const KEY := "enabled"
 

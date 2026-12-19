@@ -14,7 +14,7 @@ const VC := preload("res://scripts/view/view_consts.gd")
 const ViewSettingsScript := preload("res://scripts/view/view_settings.gd")
 const TransitLook := preload("res://scripts/view/transit_look.gd")
 const Weather := preload("res://scripts/sim/weather.gd")
-const TMP_SAVE := "user://review_capture.sav"
+static var TMP_SAVE: String = UserFiles.path("review_capture.sav")
 const DAY_TICKS := 2550
 
 var _shot: String = ""

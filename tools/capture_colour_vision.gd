@@ -9,7 +9,7 @@ const VC := preload("res://scripts/view/view_consts.gd")
 const HeatLook := preload("res://scripts/view/heat_look.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
 const CV := preload("res://scripts/view/colour_vision.gd")
-const SAVE := "user://colour_vision.sav"
+static var SAVE: String = UserFiles.path("colour_vision.sav")
 const MAX_FRAMES := 6000  ## A run needing more than this is hung: quit with an error.
 const WARM_TICKS := 150  ## About 9:00 on the first weekday: the morning rush is queueing at the lifts.
 

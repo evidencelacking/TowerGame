@@ -5,7 +5,7 @@ extends RefCounted
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Self := preload("res://tests/test_pad_controls.gd")
-const TEST_PATH := "user://test_pad_628.cfg"
+static var TEST_PATH: String = UserFiles.path("test_pad_628.cfg")
 
 var _pad: PadControls
 var _ghost: PlacementGhost

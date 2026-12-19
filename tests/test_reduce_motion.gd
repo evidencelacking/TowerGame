@@ -7,7 +7,7 @@ const MotionSettings := preload("res://scripts/view/motion_settings.gd")
 const Layer := preload("res://scripts/view/celebration_layer.gd")
 const Flypast := preload("res://scripts/view/flypast_layer.gd")
 const EventLook := preload("res://scripts/view/event_look.gd")
-const SCRATCH := "user://test_reduce_motion.cfg"
+static var SCRATCH: String = UserFiles.path("test_reduce_motion.cfg")
 const EVENT_LAYERS: Array[String] = [
 	"res://scripts/view/celebration_layer.gd", "res://scripts/view/new_year_layer.gd", "res://scripts/view/parade_layer.gd",
 	"res://scripts/view/flypast_layer.gd", "res://scripts/view/event_look.gd", "res://scripts/view/firework_burst.gd",

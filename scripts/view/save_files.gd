@@ -8,16 +8,16 @@ const TowerSim := preload("res://scripts/sim/tower.gd")
 const Clock := preload("res://scripts/sim/clock.gd")
 const LotScript := preload("res://scripts/sim/lot.gd")
 
-const MANUAL_PATH := "user://tower.sav"
+static var MANUAL_PATH: String = UserFiles.path("tower.sav")
 const AUTOSAVE_SLOTS := 3  ## Autosaves rotate through this many files, oldest overwritten first.
-const AUTOSAVE_PATH := "user://autosave_%d.sav"
+static var AUTOSAVE_PATH: String = UserFiles.path("autosave_%d.sav")
 const MAGIC := "TOWERSAVE"
 const SLOTS := 6  ## Named manual slots per mode.
-const SLOT_PATH := "user://slot_%d.sav"
-const DEMO_SLOT_PATH := "user://demo_slot_%d.sav"
-const QUICK_PATH := "user://quicksave.sav"
-const DEMO_QUICK_PATH := "user://demo_quicksave.sav"
-const DEMO_AUTOSAVE_PATH := "user://demo_autosave_%d.sav"
+static var SLOT_PATH: String = UserFiles.path("slot_%d.sav")
+static var DEMO_SLOT_PATH: String = UserFiles.path("demo_slot_%d.sav")
+static var QUICK_PATH: String = UserFiles.path("quicksave.sav")
+static var DEMO_QUICK_PATH: String = UserFiles.path("demo_quicksave.sav")
+static var DEMO_AUTOSAVE_PATH: String = UserFiles.path("demo_autosave_%d.sav")
 ## True in demo mode: autosaves and quick saves then go to the demo files and are marked demo.
 static var demo: bool = false
 ## A save to apply after the scene reloads (switching between demo and normal play), or "".

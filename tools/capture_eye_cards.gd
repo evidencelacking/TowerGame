@@ -6,7 +6,7 @@ extends SceneTree
 
 const BenchMixed := preload("res://tools/bench_mixed.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
-const SAVE := "user://eye_cards.sav"
+static var SAVE: String = UserFiles.path("eye_cards.sav")
 const DAY_TICKS := 2550
 const QUARTER_TICKS := 5 * DAY_TICKS
 const MAX_FRAMES := 600

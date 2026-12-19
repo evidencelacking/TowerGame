@@ -39,6 +39,8 @@ def launch_command(exe, extra):
         args.append(next(it, "") if a == "--scene" else a)
     if demo:  # Godot hands everything after "--" to the game (OS.get_cmdline_user_args).
         args += ["--demo"] if "--" in args else ["--", "--demo"]
+    if dev:  # a dev launch never reads or writes the owner's settings and saves (#708)
+        args += ["--test-user"] if "--" in args else ["--", "--test-user"]
     return [exe, "--path", str(ROOT), *(DEV_ARGS if dev else ["--fullscreen"]), *args]
 
 

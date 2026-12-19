@@ -8,7 +8,7 @@ const BenchMixed := preload("res://tools/bench_mixed.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 const ElevatorView := preload("res://scripts/view/elevator_view.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
-const SAVE := "user://ui684.sav"
+static var SAVE: String = UserFiles.path("ui684.sav")
 const MAX_FRAMES := 3000
 
 var _out: String = "docs/shots/684"

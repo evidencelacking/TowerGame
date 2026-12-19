@@ -5,7 +5,7 @@ extends RefCounted
 ## instead of comparing a fixed keycode. Keys the game reserves (Esc, F10, F11, Enter) cannot be bound.
 ## View only: the sim never sees a key.
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "keys"
 const RESERVED: Array[int] = [KEY_ESCAPE, KEY_F10, KEY_F11, KEY_ENTER, KEY_KP_ENTER, KEY_NONE]
 
