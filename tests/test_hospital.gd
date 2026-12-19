@@ -23,7 +23,7 @@ const PromotionHalf := preload("res://scripts/view/promotion.gd")
 const DAY_TICKS := 2550
 const KINDS: Array[String] = ["emergency_room", "operating_room", "imaging", "patient_ward"]
 ## state_hash of old_tower_hash() taken on main before the hospital existed (office, condo, clinic, medical, assisted).
-const OLD_TOWER_HASH := -485718632530921525  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #582 (the rush report joins the state and logs a message); earlier for #586 (the 20-day calendar).
+const OLD_TOWER_HASH := 882745812714507682  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #582 (the rush report joins the state and logs a message); earlier for #586 (the 20-day calendar). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func _place(t: TowerSim, kind: String, floor_number: int, x: int) -> int:

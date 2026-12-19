@@ -15,6 +15,8 @@ const ClockScript := preload("res://scripts/sim/clock.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 
 const STRATEGIES: Array[String] = ["offices", "condos", "hotels", "mixed"]
+const STAR_OFFICES := 280  ## Offices the star climber builds at most: 14 medical centres serve 20 offices each.
+const STARS := "stars"  ## The star-climbing strategy (#718, tools/star_bot.gd): offices for the people, plus what 4 and 5 stars ask for. Not in STRATEGIES, so tools/balance.py leaves it out.
 const SEED := 42
 const YEARS := 10
 const DAY_TICKS := 2550  ## The sum of the six clock periods.
@@ -43,13 +45,13 @@ const STALL_DAYS := 2 * ClockScript.DAYS_PER_QUARTER * ClockScript.QUARTERS_PER_
 ## affordable (star 3 asks for it); the rest wait for spare funds (SERVICE_COVER) so they do not stop growth.
 const SERVICES: Array = [
 	["security", 1, 2, "", 0],
-	["housekeeping", 1, 2, "hotels mixed", 0],
+	["housekeeping", 1, 2, "hotels mixed stars", 0],
 	["medical", 1, 3, "", 3],
 	["recycling", 1, 3, "", 4],
-	["parking_ramp", 1, 3, "hotels mixed", 0],
-	["parking_space", 2, 3, "hotels mixed", 0],
-	["hotel_suite", 2, 3, "hotels mixed", 0],
-	["metro", 1, 3, "mixed", 0],
+	["parking_ramp", 1, 3, "hotels mixed stars", 0],
+	["parking_space", 2, 3, "hotels mixed stars", 0],
+	["hotel_suite", 2, 3, "hotels mixed stars", 0],
+	["metro", 1, 3, "mixed stars", 0],
 ]
 
 var _t: TowerSim
@@ -213,7 +215,7 @@ func _build_day() -> void:
 
 
 func _needs_service() -> bool:
-	return _strategy == "hotels" or _strategy == "mixed"
+	return _strategy == "hotels" or _strategy == "mixed" or _strategy == STARS
 
 
 ## True when the span overlaps a wing's service bay.
@@ -230,7 +232,7 @@ func _in_bay(x: int, width: int) -> bool:
 ## At 2 stars the hotel strategies build a service shaft with a car in each wing's bay: housekeepers ride nothing else,
 ## so without one no room is ever cleaned and the hotel stops earning.
 func _service_shafts() -> void:
-	if not _needs_service() or _t.unlocked_stars() < 2:
+	if not _needs_service() or _t.unlocked_stars() < (3 if _strategy == STARS else 2):  # the star climber waits: only its suites need cleaning, and they come at 3 stars
 		return
 	var kind := CatalogueScript.IDS.find("service_shaft")
 	while _service_wings < _wings:
@@ -257,12 +259,16 @@ func _next_kind(skip: int, tried: Dictionary) -> String:
 	var stars := _t.unlocked_stars()
 	for row: Array in SERVICES:
 		var kind: String = row[0]
+		if _strategy == STARS and kind == "housekeeping" and stars < 3:
+			continue
 		if tried.has(kind) or int(row[2]) > stars or not (str(row[3]) == "" or str(row[3]).contains(_strategy)):
 			continue
 		var want := int(row[1])
 		if kind == "housekeeping":
 			want = 1 + (int(_counts.get("hotel_single", 0)) + int(_counts.get("hotel_twin", 0))) / ROOMS_PER_STATION
 		var demand := int(row[4])
+		if _strategy == STARS and kind == "parking_space":
+			demand = 5  # the parking demand asks for as many working spaces as offices
 		if demand > 0 and not _t.demands.is_open(demand):
 			continue
 		if int(_counts.get(kind, 0)) < want or demand > 0:
@@ -282,6 +288,13 @@ func _next_kind(skip: int, tried: Dictionary) -> String:
 func _cycle(stars: int) -> Array[String]:
 	match _strategy:
 		"offices":
+			return ["office"] as Array[String]
+		STARS:
+			# Star 4 needs no open demand, and the medical demand stays open past OFFICES_PER_MEDICAL offices per centre
+			# (14 centres: the medical and security cap is 15 together), so the climber stops at STAR_OFFICES and
+			# fills the rest of the tower with hotel rooms and condos (people, not offices).
+			if int(_counts.get("office", 0)) >= STAR_OFFICES:
+				return ["hotel_twin", "hotel_twin", "hotel_twin", "condo"] as Array[String]
 			return ["office"] as Array[String]
 		"condos":
 			return ["condo", "condo", "condo", "condo", "office"] as Array[String]

@@ -9,7 +9,7 @@ const HotelScript := preload("res://scripts/sim/hotel.gd")
 const WARMUP := 400
 const EVENING_AT := 1900  ## Clock ticks into the day: about 17:30, before the 18:00 check-in window opens.
 const TICKS := 1600  ## Through the evening check-in, the night and the check-out morning.
-const PINNED := -3391728983798396305  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #83 (lunch walkers). state_hash after the run below on bench_mixed seed 42. Re-recorded for #452 (the evaluation runs one step a tick). Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
+const PINNED := 7204507462261746238  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #83 (lunch walkers). state_hash after the run below on bench_mixed seed 42. Re-recorded for #452 (the evaluation runs one step a tick). Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func run(check: Callable) -> void:

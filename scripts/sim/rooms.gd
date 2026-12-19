@@ -1495,7 +1495,15 @@ func _stop_beyond(id: int, floor_number: int, dir: int) -> bool:
 ## (NOT_A_STOP), the same floor, or a person already queued (BAD_CALL). Bulldozing a shaft drops
 ## its queues and riders; those people stay in People and #95 decides where they end up.
 func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: int) -> int:
-	if not is_stop(shaft_id, floor_number) or not is_stop(shaft_id, dest_floor):
+	if not _shafts.has(shaft_id):  # one shaft lookup and one off list for both floors (#699)
+		return NOT_A_STOP
+	var shaft: Array = _shafts[shaft_id]
+	var off: Array[int] = shaft[3]
+	if not _in_shaft_span(shaft, floor_number) or not _in_shaft_span(shaft, dest_floor):
+		return NOT_A_STOP
+	if off.has(floor_number) or off.has(dest_floor):
+		return NOT_A_STOP
+	if not _express_ok(shaft_id, floor_number) or not _express_ok(shaft_id, dest_floor):
 		return NOT_A_STOP
 	if floor_number == dest_floor:
 		return BAD_CALL
@@ -1510,7 +1518,7 @@ func join_queue(person_id: int, shaft_id: int, floor_number: int, dest_floor: in
 		_call_count[call_key] = 1
 	var entry: Array = [person_id, shaft_id, floor_number, dest_floor]
 	_queue[person_id] = entry
-	_index_entry(entry)
+	_index_entry(entry, dir)
 	if rush_report != null:
 		rush_report.on_join(person_id, shaft_id)
 	return OK
@@ -1543,8 +1551,8 @@ static func _hall_key(shaft_id: int, floor_number: int, dir: int) -> int:
 
 
 ## Adds a queue entry, the latest arrival, to the hall index.
-func _index_entry(entry: Array) -> void:
-	var key := _hall_key(entry[1], entry[2], CarsScript.dir_to(entry[2], entry[3]))
+func _index_entry(entry: Array, dir: int) -> void:
+	var key := _hall_key(entry[1], entry[2], dir)
 	if not _halls.has(key):
 		_halls[key] = []
 	_halls[key].append(entry)
@@ -1558,7 +1566,7 @@ func _reindex_queue() -> void:
 	_queue_serial = {}
 	_next_serial = 0
 	for entry: Array in _queue.values():
-		_index_entry(entry)
+		_index_entry(entry, CarsScript.dir_to(entry[2], entry[3]))
 
 
 ## The people queued at a shaft's floor going one way (UP or DOWN), in arrival order: the index's own array,
