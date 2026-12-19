@@ -135,11 +135,33 @@ sim (`Rooms.add_car`, by `CARS_BY_STAR`). The builder here gates itself with `To
 
 ## Co-generation plant (#675)
 
-`tools/cogen_balance.gd mixed days=60 [service]`, price $500,000, upkeep $40,000, saves 25% of other running costs (cap $120,000). The bot's mixed tower at 60 days (2,028 people, 3 stars, running costs about $246,000 a quarter):
+`tools/cogen_balance.gd mixed days=60 [service]`, price $500,000, upkeep $10,000 (owner 2026-12-18; was $40,000), saves 25% of other running costs (cap $120,000). The bot's mixed tower at 60 days (2,028 people, 3 stars, running costs about $246,000 a quarter):
 
 | Case | Saving a quarter | Net gain a quarter | Payback |
 |---|---|---|---|
-| No service shaft at the plant (halved from the 2nd missed day) | $26,137 | -$13,862 | never |
-| Service shaft at the plant's floor (one outage fell in the measured year) | $54,400 | $4,400 | 138 quarters |
+| No service shaft at the plant (halved from the 2nd missed day) | $26,137 | $16,137 | about 31 quarters (derived from the old run less the upkeep change, not rerun) |
+| Service shaft at the plant's floor (one outage fell in the measured year) | $54,400 | $34,400 | 18 quarters |
 
-The plant only pays well in a big tower: below about $160,000 of other running costs it saves less than its upkeep. Not run: offices, hotels, 120 days. Unverified, a first value.
+The plant only pays well in a big tower: below about $40,000 of other running costs it saves less than its upkeep. Not run: offices, hotels, 120 days. Unverified, a first value.
+
+## Star climber: 4 and 5 stars (#718)
+
+`tools/star_run.gd` (bot: `tools/star_bot.gd`, strategy `stars` in `tools/balance_play.gd`) plays offices for people, then security,
+parking, suites, medical, recycling and the metro, and answers event cards like a player (VIP at the standard rate). Seed 42,
+Normal, measured, no sim number changed. Not in `tools/balance.py`: it is slow (about 5 minutes a game year late on, on a loaded machine).
+
+| Run | Year 4 | Year 6 | Year 8 | Year 10 | Stars | Last facts |
+|---|---|---|---|---|---|---|
+| A: offices without a cap | 1,254 | 3,370 | 3,508 | 3,508 | 3 (year 3.5) | 2 suites, VIP good, demands open, population short |
+| B: offices stop at 280, then twin hotels and condos | 1,254 | 1,671 | 2,410 | not run | 3 (year 3.5) | 2 suites, VIP good, demands still open at year 8 |
+
+What the runs show (measured unless marked):
+
+- 3 stars at game year 3.5 (faster than the older strategies' year 4 to 9). The VIP visit works: `vip_good` is true in both runs, with 2 suites, a parking ramp and housekeeping.
+- Run A fills the 29-floor, 11-wing box at about 3,500 people (621 offices), with $85M unspent. That is below the 5,000 for 4 stars.
+- 4 stars also needs no open demand. The medical demand opens while offices exceed 20 per medical centre (`demands.gd` OFFICES_PER_MEDICAL), and medical shares a limit of 15 with security (`rooms.cfg` limit_group medical_security), so a tower with security holds at most 14 centres and stays demand-free only up to 280 offices. A tower of more offices keeps star 4 out of reach. Run B keeps to 280 offices and the parking demand (one working space per office, 281 built).
+- Under that cap the other people come from hotel rooms and condos, which hold under half as many people per column as an office (office 6 in 9 columns; twin 2 in 6; condo 3 in 16). Run B grows about 350 a year and has not reached 5,000 by year 8. By floor area (my estimate, unverified), 29 floors of 11 wings hold about 4,000 people under the cap, so 5,000 looks out of reach below floor 30. Higher floors need sky lobbies and an express lift (the scenario bot's spire, `tools/scenario_bot.gd`), which the climber does not build yet.
+- Run B still shows `demands_met` false at year 8 and the cause was not found (unverified: recycling, parking or suite demand). Not chased.
+- 5 stars (10,000 people and a metro) was not reached. The metro is built; the people are the gap.
+
+Stopped here per the brief: 4 and 5 stars need either a tall tower with sky lobbies (more bot work, not a balance change) or a change to the medical cap or the offices-per-centre ratio (a balance change, for the owner). Numbers above are the evidence.
