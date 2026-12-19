@@ -5,7 +5,9 @@ extends CanvasLayer
 ## scope picks what a level button applies to: the dragged selection, the clicked room's floor, its
 ## room type (whole tower) or every rentable room in the tower (that one asks first). A mixed selection
 ## shows a count per level. Condos and rooms without rent levels are skipped by the sim and counted.
-## One instance, found through the "bulk_rent" group. View only: it reads the sim and queues commands.
+## The gamepad picks rooms with the "Pick rooms" button (#629): A on it hands the D-pad and left stick to a cell cursor
+## (pad_capture), A sets one corner of the selection and A again the other (or B stops), and the selection follows the
+## cursor as a drag would. One instance, found through the "bulk_rent" group. View only: it reads the sim and queues commands.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const RentScript := preload("res://scripts/sim/rent.gd")
@@ -33,6 +35,11 @@ var _scope_buttons: Array[Button] = []
 var _level_buttons: Array[Button] = []
 var _dragging: bool = false
 var _drag_from := Vector2i.ZERO  ## (floor, column) where the drag began.
+var pad_picking: bool = false  ## The gamepad's cell cursor has the D-pad (#629).
+var pad_pick_button: Button
+var _pad_corner: Vector2i = Vector2i.ZERO  ## (floor, column) of the first corner A set, while _pad_has_corner.
+var _pad_has_corner: bool = false
+var _pad_mark: Panel
 var _queued_tick: int = -1  ## The tick the last command applies at, until its report is shown.
 
 
@@ -43,7 +50,7 @@ func _init() -> void:
 	panel.visible = false
 	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	panel.offset_top = 48.0
+	panel.offset_top = 84.0  # under the pad hint bar (#629)
 	add_child(panel)
 	var column := VBoxContainer.new()
 	panel.add_child(column)
@@ -61,6 +68,12 @@ func _init() -> void:
 		button.pressed.connect(set_scope.bind(i))
 		scopes.add_child(button)
 		_scope_buttons.append(button)
+	pad_pick_button = Button.new()
+	pad_pick_button.name = "PickRooms"
+	pad_pick_button.text = "Pick rooms (gamepad)"
+	pad_pick_button.focus_mode = Control.FOCUS_NONE
+	pad_pick_button.pressed.connect(pad_start_picking)
+	scopes.add_child(pad_pick_button)
 	summary = Label.new()
 	summary.name = "Summary"
 	column.add_child(summary)
@@ -135,6 +148,8 @@ func open(room: int = -1) -> void:
 func close() -> void:
 	panel.visible = false
 	_dragging = false
+	pad_picking = false
+	_pad_has_corner = false
 	cancel_confirm()
 
 
@@ -288,6 +303,7 @@ func _refresh() -> void:
 
 
 func _process(_delta: float) -> void:
+	_update_pad_mark()
 	if tower != null and _queued_tick != -1 and tower.last_bulk_rent[2] >= _queued_tick:
 		_queued_tick = -1
 		status.text = report()
@@ -341,3 +357,95 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif _dragging and event is InputEventMouseMotion:
 		select_rect(_drag_from, _cell_at(xform * (event as InputEventMouseMotion).position))
+
+
+# ---- gamepad (#629) ----
+
+## True while the cell cursor has the D-pad, A and B (PadNav asks).
+func pad_capture() -> bool:
+	return pad_picking and is_open()
+
+
+## Starts picking: the cursor goes to the middle of what the camera shows.
+func pad_start_picking() -> void:
+	if tower == null or ghost == null:
+		return
+	pad_picking = true
+	_pad_has_corner = false
+	var camera := get_node_or_null("../TowerCamera") as Camera2D
+	if camera != null:
+		var cell := BuildCursor.cell_at_world(camera.position)
+		ghost.build_cursor.set_cell(cell.x, cell.y)
+	status.text = "Move the cursor, then A to set a corner"
+	_refresh()
+
+
+## A D-pad or stick press while picking: the cursor moves a cell (dir.y is down-positive, as on the screen).
+func pad_cursor(dir: Vector2i) -> void:
+	var cursor := ghost.build_cursor
+	cursor.move(-dir.y, dir.x)
+	var camera := get_node_or_null("../TowerCamera") as TowerCamera
+	if camera != null:
+		camera.reveal(cursor.world_rect(false))
+	if _pad_has_corner:
+		select_rect(_pad_corner, Vector2i(cursor.floor_number, cursor.column))
+	_update_pad_mark()
+
+
+## A while picking: the first press sets a corner (and selects the room under it), the second sets the other corner and ends picking.
+func pad_pick() -> void:
+	var cursor := ghost.build_cursor
+	var here := Vector2i(cursor.floor_number, cursor.column)
+	if not _pad_has_corner:
+		_pad_corner = here
+		_pad_has_corner = true
+		select_rect(here, here)
+		status.text = "Move to the opposite corner and press A again"
+	else:
+		select_rect(_pad_corner, here)
+		_pad_has_corner = false
+		pad_picking = false
+		status.text = "%d room%s selected" % [selection.size(), "" if selection.size() == 1 else "s"]
+	_update_pad_mark()
+
+
+## B: stops picking, or backs out of a corner first. True when it did either, so the window stays open.
+func pad_back() -> bool:
+	if not pad_picking:
+		return false
+	if _pad_has_corner:
+		_pad_has_corner = false
+		status.text = "Corner cleared"
+	else:
+		pad_picking = false
+		status.text = ""
+	_update_pad_mark()
+	return true
+
+
+## The frame round the cell cursor (or the rectangle from the first corner to it), in screen space on this layer.
+func _update_pad_mark() -> void:
+	if not pad_capture() or ghost == null:
+		if _pad_mark != null:
+			_pad_mark.visible = false
+		return
+	if _pad_mark == null:
+		_pad_mark = Panel.new()
+		_pad_mark.name = "PadPickMark"
+		_pad_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(1.0, 0.85, 0.3, 0.18)
+		box.set_border_width_all(2)
+		box.border_color = Color(1.0, 0.85, 0.3)
+		_pad_mark.add_theme_stylebox_override("panel", box)
+		add_child(_pad_mark)
+	var cursor := ghost.build_cursor
+	var rect := cursor.world_rect(false)
+	if _pad_has_corner:
+		var corner := Rect2(_pad_corner.y * VC.CELL_W, VC.floor_to_row(_pad_corner.x) * VC.CELL_H, VC.CELL_W, VC.CELL_H)
+		rect = rect.merge(corner)
+	var xform := get_viewport().get_canvas_transform()
+	var screen := xform * rect
+	_pad_mark.position = screen.position
+	_pad_mark.size = screen.size
+	_pad_mark.visible = true
