@@ -157,7 +157,7 @@ static func run(check: Callable) -> void:
 	var medical_bit := 1 << (Demands.MEDICAL - 1)
 	check.call(Demands.compute(4, {"office": 20}, buildable) & medical_bit != 0, "demand: twenty offices and no medical center want one")
 	check.call(Demands.compute(4, {"office": 20, "emergency_room": 1}, buildable) & medical_bit == 0, "demand: an emergency room meets the medical demand")
-	check.call(Demands.compute(4, {"office": 21, "emergency_room": 1}, buildable) & medical_bit != 0, "demand: one emergency room covers twenty offices, not twenty-one")
+	check.call(Demands.compute(4, {"office": 101, "emergency_room": 1}, buildable) & medical_bit != 0, "demand: one emergency room covers a hundred offices, not a hundred and one")
 
 	# Toolbar: the four join Services (a new category would push the tools off the bar), with a tip for each.
 	var cat: Array = []

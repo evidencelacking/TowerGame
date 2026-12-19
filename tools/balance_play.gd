@@ -15,7 +15,7 @@ const ClockScript := preload("res://scripts/sim/clock.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 
 const STRATEGIES: Array[String] = ["offices", "condos", "hotels", "mixed"]
-const STAR_OFFICES := 280  ## Offices the star climber builds at most: 14 medical centres serve 20 offices each.
+const STAR_OFFICES := 1400  ## Offices the star climber builds at most: 14 medical centres serve 100 offices each.
 const STARS := "stars"  ## The star-climbing strategy (#718, tools/star_bot.gd): offices for the people, plus what 4 and 5 stars ask for. Not in STRATEGIES, so tools/balance.py leaves it out.
 const SEED := 42
 const YEARS := 10
