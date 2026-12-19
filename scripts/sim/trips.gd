@@ -12,6 +12,7 @@ const RoomsScript := preload("res://scripts/sim/rooms.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const RoutesScript := preload("res://scripts/sim/routes.gd")
+const CrossingScript := preload("res://scripts/sim/crossing.gd")
 const RushScript := preload("res://scripts/sim/rush.gd")
 
 const WALK_COLUMNS_PER_MINUTE := 20  ## Guess: columns walked in a sim minute.
@@ -45,6 +46,9 @@ var _warm_at: int = 0  ## Next (person, pair) the idle-minute route warm-up look
 var _warm_fresh: bool = true  ## The cache has started over: the warm-up goes round again. Not saved.
 var _warm_to: int = 0  ## Where the warm-up stops: the pairs there were when the cache last started over; 0 until then. Not saved.
 var _searches: int = 0  ## Route searches made so far (cache misses), so the warm-up can keep to its budget per minute. Not saved.
+var weather: Object = null  ## Set by Tower (#712).
+var crossing: CrossingScript = null  ## Set by Tower (#712): prices the street and counts the crossings. Without it a trip between the towers goes by a bridge or not at all.
+var raining: bool = false  ## Set each tick from the weather (#712): a street walk takes twice as long in the rain. Not saved.
 var _ahead: PackedInt32Array = PackedInt32Array()  ## The people whose trip was requested at this minute: they start at the next one. Not saved.
 var _ahead_known: bool = false  ## _ahead has been read this minute.
 var blocked_transfers: int = 0  ## People this step whose trip needed a second transfer; Tower logs it and clears it. Not saved.
@@ -133,6 +137,8 @@ static func route_minutes(legs: Array) -> int:
 			minutes += STAIRS_MINUTES
 		elif leg["kind"] == RoutesScript.ESCALATOR:
 			minutes += ESCALATOR_MINUTES
+		elif leg["kind"] == RoutesScript.STREET:
+			minutes += CrossingScript.street_minutes((leg["to_x"] as int) - (leg["from_x"] as int))  # the walk across the gap and the fixed outdoor cost (#712)
 	minutes += (columns + WALK_COLUMNS_PER_MINUTE - 1) / WALK_COLUMNS_PER_MINUTE
 	return maxi(1, minutes)
 
@@ -157,7 +163,8 @@ static func _stretch_end(legs: Array, first: int) -> int:
 
 
 ## route_minutes of the legs from `first` up to `end`, without making the array of them.
-static func _stretch_minutes(legs: Array, first: int, end: int) -> int:
+## A street walk (#712) counts its minutes, twice over in the rain.
+func _stretch_minutes(legs: Array, first: int, end: int) -> int:
 	var columns := 0
 	var minutes := 0
 	for n in range(first, end):
@@ -169,6 +176,8 @@ static func _stretch_minutes(legs: Array, first: int, end: int) -> int:
 			minutes += STAIRS_MINUTES
 		elif kind == RoutesScript.ESCALATOR:
 			minutes += ESCALATOR_MINUTES
+		elif kind == RoutesScript.STREET:
+			minutes += CrossingScript.street_minutes((leg["to_x"] as int) - (leg["from_x"] as int)) * (2 if raining else 1)
 	minutes += (columns + WALK_COLUMNS_PER_MINUTE - 1) / WALK_COLUMNS_PER_MINUTE
 	return maxi(1, minutes)
 
@@ -188,6 +197,7 @@ func tick(clock: Object, floors: FloorsScript, rooms: RoomsScript, grid: GridScr
 	_ahead = []
 	_ahead_known = false
 	var period: int = clock.period()
+	raining = weather != null and weather.is_raining(clock)
 	var passenger_shafts: int = rooms.passenger_shaft_count() if RushScript.is_rush(period) else 0
 	var crowd: Dictionary = rooms.queue_lengths() if passenger_shafts >= RushScript.MIN_PASSENGER_SHAFTS else {}  # person id -> hall queue length (#191)
 	var counting: bool = rush_report != null and rush_report.is_active()  # the rush report card (#582) counts who gives up
@@ -321,8 +331,10 @@ func _start(i: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, 
 		return
 	people.start_trip(i, 1)  # sets the start room; the first stretch is set below
 	_routes[people.id_at(i)] = legs
+	if crossing != null and floors.lobby_spans().size() >= 2:
+		_note_crossing(i, legs, floors, people)
 	if _first_minutes >= 0:  # a walking first stretch: its minutes were worked out with the route
-		people.set_segment(i, 0, _first_minutes)
+		people.set_segment(i, 0, _stretch_minutes(legs, 0, _stretch_end(legs, 0)) if raining else _first_minutes)
 	else:
 		_enter_leg(i, 0, legs, rooms, people)
 
@@ -334,11 +346,30 @@ func _find_legs(i: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 
 ## The route from `from_room` to `goal_room` (either may be NONE: outside), or null when there is none.
 func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, entry: Array[int], from_room: int, goal_room: int) -> Variant:
-	# A route depends on the two ends, the tower (floors and layout: the cache's key) and which cars are waiting, and on
-	# the cars only through the stops the search looked at (Routes.find's reads_out). So a route found once is the route
-	# again for any later query between the same ends while the tower is unchanged and those stops are as they were:
-	# people leaving one room for the same goal, and the same trip on another day, share one search. Callers only read
-	# the legs, so the cached array is handed out as it is.
+	_know_layout(floors, rooms, grid)
+	var pair := -1 - (from_room + 2) * 4194304 - (goal_room + 2)  # below zero: no route key is, so it shares _epoch with them
+	if _epoch.has(pair):  # the same two rooms again while nothing changed: the route as it was, without finding the ends
+		var same: Array = _epoch[pair]
+		if same[2] == RoutesScript.TOO_MANY_TRANSFERS:
+			blocked_transfers += 1
+		_first_minutes = same[3]
+		return same[1]
+	var near := entry_near(floors, grid, entry, from_room, goal_room)
+	var from := _spot(from_room, grid, near)
+	var to: Array[int] = near
+	if goal_room != PeopleScript.NONE:
+		to = grid.run_of(goal_room)
+		if not to.is_empty() and rooms.kind_of(goal_room) == THEATRE_KIND:
+			to[0] = grid.lot.above(to[0])  # the audience enters at the theatre's top floor (#557)
+	if to.is_empty():
+		return null
+	if crossing != null and from_room != PeopleScript.NONE and goal_room != PeopleScript.NONE and floors.lobby_spans().size() >= 2 and floors.building_of(from[1]) != floors.building_of(to[1]):
+		return _find_across(floors, rooms, grid, from, to)  # between the two towers (#712): never keyed by room pair
+	return _cached_find(floors, rooms, grid, from, to, pair)
+
+
+## The route cache is for this tower and these waiting cars (see _cached_find): once a step, not once a route.
+func _know_layout(floors: FloorsScript, rooms: RoomsScript, grid: GridScript) -> void:
 	if not _layout_known:  # the tower changes only between steps: once a step, not once a route
 		var layout: Array[int] = [floors.get_instance_id(), floors.revision, rooms.layout_revision, grid.get_instance_id(), rooms.get_instance_id()]
 		if layout != _cache_key:
@@ -356,26 +387,59 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 			for key: int in waiting:
 				_memo_waiting_set[key] = true
 		_waiting_known = true
-	var pair := -1 - (from_room + 2) * 4194304 - (goal_room + 2)  # below zero: no route key is, so it shares _epoch with them
-	if _epoch.has(pair):  # the same two rooms again while nothing changed: the route as it was, without finding the ends
-		var same: Array = _epoch[pair]
-		if same[2] == RoutesScript.TOO_MANY_TRANSFERS:
-			blocked_transfers += 1
-		_first_minutes = same[3]
-		return same[1]
-	var near := entry_near(floors, grid, entry, from_room, goal_room)
-	var from := _spot(from_room, grid, near)
-	var to: Array[int] = near
-	if goal_room != PeopleScript.NONE:
-		to = grid.run_of(goal_room)
-		if not to.is_empty() and rooms.kind_of(goal_room) == THEATRE_KIND:
-			to[0] = grid.lot.above(to[0])  # the audience enters at the theatre's top floor (#557)
-	if to.is_empty():
+
+
+## A trip between the two towers (#712): over a sky bridge when one stands and is no dearer than the street (Crossing),
+## else out by the ground lobby, across the gap on foot (a STREET leg) and in by the other. The bridge route is the router's
+## own; where it finds none (the bridge was taken down, or nothing links the floors) the trip goes by the street.
+func _find_across(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, from: Array[int], to: Array[int]) -> Variant:
+	if crossing.prefers_bridge(floors, from[0], to[0]):
+		var over: Variant = _cached_find(floors, rooms, grid, from, to)
+		if over != null:
+			return over
+	var spans := floors.lobby_spans()
+	var from_building := floors.building_of(from[1])
+	var door_out: int = (spans[0][1] if from_building == 0 else spans[1][0]) as int  # each building's lobby edge that faces the gap
+	var door_in: int = (spans[1][0] if from_building == 0 else spans[0][1]) as int
+	var out: Variant = _cached_find(floors, rooms, grid, from, [GROUND_FLOOR, door_out] as Array[int])
+	var back: Variant = _cached_find(floors, rooms, grid, [GROUND_FLOOR, door_in] as Array[int], to)
+	if out == null or back == null:
 		return null
+	var legs: Array = (out as Array).duplicate()
+	legs.append({"kind": RoutesScript.STREET, "floor": GROUND_FLOOR, "from_x": door_out, "to_x": door_in, "to_floor": GROUND_FLOOR})
+	legs.append_array(back as Array)
+	_first_minutes = -1 if legs[0]["kind"] == RoutesScript.ELEVATOR else route_minutes(segment(legs, 0))
+	return legs
+
+
+## Counts a trip that crosses between the towers, by the street or over a bridge, and charges the street's fixed stress (#712).
+func _note_crossing(i: int, legs: Array, floors: FloorsScript, people: PeopleScript) -> void:
+	var gap := floors.gap_range()
+	var entered := 0
+	for leg: Dictionary in legs:
+		if leg["kind"] == RoutesScript.STREET:
+			entered = floors.building_of(leg["to_x"] as int)
+			crossing.note(people.id_at(i), CrossingScript.MODE_STREET, 0, entered)
+			people.add_stress(i, CrossingScript.STREET_STRESS + (CrossingScript.STREET_STRESS if raining else 0))
+			return
+		if leg["kind"] == RoutesScript.WALK and floors.has_bridge_at(leg["floor"] as int, gap[0]) and mini(leg["from_x"] as int, leg["to_x"] as int) <= gap[0] and maxi(leg["from_x"] as int, leg["to_x"] as int) >= gap[1]:
+			crossing.note(people.id_at(i), CrossingScript.MODE_BRIDGE, leg["floor"] as int, floors.building_of(leg["to_x"] as int))
+			return
+
+
+## The router's answer for two spots, cached (see below); sets _first_minutes.
+func _cached_find(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, from: Array[int], to: Array[int], pair: int = 0) -> Variant:
+	_know_layout(floors, rooms, grid)
+	# A route depends on the two ends, the tower (floors and layout: the cache's key) and which cars are waiting, and on
+	# the cars only through the stops the search looked at (Routes.find's reads_out). So a route found once is the route
+	# again for any later query between the same ends while the tower is unchanged and those stops are as they were:
+	# people leaving one room for the same goal, and the same trip on another day, share one search. Callers only read
+	# the legs, so the cached array is handed out as it is.
 	var key := (((from[0] + 16) * 1024 + from[1]) * 256 + to[0] + 16) * 1024 + to[1]  # unique on every lot (#621): floors B10 to 130, columns below 1024
 	if _epoch.has(key):
 		var again: Array = _epoch[key]
-		_epoch[pair] = again
+		if pair != 0:
+			_epoch[pair] = again
 		if again[2] == RoutesScript.TOO_MANY_TRANSFERS:
 			blocked_transfers += 1
 		_first_minutes = again[3]
@@ -386,7 +450,8 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 		for held: Array in variants:
 			if _reads_hold(held[0] as PackedInt32Array) or _reads_hold_lenient(held):
 				_epoch[key] = held
-				_epoch[pair] = held
+				if pair != 0:
+					_epoch[pair] = held
 				if held[2] == RoutesScript.TOO_MANY_TRANSFERS:
 					blocked_transfers += 1
 				_first_minutes = held[3]
@@ -430,7 +495,8 @@ func _find_between(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, e
 	var made: Array = [unique, found, route["reason"], first, rides, unique_bounds, route.get("cost", 0)]
 	variants.append(made)
 	_epoch[key] = made
-	_epoch[pair] = made
+	if pair != 0:
+		_epoch[pair] = made
 	_cache[key] = variants
 	_first_minutes = first
 	return found
