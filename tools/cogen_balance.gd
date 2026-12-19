@@ -1,18 +1,18 @@
 extends SceneTree
 ## Payback of the basement co-generation plant (#675): builds each strategy's tower with money no object, then plays one
 ## year twice from the same save, once as it stands and once with the plant added on B2 (its floor filled for free, so
-## the plant's own $1,500,000 is the whole price). Prints per strategy:
+## the plant's own $500,000 is the whole price). Prints per strategy:
 ##   `ROW|strategy|build days|people|stars|running costs a quarter|saving a quarter|net gain a quarter|payback quarters`
-##   --script res://tools/cogen_balance.gd -- [strategy ...] [days=60,120]
+##   --script res://tools/cogen_balance.gd -- [strategy ...] [days=60,120] [service]  (service: also a service shaft to the plant, so it is visited every day; without it the plant is unserviced)
 ## Run under `timeout`; each build takes minutes. Measures only; nothing here is enforced. Also see docs/balance.md.
 
 const Play := preload("res://tools/balance_play.gd")
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
-const COST := 1500000
+const COST := 500000
 
 
-func _year(save: Dictionary, with_plant: bool) -> Dictionary:
+func _year(save: Dictionary, with_plant: bool, service: bool = false) -> Dictionary:
 	var t: TowerSim = TowerSim.new(0)
 	if not t.load_state(save):
 		return {}
@@ -25,6 +25,10 @@ func _year(save: Dictionary, with_plant: bool) -> Dictionary:
 			var before: int = t.ledger.balance
 			reason = t.rooms.place_room(t.grid, t.floors, t.ledger, 0, CatalogueScript.IDS.find("cogen_plant"), f, 100)
 			if reason == 0:
+				if service:  # a service shaft stopping at the plant's floor: the daily maintenance visit (it costs money too)
+					var shaft := t.rooms.place_shaft(t.grid, t.floors, t.ledger, 0, CatalogueScript.IDS.find("service_shaft"), f, -1, 380)
+					if shaft != 0:
+						print("FAILED|service shaft refused %d" % shaft)
 				spent = before - t.ledger.balance
 				break
 		if reason != 0:
@@ -44,11 +48,14 @@ func _year(save: Dictionary, with_plant: bool) -> Dictionary:
 func _init() -> void:
 	var days: Array[int] = [60, 120]
 	var names: Array[String] = []
+	var service := false
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("days="):
 			days.clear()
 			for d: String in a.substr(5).split(","):
 				days.append(int(d))
+		elif a == "service":
+			service = true
 		elif Play.STRATEGIES.has(a):
 			names.append(a)
 	if names.is_empty():
@@ -57,7 +64,7 @@ func _init() -> void:
 		for d in days:
 			var built: Dictionary = Play.build_save(strategy, d)
 			var plain := _year(built["save"], false)
-			var plant := _year(built["save"], true)
+			var plant := _year(built["save"], true, service)
 			if plain.is_empty() or plant.is_empty():
 				print("FAILED|%s %d" % [strategy, d])
 				continue
