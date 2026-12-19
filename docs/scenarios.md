@@ -1,7 +1,7 @@
 # Scenarios (#583)
 
 A scenario is a row in `scripts/sim/scenario_table.gd`: a start (empty, or the prebuilt Rescue tower), starting
-funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. A scenario on Hard reads its own money row, `Difficulty.SCENARIO_HARD` (funds 100%, rent 95%, building cost 100%; `Difficulty.value_in`, decided by the tower's saved scenario id, so it survives a save): a mild penalty, never a poor start. Hard's event chance, event cost and mood still apply. Easy reads its own row too, `Difficulty.SCENARIO_EASY` (#701): starting funds stay Normal's (150% bought Hotel boom's whole build at once and won on day 15), while Easy's rent (120%), building cost (80%), events, mood and the 150% deadline still apply. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
+funds, a goal, a deadline in quarters (4 quarters of 5 days make a year), and optional limits. Scenarios play on the difficulty the player chose (#690): the deadline is the row's quarters times the deadline percent (Easy 150, Normal 100, Hard 100, Custom 50 to 200), rounded to the nearest quarter, at least 1, and starting funds scale with the funds knob. A scenario on Hard reads its own money row, `Difficulty.SCENARIO_HARD` (funds 100%, rent 95%, building cost 100%; `Difficulty.value_in`, decided by the tower's saved scenario id, so it survives a save): a mild penalty, never a poor start. Hard's event chance, event cost and mood still apply. Easy reads its own row too, `Difficulty.SCENARIO_EASY` (#701): funds, rent and building cost are all Normal's (Easy's 150% funds and 80% building cost won Hotel boom on day 15), while Easy's events, mood and the 150% deadline still apply. Rescue's -$300,000 is part of its saved tower and is never scaled; its fail line stays -$1,000,000. A Custom tower is never judged (see Difficulty.counts_for_scenarios), so Custom's deadline only shows on the card and banner. The running state lives
 in `scripts/sim/scenario.gd` and is saved with the tower (save version 68, older saves load as "no scenario").
 
 Play one: start menu, Scenarios, Start. A banner under the news ticker shows the goal and the time left. A win card
@@ -92,14 +92,14 @@ Every scenario keeps a winner on both seeds, and Hard now differs from Normal in
 
 The Skyline "stall at floor 29" was the bot, not the game: the condos, hotels and mixed strategies never reach 3 stars, and only the spire (built once at 3 stars) goes past floor 29. With Hard's old 120% building cost the offices strategy reached 3 stars but its fixed $1,500,000 spire threshold left the upper lift refused for lack of funds after the express lift, floors and lobby were paid, and the spire was never retried. The threshold now scales with the build percent.
 
-## Easy keeps Normal funds in a scenario (#701), scripted builder, seeds 42 and 7
+## Easy plays Normal's money in a scenario (#701), scripted builder, seeds 42 and 7
 
-`Difficulty.SCENARIO_EASY` sets starting funds to Normal's ($2,000,000) in a scenario; Easy's rent, building cost, events, mood and 150% deadline are unchanged. Run: `tools/scenario_run.gd -- difficulty=easy seed=N scenario=ID`. Winning strategies only; both seeds won every row listed, and Easy still wins sooner than Normal.
+`Difficulty.SCENARIO_EASY` sets funds, rent and building cost to Normal's (100, 100, 100) in a scenario; Easy keeps its gentler events (chance and cost), faster mood and 150% deadline. Free play on Easy is unchanged (150% funds, 120% rent, 80% building). Run: `tools/scenario_run.gd -- difficulty=easy seed=N scenario=ID`. Winning strategies only; both seeds won every row listed.
 
-| Scenario | Normal (day) | Easy before #701 | Easy now (day, seed 42 / 7) |
-|---|---|---|---|
-| Hotel boom | boom 80 | boom 15 | boom 15 / 15 |
-| Rescue | offices, condos, mixed 29 | 21 to 22 | offices 21 / 21, mixed 21 / 21 |
-| Skyline | offices 75 / 70 | offices 40, condos 35, mixed 55 | offices 50 / 50, condos 40 / 45 |
+| Scenario | Normal (day) | Easy before #701 | Easy with funds only | Easy now (day, seed 42 / 7) |
+|---|---|---|---|---|
+| Hotel boom | boom 80 | boom 15 | boom 15 | boom 80 / 80 |
+| Rescue | offices, condos, mixed 29 | 21 to 22 | 21 | offices, condos, mixed 29 / 29 |
+| Skyline | offices 75 / 70 | offices 40, condos 35, mixed 55 | offices 50, condos 40 | offices 75 / 70 |
 
-Finding: Hotel boom is still won on day 15. Funds were not the only cause: at Normal funds Easy's 80% building cost and 120% rent still pay for the whole 60-room build in the first weeks (the run ends with about $1.2M). Left as is, since the rule asked for Normal funds and Easy is still far ahead of Normal; the next lever would be Easy's building cost or a scenario-only rent row.
+Finding: with Normal money Easy wins on the same days as Normal, not sooner; Easy's remaining help is the longer deadline (more slack on a slower build), gentler events and faster mood, which the scripted builder (a winning line, not a struggling player) does not need. Hotel boom is no longer won early.
