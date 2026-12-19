@@ -91,7 +91,7 @@ static func _messages(check: Callable) -> void:
 
 
 static func _silent(check: Callable) -> void:
-	check.call(Catalog.load_streams(["Z:/no/such/folder", "user://no_such_sounds"]).is_empty(), "missing folders load nothing, without an error")
+	check.call(Catalog.load_streams(["Z:/no/such/folder", UserFiles.path("no_such_sounds")]).is_empty(), "missing folders load nothing, without an error")
 	var local_at := -1
 	var committed_at := -1
 	var dirs := Catalog.search_dirs()

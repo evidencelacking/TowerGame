@@ -7,7 +7,7 @@ extends SceneTree
 const VC := preload("res://scripts/view/view_consts.gd")
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
-const TMP_SAVE := "user://layout_capture.sav"
+static var TMP_SAVE: String = UserFiles.path("layout_capture.sav")
 
 var _out: String = "docs/shots/683"
 var _main: Node = null

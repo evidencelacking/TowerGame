@@ -6,7 +6,7 @@ const DS := preload("res://scripts/view/display_settings.gd")
 const SoundSettingsScript := preload("res://scripts/view/sound/sound_settings.gd")
 const LedgerScript := preload("res://scripts/sim/ledger.gd")
 const TowerScript := preload("res://scripts/sim/tower.gd")
-const TEST_PATH := "user://test_settings_248.cfg"
+static var TEST_PATH: String = UserFiles.path("test_settings_248.cfg")
 
 
 ## Writes every setting into one ConfigFile, saves it to a file and loads it back.
@@ -91,7 +91,7 @@ static func run(check: Callable) -> void:
 	legacy.free()
 
 	# Bad files: defaults, never an error.
-	check.call(ConfigFile.new().load("user://no_such_settings_248.cfg") != OK, "a missing file fails to load, so the loaders keep defaults")
+	check.call(ConfigFile.new().load(UserFiles.path("no_such_settings_248.cfg")) != OK, "a missing file fails to load, so the loaders keep defaults")
 	var empty := _write_text("")
 	check.call(empty != null and not empty.has_section("keys"), "an empty file loads with nothing in it")
 	var missing: ConfigFile = empty if empty != null else ConfigFile.new()

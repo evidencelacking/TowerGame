@@ -12,7 +12,7 @@ const DL := preload("res://scripts/view/disruption_look.gd")
 const DisruptionLook := DL
 const HeatLook := preload("res://scripts/view/heat_look.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
-const SAVE := "user://eye_check.sav"
+static var SAVE: String = UserFiles.path("eye_check.sav")
 const MAX_FRAMES := 6000  ## A run needing more than this is hung: quit with an error.
 const WARM_TICKS := 150  ## About 9:00 on the first weekday: the morning rush is queueing at the lifts.
 

@@ -2,7 +2,7 @@ class_name SoundSettings
 extends RefCounted
 ## Sound options (#247), kept in user://settings.cfg with the other view settings. Volumes are 0 to 100.
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "sound"
 const DEFAULT_VOLUME := 70
 

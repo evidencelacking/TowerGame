@@ -3,7 +3,7 @@ extends RefCounted
 ## The Cheats setting (#39): off by default, saved in user://settings.cfg (section "game", key "cheats") like the other
 ## settings. While it is off the Cheats panel cannot open and no cheat command is sent. View only: the sim never reads it.
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "game"
 const KEY := "cheats"
 

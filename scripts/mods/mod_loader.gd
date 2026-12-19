@@ -17,7 +17,7 @@ const Data := preload("res://scripts/sim/catalogue_data.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
 
-const ROOT := "user://mods"
+static var ROOT: String = UserFiles.path("mods")
 const COST_MAX := 100000000
 const WIDTH_MAX := 64
 const NAME_MAX := 32

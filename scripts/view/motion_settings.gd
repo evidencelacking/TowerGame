@@ -5,7 +5,7 @@ extends RefCounted
 ## glows, screen-wide flashes and blinking lights go steady, the parade shows a still banner, the fly-past hangs still.
 ## Notices and the message log are untouched, so they still say what happened. The camera never moves by itself in an event.
 
-const DEFAULT_PATH := "user://settings.cfg"
+static var DEFAULT_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "accessibility"
 const KEY := "reduce_motion"
 const MAX_CHANGES_PER_SECOND := 3  ## No effect may change brightness more often than this while the option is on.

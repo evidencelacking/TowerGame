@@ -90,7 +90,7 @@ static func run(check: Callable) -> void:
 		check.call(["A", "B", "C"].has(s["label"]), "colour vision: the grade legend names the letters")
 
 	# Saving: the setting round-trips through a config file and clamps a bad value.
-	var path := "user://test_colour_vision.cfg"
+	var path := UserFiles.path("test_colour_vision.cfg")
 	var config := ConfigFile.new()
 	config.set_value(CV.SECTION, CV.KEY, CV.MONOCHROME)
 	config.save(path)

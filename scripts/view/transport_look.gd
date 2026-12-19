@@ -17,7 +17,7 @@ const DOOR_H: int = 18
 const PIPS: int = 4  ## Lamps in a door's indicator.
 const ARRIVED_SLACK: float = 0.15  ## A car this close to a floor level counts as there.
 const RIDERS_SHOWN: int = 5
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "display"
 const KEY_SEE_THROUGH := "elevators_see_through"
 

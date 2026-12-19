@@ -4,7 +4,7 @@ extends RefCounted
 ## "large_touch"). View only. While it is on, every button gets a taller minimum size so a finger can hit it; turning
 ## it off puts each button back as it was.
 
-const DEFAULT_PATH := "user://settings.cfg"
+static var DEFAULT_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "accessibility"
 const KEY := "large_touch"
 const LARGE_HEIGHT := 48.0  ## Minimum button height in pixels while the option is on.

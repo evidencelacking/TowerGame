@@ -5,7 +5,7 @@ extends RefCounted
 ## user://settings.cfg with the other display settings; its key is the KeyBindings action "transport_glass" (U), never in the tower or a save. A settings window can
 ## show it with `on` and set_on().
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "display"
 const KEY := "transport_see_through"
 

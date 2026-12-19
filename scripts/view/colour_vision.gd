@@ -5,7 +5,7 @@ extends RefCounted
 ## overlay leans on red against green. Saved in user://settings.cfg (section "view", key "colour_vision").
 ## View only: the sim never reads it. Letters and symbols on overlay cells do not depend on the mode (heat_look.gd).
 
-const SETTINGS_PATH := "user://settings.cfg"
+static var SETTINGS_PATH: String = UserFiles.path("settings.cfg")
 const SECTION := "view"
 const KEY := "colour_vision"
 

@@ -9,7 +9,7 @@ const VC := preload("res://scripts/view/view_consts.gd")
 const TowerSim := preload("res://scripts/sim/tower.gd")
 const Catalogue := preload("res://scripts/sim/room_catalogue.gd")
 const Finance := preload("res://scripts/sim/finance.gd")
-const TMP_SAVE := "user://desk_capture.sav"
+static var TMP_SAVE: String = UserFiles.path("desk_capture.sav")
 const SHOTS: Array = [
 	["next", TowerDesk.Tab.NEXT, false, "Row1"],
 	["milestones", TowerDesk.Tab.MILESTONES, false, "GoalBlock"],
