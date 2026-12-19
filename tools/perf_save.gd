@@ -443,6 +443,20 @@ func _real_layout_changes(t: Tower, r: TowerRenderer) -> void:
 	print("  real layout change, whole _process: bulldoze %.2f ms (worst %.2f), build %.2f ms (worst %.2f)" % [dozer_total / ROUNDS, worst_dozer, build_total / ROUNDS, worst_build])
 
 
+var _worst_total: Array[int] = [0, 0, 0, 0, 0]
+var _worst_info: Array[String] = ["", "", "", "", ""]
+
+
+## The labels of a tick that cost the most, as text.
+func _top_labels(us: Dictionary) -> String:
+	var keys := us.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return us[a] > us[b])
+	var out := ""
+	for n in mini(5, keys.size()):
+		out += "%s %.1f, " % [keys[n], us[keys[n]] / 1000.0]
+	return out
+
+
 ## Adds the time since the last mark to label's total, worst and this tick's figure, then restarts the clock.
 ## The label "" only restarts the clock (SimSplit.step calls it first).
 func _mark(label: String) -> void:
@@ -481,6 +495,19 @@ func _sim_day(t: Tower, ticks: int) -> void:
 		hour_us[hour] += total
 		hour_n[hour] += 1
 		hour_max[hour] = maxi(hour_max[hour], total)
+		if total > _worst_total[0]:  # the five worst ticks with their systems, so a spike can be traced (#699)
+			_worst_total[0] = total
+			_worst_info[0] = "%02d:%02d  %.1f ms: %s" % [hour, t.clock.minute(), total / 1000.0, _top_labels(_tick_us)]
+			var lo := 0
+			for w in 5:
+				if _worst_total[w] < _worst_total[lo]:
+					lo = w
+			var tmp: int = _worst_total[0]
+			_worst_total[0] = _worst_total[lo]
+			_worst_total[lo] = tmp
+			var tmp_info: String = _worst_info[0]
+			_worst_info[0] = _worst_info[lo]
+			_worst_info[lo] = tmp_info
 		if hour < NIGHT_HOURS:
 			night_n += 1
 			for k: String in _tick_us:
@@ -489,6 +516,9 @@ func _sim_day(t: Tower, ticks: int) -> void:
 			rush_n += 1
 			for k: String in _tick_us:
 				rush_us[k] = int(rush_us.get(k, 0)) + int(_tick_us[k])
+	for w in 5:
+		if _worst_total[w] > 0:
+			print("WORST tick %s" % _worst_info[w])
 	var sum := 0
 	for v in totals:
 		sum += v
