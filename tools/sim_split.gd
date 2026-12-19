@@ -21,6 +21,7 @@ const DataCentreScript := preload("res://scripts/sim/data_centre.gd")
 const CogenScript := preload("res://scripts/sim/cogen.gd")
 const ParkingEvScript := preload("res://scripts/sim/parking_ev.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
+const AgeingScript := preload("res://scripts/sim/ageing.gd")
 
 
 static func step(t: Tower, mark: Callable) -> void:
@@ -29,6 +30,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	t._apply_due_commands()
 	mark.call("commands")
 	t.clock.advance()
+	t.people.today = AgeingScript.day_of(t.clock)
 	t.rush_report.tick(t.clock, t.tick)
 	mark.call("clock")
 	t.tenant_requests.extra_open = t.story_arcs.ask_open_count()

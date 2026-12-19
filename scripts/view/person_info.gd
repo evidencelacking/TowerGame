@@ -37,14 +37,13 @@ static func describe(tower: Object, i: int) -> Dictionary:
 		here = people.trip_from(i)
 	var id := people.id_at(i)
 	var band := people.stress_band(i)
-	var seed_value: int = tower.names.name_seed
 	var kind: String = tower.rooms.kind_of(people.work_of(i)) if people.work_of(i) != PeopleScript.NONE else tower.rooms.kind_of(people.home_of(i))
-	var age: int = tower.life.age_band(seed_value, id)
-	var title: String = tower.life.title_for(seed_value, id, kind)
+	var age: int = tower.life.age_band_of(tower, id)
+	var title: String = tower.life.title_for(tower, id, kind)
 	var partner: int = tower.life.partner_of(id)
 	return {
 		"mood": people.mood_of(i), "mood_reasons": tower.mood_factors(i),
-		"partner": tower.names.name_of(partner) if partner != -1 else "", "age": age, "age_name": NamesScript.BAND_NAMES[age], "title": title,
+		"partner": tower.names.name_of(partner) if partner != -1 else "", "age": age, "age_years": tower.life.age_of(tower, id), "age_name": NamesScript.BAND_NAMES[age], "title": title,
 		"id": id, "name": tower.names.name_of(id), "renamed": tower.names.is_renamed(id),
 		"from": room_label(tower, here), "to": room_label(tower, people.goal_room(i)),
 		"stress": people.stress_of(i), "band": band, "band_name": BAND_NAMES[band],

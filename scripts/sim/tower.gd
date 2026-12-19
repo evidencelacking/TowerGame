@@ -55,6 +55,7 @@ const ChildCareScript := preload("res://scripts/sim/child_care.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
 const LifeScript := preload("res://scripts/sim/life.gd")
+const AgeingScript := preload("res://scripts/sim/ageing.gd")
 const SolarScript := preload("res://scripts/sim/solar.gd")
 const CogenScript := preload("res://scripts/sim/cogen.gd")
 const RecordsScript := preload("res://scripts/sim/records.gd")
@@ -128,7 +129,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 81  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 82  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -310,6 +311,9 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	mood.parcels = parcels
 	parcels.grades = grades
 	people.noter = rooms.note_changed
+	people.names = names  # arrival ages come from the name seed (#713)
+	people.on_arrived = life.on_arrived
+	people.on_gone = life.on_gone
 	events.kinds = [fire.kind(), threat.kind(), vip.kind(), pipe.kind(), stall.kind(), festival.kind(), parade.kind(), fourth.kind()] as Array[Dictionary]  # the VIP, pipe, stall and festival cards are manual: never rolled, so they shift no draw
 	sandbox = sandbox_on
 	set_difficulty(preset, custom_values)
@@ -867,6 +871,7 @@ func _note_refusal(code: int, detail: int) -> bool:
 ## Per-tick systems, in a fixed order: the clock first, then (later) the grid and the rest.
 func _run_systems() -> void:
 	clock.advance()
+	people.today = AgeingScript.day_of(clock)  # ages and birth days count from it (#713)
 	rush_report.tick(clock, tick)
 	tenant_requests.extra_open = story_arcs.ask_open_count()
 	tenant_requests.tick(clock, stars, rooms, grid, hotel, people, demands, events, ledger, messages, tick)
@@ -1408,6 +1413,7 @@ func load_state(data: Dictionary) -> bool:
 	rooms.load_ints(rooms_ints)
 	messages.load_ints(messages_ints)
 	people.load_ints(people_ints)
+	people.today = AgeingScript.day_of(clock)
 	grades.load_ints(grades_ints)
 	evaluation.load_ints(evaluation_ints)
 	names.load_ints(names_ints)
