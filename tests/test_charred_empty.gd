@@ -78,11 +78,8 @@ static func run(check: Callable) -> void:
 	s.life.retire_per_100000 = 100000
 	s.life.retire_stay_percent = 100
 	var office := _room(s, "office")
-	var guard := 0
-	while Names.age_band(s.names.name_seed, s.people.next_id()) != Names.BAND_SENIOR and guard < 64:
-		s.people.skip_id()
-		guard += 1
-	s.people.add_person(People.NONE, office, s.rng)
+	var worker := s.people.add_person(People.NONE, office, s.rng)
+	s.people.set_birth(s.people.index_of(worker), s.people.today - 400)  # 80 life years: old enough to retire (#713)
 	s.life.retire(s)
 	check.call(s.people.homes_in(home) == 0, "a retiree does not stay on in a charred assisted-living room")
 
