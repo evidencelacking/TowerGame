@@ -21,6 +21,7 @@ var _seen_version: int = -1  ## The renderer's figures_version the picks were ma
 func bind(tower_value: Tower, renderer_value: TowerRenderer) -> void:
 	tower = tower_value
 	renderer = renderer_value
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # baked bubbles stay as sharp as the rects they replaced
 
 
 ## The icons shown now: [{"id", "icon", "at"}].

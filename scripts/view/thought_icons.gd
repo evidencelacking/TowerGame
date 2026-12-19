@@ -129,16 +129,18 @@ static func head_of(figure: Dictionary) -> Vector2i:
 	return Vector2i(roundi(column * VC.CELL_W) + VC.CELL_W / 2, roundi((row + 1.0) * VC.CELL_H) - 3 - VC.FIGURE_H)
 
 
-## Draws one bubble whose tail tip is at `tip` (native pixels).
-static func draw_icon(canvas: CanvasItem, icon: int, tip: Vector2i) -> void:
-	if not PICTURES.has(icon):
-		return
-	var top := tip.y - HEAD_GAP - TAIL - BUBBLE
-	var left := tip.x - BUBBLE / 2
-	canvas.draw_rect(Rect2i(left + 1, top, BUBBLE - 2, BUBBLE), BORDER)  # a rounded box: edges, then corners
-	canvas.draw_rect(Rect2i(left, top + 1, BUBBLE, BUBBLE - 2), BORDER)
-	canvas.draw_rect(Rect2i(tip.x, top + BUBBLE, 1, TAIL), BORDER)  # the tail
-	canvas.draw_rect(Rect2i(left + 1, top + 1, BUBBLE - 2, BUBBLE - 2), FILL)
+static var _textures: Dictionary = {}  ## icon -> baked ImageTexture, built on first use (#519)
+
+
+## One icon's bubble and tail as a texture: the same pixels the old per-rect drawing painted, in one draw call.
+static func _texture_of(icon: int) -> ImageTexture:
+	if _textures.has(icon):
+		return _textures[icon]
+	var image := Image.create(BUBBLE, BUBBLE + TAIL, false, Image.FORMAT_RGBA8)
+	image.fill_rect(Rect2i(1, 0, BUBBLE - 2, BUBBLE), BORDER)  # a rounded box: edges, then corners
+	image.fill_rect(Rect2i(0, 1, BUBBLE, BUBBLE - 2), BORDER)
+	image.fill_rect(Rect2i(BUBBLE / 2, BUBBLE, 1, TAIL), BORDER)  # the tail
+	image.fill_rect(Rect2i(1, 1, BUBBLE - 2, BUBBLE - 2), FILL)
 	var rows: Array = PICTURES[icon]
 	var colors: Array = COLORS[icon]
 	for y in rows.size():
@@ -146,4 +148,14 @@ static func draw_icon(canvas: CanvasItem, icon: int, tip: Vector2i) -> void:
 		for x in row.length():
 			var c := row[x]
 			if c != ".":
-				canvas.draw_rect(Rect2i(left + 1 + x, top + 1 + y, 1, 1), colors[0] if c == "#" else colors[1])
+				image.set_pixel(1 + x, 1 + y, colors[0] if c == "#" else colors[1])
+	var texture := ImageTexture.create_from_image(image)
+	_textures[icon] = texture
+	return texture
+
+
+## Draws one bubble whose tail tip is at `tip` (native pixels). The canvas needs nearest texture filtering.
+static func draw_icon(canvas: CanvasItem, icon: int, tip: Vector2i) -> void:
+	if not PICTURES.has(icon):
+		return
+	canvas.draw_texture(_texture_of(icon), Vector2(tip.x - BUBBLE / 2, tip.y - HEAD_GAP - TAIL - BUBBLE))
