@@ -139,13 +139,13 @@ static func value(preset: int, custom: Array, knob: String) -> int:
 ## Measured with the scenario bot (docs/scenarios.md): building at 102% or more loses Hotel boom, which wins with 0 days to spare at rent 95%.
 const SCENARIO_HARD: Dictionary = {FUNDS: 100, INCOME: 95, BUILD: 100}
 
-## The money knob a scenario on Easy reads (#701): starting funds stay Normal's, because 150% ($3,000,000) bought Hotel boom's whole
-## build on day 15. Easy's rent, building cost, events, mood and 150% deadline still apply.
-const SCENARIO_EASY: Dictionary = {FUNDS: 100}
+## The money knobs a scenario on Easy reads (#701): funds, rent and building cost are all Normal's, because Easy's 150% funds and
+## 80% building cost won Hotel boom on day 15. Easy keeps its events, mood and 150% deadline.
+const SCENARIO_EASY: Dictionary = {FUNDS: 100, INCOME: 100, BUILD: 100}
 
 
 ## What a knob reads when the tower may be playing a scenario: a Hard preset's money knobs read the SCENARIO_HARD row inside one.
-## An Easy preset's funds read the SCENARIO_EASY row; Custom (never judged) keeps its own numbers.
+## An Easy preset's money knobs read the SCENARIO_EASY row; Custom (never judged) keeps its own numbers.
 static func value_in(preset: int, custom: Array, knob: String, in_scenario: bool) -> int:
 	if in_scenario and preset == HARD and SCENARIO_HARD.has(knob):
 		return int(SCENARIO_HARD[knob])
@@ -228,7 +228,7 @@ static func summary(preset: int, custom: Array, sandbox: bool, starting_funds: i
 	if preset == HARD and not sandbox:
 		parts.append("in a scenario, rent and hotel takings %d%%" % SCENARIO_HARD[INCOME])
 	if preset == EASY and not sandbox and funds != starting_funds:
-		parts.append("in a scenario, you start with %s" % money(scale_value(starting_funds, SCENARIO_EASY[FUNDS])))
+		parts.append("in a scenario, you start with %s and rent and building costs are Normal's" % money(scale_value(starting_funds, SCENARIO_EASY[FUNDS])))
 	var off: Array[String] = []
 	for knob in TOGGLE_KNOBS:
 		if value(preset, custom, knob) == 0:
