@@ -8,7 +8,7 @@ const TestHallIndex := preload("res://tests/test_hall_index.gd")
 
 const SAMPLE := 3000  ## Cache entries the held-route check looks at.
 const TICKS := 1000  ## From 8:48: the morning arrivals, the day and the first lunch.
-const PINNED := -8070513964695271189  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #606 (couriers at lunch). Earlier: re-pinned for #83 (lunch walkers). state_hash after TICKS on bench_mixed seed 42, recorded on main at c3d16cc. Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
+const PINNED := -7125586487906065110  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #606 (couriers at lunch). Earlier: re-pinned for #83 (lunch walkers). state_hash after TICKS on bench_mixed seed 42, recorded on main at c3d16cc. Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func run(check: Callable) -> void:
