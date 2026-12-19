@@ -620,10 +620,12 @@ func stress_of(i: int) -> int:
 
 ## Sets stress, clamped to 0 to STRESS_MAX.
 func set_stress(i: int, value: int) -> void:
+	var at := i * FIELDS + _STRESS
+	var was := _data[at]
 	var stress := clampi(value, 0, STRESS_MAX)
-	if band_of(stress) != band_of(_data[i * FIELDS + _STRESS]):
+	if (stress > ANGRY_OVER) != (was > ANGRY_OVER) or (stress >= UNEASY_FROM) != (was >= UNEASY_FROM):  # band_of differs
 		_touch(i)
-	_data[i * FIELDS + _STRESS] = stress
+	_data[at] = stress
 	if stress > 0:
 		_active[i] = 1
 
@@ -672,7 +674,14 @@ func trip_total(i: int) -> int:
 
 
 func add_stress(i: int, amount: int) -> void:
-	set_stress(i, stress_of(i) + amount)
+	var at := i * FIELDS + _STRESS
+	var was := _data[at]
+	var stress := clampi(was + amount, 0, STRESS_MAX)
+	if (stress > ANGRY_OVER) != (was > ANGRY_OVER) or (stress >= UNEASY_FROM) != (was >= UNEASY_FROM):  # band_of differs
+		_touch(i)
+	_data[at] = stress
+	if stress > 0:
+		_active[i] = 1
 
 
 ## The room a goal means for this person, or NONE.
@@ -925,8 +934,10 @@ func finish_trip(i: int) -> void:
 
 ## Trips seam: the person spends one minute of the trip. Returns the minutes left.
 func spend_trip_minute(i: int) -> int:
-	_data[i * FIELDS + _TRIP_LEFT] = maxi(0, trip_left(i) - 1)
-	return trip_left(i)
+	var at := i * FIELDS + _TRIP_LEFT
+	var left := maxi(0, _data[at] - 1)
+	_data[at] = left
+	return left
 
 
 ## Trips seam: the person gives up the requested trip and stays where they are; the retry
@@ -956,6 +967,19 @@ func rider_indices() -> PackedInt32Array:
 	var n := d.size()
 	while b < n:
 		if d[b] == TRIP_RIDING:
+			out.append((b - _TRIP) / FIELDS)
+		b += FIELDS
+	return out
+
+
+## Indices, ascending, of the people whose trip is requested and not yet started: those Trips starts at the next minute.
+func requested_indices() -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var d := _data
+	var b := _TRIP
+	var n := d.size()
+	while b < n:
+		if d[b] == TRIP_REQUESTED:
 			out.append((b - _TRIP) / FIELDS)
 		b += FIELDS
 	return out

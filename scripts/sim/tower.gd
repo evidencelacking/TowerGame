@@ -930,6 +930,7 @@ func _run_systems() -> void:
 	CarsScript.tick(rooms)
 	trips.collect_arrivals(floors, rooms, grid, people)
 	people.tick(clock)
+	trips.look_ahead(floors, rooms, grid, people)  # the routes of those about to start, a tick early (#699)
 	grades.tick(people)  # every tick, right after the requests are made: it only reads People.trip_requests, so a quiet tick costs nothing
 	if clock.ticks_in_period() == 0:  # the only ticks Events rolls (and the threat gate reads it): always fresh, so a load cannot change it
 		threat.population = population()

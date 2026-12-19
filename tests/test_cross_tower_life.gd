@@ -136,9 +136,9 @@ static func _street(check: Callable) -> void:
 	check.call(street_leg.size() == 1 and (legs as Array).size() >= 3, "one street leg between the two lobbies' walks and rides")
 	var walk := CrossingScript.street_minutes(25)
 	t.trips.raining = false
-	var dry := t.trips._stretch_minutes(street_leg)
+	var dry := t.trips._stretch_minutes(street_leg, 0, 1)
 	t.trips.raining = true
-	var wet := t.trips._stretch_minutes(street_leg)
+	var wet := t.trips._stretch_minutes(street_leg, 0, 1)
 	check.call(dry == walk and wet == 2 * walk, "the street walk takes %d minutes, twice that in the rain (%d)" % [dry, wet])
 	check.call(TripsScript.STRESS_PER_TRAVEL_MINUTE * walk + CrossingScript.STREET_STRESS >= walk, "street stress is at least the walk minutes")
 	# A day: the tower-B workers have no food in their tower and lunch in tower A by the street.
