@@ -51,6 +51,7 @@ const DataCentreScript := preload("res://scripts/sim/data_centre.gd")
 const ParkingEvScript := preload("res://scripts/sim/parking_ev.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
 const CrossingScript := preload("res://scripts/sim/crossing.gd")
+const OutingsScript := preload("res://scripts/sim/outings.gd")
 const ChildCareScript := preload("res://scripts/sim/child_care.gd")
 const ThreatScript := preload("res://scripts/sim/threat.gd")
 const MoodScript := preload("res://scripts/sim/mood.gd")
@@ -129,7 +130,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 83  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 84  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -227,6 +228,8 @@ var theatre := TheatreScript.new()
 var hospital := HospitalScript.new()
 ## Cross-tower life (#712): the street and bridge crossing costs and the day's counters; the counters are saved.
 var crossing := CrossingScript.new()
+## Residents' real outings and the children's afternoon return (#713): the plans are saved, the switches and shares are data.
+var outings := OutingsScript.new()
 ## The parcel room (#606): weekday couriers, and the count each parcel room served. Saved.
 var parcels := ParcelsScript.new()
 ## Districts (#295): clusters of rooms that boost each other. The record of the last announce is saved; the rest is derived.
@@ -307,6 +310,9 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	commerce.theatre = theatre
 	commerce.hospital = hospital
 	commerce.crossing = crossing
+	commerce.outings = outings
+	outings.names = names
+	outings.people = people
 	trips.crossing = crossing
 	trips.weather = weather
 	mood.districts = districts
@@ -893,6 +899,7 @@ func _run_systems() -> void:
 	refresh_reach()
 	if _slow_due(TENANCY_AT):
 		tenancy.tick(clock, floors, rooms, grid, people, rng, ledger, tick)
+	outings.tick(people, rooms, clock.day_of_week())  # a new day starts the counters and brings the children home in the afternoon (#713)
 	commerce.tick(clock, floors, rooms, grid, people, tenancy, rng, ledger, messages, tick, life)
 	theatre.tick(clock, floors, rooms, grid, people, tenancy, ledger, tick)
 	hospital.tick(clock, floors, rooms, grid, people)  # outside patients walk to the emergency rooms (#703)
@@ -1208,6 +1215,7 @@ func _state_ints() -> Array[int]:
 	ints.append_array(wedding.hash_ints())
 	ints.append_array(theatre.hash_ints())  # empty until a theatre has a film
 	ints.append_array(crossing.state_ints())  # empty until someone has crossed between the towers (#712)
+	ints.append_array(outings.state_ints(people))  # empty until the first day is planned (#713)
 	ints.append_array(hospital.hash_ints())  # empty until an outside patient has been served (#703)
 	ints.append_array(parcels.hash_ints())  # empty until a parcel room has served someone (#606)
 	ints.append_array(districts.hash_ints())  # empty until a district has been announced (#295)
@@ -1284,7 +1292,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "hospital": hospital.state_ints(), "crossing": crossing.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "cogen": cogen.state_ints(), "records": records.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "mods": CatalogueScript.mod_names().duplicate(), "mod_fingerprint": CatalogueScript.fingerprint(), "mod_kinds": CatalogueScript.mod_kinds().duplicate(), "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "hospital": hospital.state_ints(), "crossing": crossing.state_ints(), "outings": outings.state_ints(people), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "cogen": cogen.state_ints(), "records": records.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "mods": CatalogueScript.mod_names().duplicate(), "mod_fingerprint": CatalogueScript.fingerprint(), "mod_kinds": CatalogueScript.mod_kinds().duplicate(), "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1365,6 +1373,7 @@ func load_state(data: Dictionary) -> bool:
 	var cogen_ints: Variant = data.get("cogen")
 	var records_ints: Variant = data.get("records")
 	var crossing_ints: Variant = data.get("crossing", [])  # absent before #712: nobody has crossed yet
+	var outings_ints: Variant = data.get("outings", [])  # absent before #713: no outing planned
 	var districts_ints: Variant = data.get("districts")
 	var scenario_ints: Variant = data.get("scenario")
 	if not (solar_ints is Array and SolarScript.valid_ints(solar_ints)):
@@ -1373,7 +1382,7 @@ func load_state(data: Dictionary) -> bool:
 		return false
 	if not (records_ints is Array and RecordsScript.valid_ints(records_ints)):
 		return false
-	if not CrossingScript.valid_ints(crossing_ints):
+	if not CrossingScript.valid_ints(crossing_ints) or not OutingsScript.valid_ints(outings_ints):
 		return false
 	if not (scenario_ints is Array and ScenarioScript.valid_ints(scenario_ints)):
 		return false
@@ -1450,6 +1459,7 @@ func load_state(data: Dictionary) -> bool:
 	theatre.load_ints(theatre_ints)
 	hospital.load_ints(hospital_ints)
 	crossing.load_ints(crossing_ints)
+	outings.load_ints(outings_ints, people)
 	parcels.load_ints(parcels_ints)
 	looks.load_ints(looks_ints, rooms)
 	rush_report.load_ints(rush_report_ints)

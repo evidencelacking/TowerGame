@@ -115,6 +115,8 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			pass  # no layout change (#83)
 		82:
 			out.erase("cogen")  # #675
+		84:
+			out.erase("outings")  # #713
 		83:
 			var wide: Array = out["people"]  # the v82 birth day (#713): the 14-int people, and the life state without its records
 			var narrow: Array = wide.slice(0, Migration.PEOPLE_HEADER)

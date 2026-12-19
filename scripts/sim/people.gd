@@ -39,6 +39,11 @@ const DEST_LUNCH := 3
 const LUNCH_AT_DESK := -2  ## What lunch_room answers for someone who eats at their desk (Commerce.WALK_DESK).
 const DEST_AWAY := 4  ## Outside the tower (residents at work elsewhere).
 const DEST_PARCEL := 5  ## A courier's goal (#606): the tenant room the parcel is for. See add_courier.
+const DEST_OUTING := 6  ## A real walk to a tower room (#713): the room of the person's outing plan, from its start to its end minute.
+const OUT_START := 0  ## Fields of an outing plan (outing_plans): the minute it starts, the minute it ends, the room, the kind code (Outings.KIND_NAMES).
+const OUT_END := 1
+const OUT_ROOM := 2
+const OUT_KIND := 3
 
 const TRIP_IDLE := 0  ## At the goal.
 const TRIP_REQUESTED := 1  ## The goal changed; waiting for the router to start moving.
@@ -83,6 +88,10 @@ var names: Object = null
 ## (a retiree who stays is not removed). Both feed the life record (#713); null in a bare People.
 var on_arrived: Callable = Callable()
 var on_gone: Callable = Callable()
+## Today's outings (#713): person id -> PackedInt32Array [start, end, room, kind], one at a time. Owned and saved by Outings, which
+## writes it through plan_outing; tick() puts the person's goal at the plan's room from its start minute to its end minute and
+## clears the plan then. A plan whose person has gone is never read.
+var outing_plans: Dictionary = {}
 ## Set by Tower to Rooms.note_changed: whoever's home or work room gains or loses a person is noted for the view (#529).
 var noter: Callable = Callable()
 var _last_minute: int = -1  ## The last minute of day the plan was checked at.
@@ -760,6 +769,9 @@ func goal_room(i: int) -> int:
 			return NONE
 		DEST_PARCEL:
 			return _data[i * FIELDS + _OFFSET] - COURIER_BASE
+		DEST_OUTING:
+			var plan: Variant = outing_plans.get(id_at(i))
+			return int((plan as PackedInt32Array)[OUT_ROOM]) if plan != null else home_of(i)
 		DEST_LUNCH:
 			if lunch_room.is_valid():
 				var room: int = lunch_room.call(id_at(i))
@@ -911,10 +923,20 @@ func tick(clock: Clock) -> void:
 				goal = DEST_HOME
 		else:
 			goal = _goal_at(work, home, offset, day, minute)
+		var plan: Variant = null
+		if not outing_plans.is_empty():  # an outing plan (#713) takes the goal from its start to its end minute
+			plan = outing_plans.get(d[b + _ID])
+			if plan != null:
+				var span: PackedInt32Array = plan
+				if minute >= span[OUT_END]:
+					outing_plans.erase(d[b + _ID])
+					plan = null
+				elif minute >= span[OUT_START]:
+					goal = DEST_OUTING
 		if goal != d[b + _GOAL]:
 			d[b + _GOAL] = goal
 			_touch(i)
-		var room := home if goal == DEST_HOME else (NONE if goal == DEST_AWAY else (goal_room(i) if goal == DEST_LUNCH else work))
+		var room := home if goal == DEST_HOME else (NONE if goal == DEST_AWAY else (goal_room(i) if goal == DEST_LUNCH or goal == DEST_OUTING else work))
 		var settled := room == d[b + _LOCATION]
 		if not settled:
 			if d[b + _TRIP] != TRIP_IDLE:
@@ -945,6 +967,27 @@ func tick(clock: Clock) -> void:
 			wake[i] = next
 		else:
 			wake[i] = _next_change(work, home, offset, day, minute)
+		if plan != null and wake[i] > minute:  # look again when the outing starts, or ends
+			var span: PackedInt32Array = plan
+			var edge: int = span[OUT_START] if span[OUT_START] > minute else span[OUT_END]
+			if edge < wake[i]:
+				wake[i] = edge
+
+
+## Sets a person's outing plan (#713) and has tick() look at them again. Called by Outings.
+func plan_outing(i: int, start: int, end: int, room: int, kind: int) -> void:
+	outing_plans[_data[i * FIELDS + _ID]] = PackedInt32Array([start, end, room, kind])
+	_wake[i] = 0
+
+
+## True when the person has an outing plan (pending or under way).
+func has_outing_plan(i: int) -> bool:
+	return outing_plans.has(_data[i * FIELDS + _ID])
+
+
+## The plan [start, end, room, kind] of the person with this id, or empty: the diary's hook (#713).
+func outing_of(person_id: int) -> PackedInt32Array:
+	return outing_plans.get(person_id, PackedInt32Array())
 
 
 ## Sets a person's trip state, keeping the riding count and the derived skip marks current (#454). Anything that changes
@@ -1127,7 +1170,7 @@ static func valid_ints(ints: Array) -> bool:
 		if ints[b + _ID] <= previous_id or ints[b + _ID] >= ints[0]:
 			return false
 		previous_id = ints[b + _ID]
-		if ints[b + _GOAL] < DEST_HOME or ints[b + _GOAL] > DEST_PARCEL or ints[b + _TRIP] < TRIP_IDLE or ints[b + _TRIP] > TRIP_RIDING:
+		if ints[b + _GOAL] < DEST_HOME or ints[b + _GOAL] > DEST_OUTING or ints[b + _TRIP] < TRIP_IDLE or ints[b + _TRIP] > TRIP_RIDING:
 			return false
 		if ints[b + _OFFSET] < 0 or (ints[b + _OFFSET] > ARRIVAL_SPREAD and (ints[b + _HOME] != NONE or ints[b + _WORK] != NONE)) or ints[b + _STRESS] < 0 or ints[b + _STRESS] > STRESS_MAX:
 			return false

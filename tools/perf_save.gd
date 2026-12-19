@@ -89,6 +89,7 @@ var _work_us: int = 0  ## The frames' real cost, before each is rounded up to th
 var _capped: int = 0
 var _cap: int = 0
 var _loop_n: int = 0
+var _outings_off: bool = false
 
 
 func _initialize() -> void:
@@ -109,6 +110,8 @@ func _initialize() -> void:
 				return
 		elif arg == "noview":
 			_view = false
+		elif arg == "outings=off":
+			_outings_off = true  # time the statistical tower, to set the outings' cost against it (#713)
 		elif arg.begins_with("ticks="):
 			_ticks = int(arg.get_slice("=", 1))
 		elif arg == "changes":
@@ -161,11 +164,13 @@ func _initialize() -> void:
 func _make(report: bool) -> Tower:
 	if _mixed:
 		var built := BenchMixed.build(MIXED_SEED)
+		built.outings.enabled = not _outings_off
 		for _i in MIXED_WARMUP:
 			built.step()
 		return built
 	if _big:
 		var built := BenchBig.build(BIG_SEED, _lot)
+		built.outings.enabled = not _outings_off
 		for _i in BIG_WARMUP:
 			built.step()
 		return built

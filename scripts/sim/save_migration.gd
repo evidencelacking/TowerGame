@@ -58,6 +58,7 @@ extends RefCounted
 ##             30-54, senior 65-80 for someone with no work room and 55-64 for a worker, so nobody is past retiring on load), and
 ##             children 0-17, so they keep growing up. Everyone but a courier gets a one-entry life record (arrived, or born for a child)
 ##             dated -1: the day is not known. Pure functions of the save's name seed, ids and clock (#713)
+##   83 -> 84  adds "outings" at rest: no day planned, no outing under way  (#713)
 ##   80 -> 81  adds "crossing" at rest: nobody has crossed between the towers, no counters (#712)
 ##   79 -> 80  adds "hospital" at rest: no outside patient served, none counted  (#703)
 ##   78 -> 79  adds "records" at rest: no star day recorded, highs 0, no best quarter  (#692)
@@ -249,6 +250,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		82:
 			if not _add_birth_days(out):
 				return {}
+		83:
+			if not out.has("outings"):  # idempotent: a save that already has it keeps it
+				out["outings"] = []  # nobody has been planned an outing yet (#713)
 		_:
 			return {}
 	out["version"] = version + 1
