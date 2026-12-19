@@ -135,14 +135,14 @@ sim (`Rooms.add_car`, by `CARS_BY_STAR`). The builder here gates itself with `To
 
 ## Co-generation plant (#675)
 
-`tools/cogen_balance.gd mixed days=60 [service]`, price $500,000, upkeep $40,000, saves 25% of other running costs (cap $120,000). The bot's mixed tower at 60 days (2,028 people, 3 stars, running costs about $246,000 a quarter):
+`tools/cogen_balance.gd mixed days=60 [service]`, price $500,000, upkeep $10,000 (owner 2026-12-18; was $40,000), saves 25% of other running costs (cap $120,000). The bot's mixed tower at 60 days (2,028 people, 3 stars, running costs about $246,000 a quarter):
 
 | Case | Saving a quarter | Net gain a quarter | Payback |
 |---|---|---|---|
-| No service shaft at the plant (halved from the 2nd missed day) | $26,137 | -$13,862 | never |
-| Service shaft at the plant's floor (one outage fell in the measured year) | $54,400 | $4,400 | 138 quarters |
+| No service shaft at the plant (halved from the 2nd missed day) | $26,137 | $16,137 | about 31 quarters (derived from the old run less the upkeep change, not rerun) |
+| Service shaft at the plant's floor (one outage fell in the measured year) | $54,400 | $34,400 | 18 quarters |
 
-The plant only pays well in a big tower: below about $160,000 of other running costs it saves less than its upkeep. Not run: offices, hotels, 120 days. Unverified, a first value.
+The plant only pays well in a big tower: below about $40,000 of other running costs it saves less than its upkeep. Not run: offices, hotels, 120 days. Unverified, a first value.
 
 ## Star climber: 4 and 5 stars (#718)
 
