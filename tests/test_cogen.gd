@@ -189,6 +189,20 @@ static func run(check: Callable) -> void:
 		if not burn.fire._burning.is_empty() and burn.fire._burning[0][0] == near_id:
 			near_hits += 1
 	check.call(near == Rooms.OK and far == Rooms.OK and near_hits > 44 and near_hits < 58, "fire: the room just above the plant catches 3 in 5 (weight 3 against the plant and a far room, 1 each) (%d of 80)" % near_hits)
+	# plant_id reads the per-layout cache (#720): added, removed and replaced mid-day it must follow
+	var mid := _tower()
+	mid.clock.day_started = true
+	check.call(Cogen.plant_id(mid.rooms) == 0, "plant_id: 0 with no plant")
+	_put(mid, "office", 3, 100)
+	check.call(Cogen.plant_id(mid.rooms) == 0, "plant_id: other rooms are not the plant")
+	var first := _put(mid, "cogen_plant", -1, 100)
+	var first_id := mid.grid.cell_at(-1, 100)
+	check.call(first == Rooms.OK and first_id != 0 and Cogen.plant_id(mid.rooms) == first_id, "plant_id: finds a plant added mid-day")
+	mid.rooms.bulldoze(mid.grid, mid.floors, mid.ledger, mid.tick, -1, 100)
+	check.call(Cogen.plant_id(mid.rooms) == 0, "plant_id: 0 again once the plant is removed")
+	var second := _put(mid, "cogen_plant", -2, 100)
+	var second_id := mid.grid.cell_at(-2, 100)
+	check.call(second == Rooms.OK and second_id != first_id and Cogen.plant_id(mid.rooms) == second_id, "plant_id: finds the replacement plant, not the old id")
 	# --- save and load: the plant, its state and the hash survive; the plant and the hash survive ---
 	var loaded := TowerSim.new(0, 1)
 	check.call(loaded.load_state(real.save()) and loaded.state_hash() == real.state_hash() and Cogen.plant_id(loaded.rooms) != 0, "plant: saving and loading keeps the plant and the state hash")
