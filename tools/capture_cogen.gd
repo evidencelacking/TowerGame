@@ -4,7 +4,7 @@ extends SceneTree
 ## tip, and a hotel room above it with the plant's noise. Scaffolding (lobby, floors, a shaft, the basement floors and a
 ## hotel room) is put in through the sim, as the room tests do; the plant is not.
 ## Run it like capture_modern_rooms.gd, with out=docs/shots/675.
-## Writes build_menu_cogen.png, cogen_classic.png, cogen_detailed.png, cogen_noise.png. Exits 1 when a step does not show.
+## Writes build_menu_cogen.png, cogen_classic.png, cogen_detailed.png, cogen_noise.png, cogen_outage.png (the outage card). Exits 1 when a step does not show.
 
 const VC := preload("res://scripts/view/view_consts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
@@ -96,6 +96,18 @@ func _run() -> void:
 		await _shoot(-1, 150, "cogen_" + style)
 	ViewSettings.set_detailed_graphics(true)
 	await _shoot(1, 150, "cogen_noise")
+	# The outage card: force the daily roll to hit, step to the next day start and wait for the card to show.
+	_tower.stars = maxi(_tower.stars, 3)
+	_tower.cogen.one_in = 1
+	var days := 0  # steps of 20 ticks
+	while _tower.events.open_count() == 0 and days < 400:
+		_step(20)  # the card times out after 200 ticks: look often
+		days += 1
+	await _frames(30)
+	print("OUTAGE card open: ", _tower.events.open_count(), " after ", days * 20, " ticks")
+	if _tower.events.open_count() == 0:
+		return _fail("no outage card opened")
+	_save(_out + "/cogen_outage.png")
 	ViewSettings.set_detailed_graphics(false)
 	quit(0)
 

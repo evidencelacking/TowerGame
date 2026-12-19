@@ -27,6 +27,7 @@ const EventsScript := preload("res://scripts/sim/events.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 const MessagesScript := preload("res://scripts/sim/messages.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const CogenScript := preload("res://scripts/sim/cogen.gd")
 const Rng := preload("res://scripts/sim/sim_rng.gd")
 
 const KIND := 101  ## The event kind id in Events.kinds.
@@ -44,6 +45,7 @@ const PAY := 1  ## The choice that calls the rescue craft.
 const TIMEOUT := 600  ## Ticks the owner has to choose (one rush period).
 const FIELDS := 3  ## Ints per burning room.
 const HEADER := 5  ## Ints before the burning rooms.
+const COGEN_WEIGHT := 3  ## A room within the basement plant's reach above it is this many times as likely to be the one that catches (#675).
 const REPAIR_PERCENT := 50  ## Repairing a charred room costs this percent of its build cost (owner ruling, #373).
 
 var enabled: bool = true  ## Custom toggle (#639): off, no fire starts of its own. Set by Tower, not saved.
@@ -236,6 +238,15 @@ func _start(grid: GridScript, people: Object, messages: MessagesScript, at_tick:
 	var pool := occupied if not occupied.is_empty() else any
 	if pool.is_empty():
 		return
+	var plant := CogenScript.plant_id(_rooms)  # rooms just above the basement plant are likelier to catch (#675)
+	if plant != 0 and not _rooms.is_charred(plant):
+		var plant_floor: int = _rooms.floors_of(grid, plant)[0]
+		var weighted: Array[int] = []
+		for id in pool:
+			var copies := COGEN_WEIGHT if CogenScript.in_fire_reach(plant_floor, _rooms.floors_of(grid, id)[0]) else 1
+			for _n in copies:
+				weighted.append(id)
+		pool = weighted
 	_ignite(pool[_rng.next_below(pool.size())], grid, messages, at_tick)
 
 

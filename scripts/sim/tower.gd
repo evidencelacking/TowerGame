@@ -128,7 +128,7 @@ class Command:
 
 
 const OLD_STATION_PRICE := 1000000  ## What a 32-wide metro station cost before #361, refunded when it cannot be widened.
-const SAVE_VERSION := 81  ## Every bump needs a step in save_migration.gd (a test enforces it).
+const SAVE_VERSION := 82  ## Every bump needs a step in save_migration.gd (a test enforces it).
 const CHEAT_MONEY_MAX := 1_000_000_000  ## The most one CHEAT_MONEY adds, so a bad command cannot overflow the balance.
 const START_STARS := 1  ## A new tower starts at 1 star (docs/gameplay-reference.md). The one source of truth; views read Tower.stars.
 const HASH_OFFSET := -3750763034362895579  # FNV-1a 64-bit offset basis, as signed
@@ -209,6 +209,7 @@ var weather := WeatherScript.new()
 ## Our own events (M9 9.10 to 9.12): a burst pipe, a stalled car and a street festival. Each decides when it happens from its
 ## own salted stream (never the shared Events one) and opens its card as a manual kind. Saved.
 var pipe := PipeScript.new(rooms)
+var cogen := CogenScript.new(rooms)  ## The basement plant's maintenance, outage and lost saving (#675). Saved.
 var stall := StallScript.new(rooms)
 var festival := FestivalScript.new(rooms)
 ## New Year's Eve (#541): decided from the clock and the tower at 05:00 on the last day of the year, no stream and no card. Saved.
@@ -292,6 +293,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	threat.reseed(seed_value)
 	weather.reseed(seed_value)
 	pipe.reseed(seed_value)
+	cogen.reseed(seed_value)
 	stall.reseed(seed_value)
 	festival.reseed(seed_value)
 	rooms.rush_report = rush_report
@@ -310,7 +312,7 @@ func _init(seed_value: int = 0, starting_funds: int = LedgerScript.DEFAULT_START
 	mood.parcels = parcels
 	parcels.grades = grades
 	people.noter = rooms.note_changed
-	events.kinds = [fire.kind(), threat.kind(), vip.kind(), pipe.kind(), stall.kind(), festival.kind(), parade.kind(), fourth.kind()] as Array[Dictionary]  # the VIP, pipe, stall and festival cards are manual: never rolled, so they shift no draw
+	events.kinds = [fire.kind(), threat.kind(), vip.kind(), pipe.kind(), cogen.kind(), stall.kind(), festival.kind(), parade.kind(), fourth.kind()] as Array[Dictionary]  # the VIP, pipe, stall and festival cards are manual: never rolled, so they shift no draw
 	sandbox = sandbox_on
 	set_difficulty(preset, custom_values)
 	scenario.counts = counts_for_scenarios()
@@ -365,6 +367,7 @@ func set_difficulty(preset: int, custom_values: Array[int] = []) -> void:
 	stall.chance_pct = chance
 	stall.cost_pct = cost
 	pipe.cost_pct = cost
+	cogen.cost_pct = cost
 	mood.step_pct = _knob(DifficultyScript.MOOD)
 	var build := _knob(DifficultyScript.BUILD)
 	rooms.build_pct = build
@@ -382,7 +385,7 @@ func set_difficulty(preset: int, custom_values: Array[int] = []) -> void:
 	pests.enabled = _knob(DifficultyScript.PESTS) == 1
 	fire.enabled = _knob(DifficultyScript.FIRE) == 1
 	threat.enabled = _knob(DifficultyScript.BOMBS) == 1
-	for def: Dictionary in [fire.kind(), threat.kind(), pipe.kind(), stall.kind()]:
+	for def: Dictionary in [fire.kind(), threat.kind(), pipe.kind(), cogen.kind(), stall.kind()]:
 		for i in events.kinds.size():
 			if events.kinds[i]["id"] == def["id"]:
 				events.kinds[i] = def  # only the cards whose prices or odds moved: a test may register its own kinds
@@ -919,7 +922,8 @@ func _run_systems() -> void:
 		if rent_income > 0 or running > 0:
 			messages.add(tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
 		solar.settle(rooms, grid, ledger, tick, clock.quarter(), running)  # solar roofs cut the running costs (#609)
-		CogenScript.settle(rooms, ledger, tick, clock.quarter(), running)  # the basement plant cuts them too (#675)
+		cogen.settle(ledger, tick, clock.quarter(), running)  # the basement plant cuts them too (#675)
+	cogen.tick(clock, stars, grid, events, messages, tick)  # after the settle: a quarter's first day counts for the new quarter (#675)
 	solar.tick(clock, weather.is_raining(clock))
 	trips.tick(clock, floors, rooms, grid, people)
 	if trips.blocked_transfers > 0:  # a trip that needs a second transfer has no route: warn once a day
@@ -1202,6 +1206,7 @@ func _state_ints() -> Array[int]:
 	ints.append_array(hospital.hash_ints())  # empty until an outside patient has been served (#703)
 	ints.append_array(parcels.hash_ints())  # empty until a parcel room has served someone (#606)
 	ints.append_array(districts.hash_ints())  # empty until a district has been announced (#295)
+	ints.append_array(cogen.hash_ints())  # empty until the plant has missed a day or tripped out (#675)
 	ints.append_array(solar.hash_ints(rooms))  # empty while no solar roof stands (#609)
 	ints.append_array(tenant_requests.hash_ints())  # empty until the first roll (#584)
 	ints.append_array(story_arcs.hash_ints())  # empty until the first story roll (#631)
@@ -1274,7 +1279,7 @@ func save() -> Dictionary:
 	var queued: Array = []
 	for command in _queue:
 		queued.append([command.tick, command.kind, command.args.duplicate()])
-	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "hospital": hospital.state_ints(), "crossing": crossing.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "records": records.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "mods": CatalogueScript.mod_names().duplicate(), "mod_fingerprint": CatalogueScript.fingerprint(), "mod_kinds": CatalogueScript.mod_kinds().duplicate(), "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
+	return {"version": SAVE_VERSION, "tick": tick, "rng_state": rng.state, "notes": notes, "stars": stars, "clock": clock.state_ints(), "grid": grid.state_ints(), "ledger": ledger.state_ints(), "floors": floors.state_ints(), "rooms": rooms.state_ints(), "messages": messages.state_ints(), "people": people.state_ints(), "grades": grades.state_ints(), "names": names.state_ints(), "rent": rent.state_ints(), "hotel": hotel.state_ints(), "pests": pests.state_ints(), "commerce": commerce.state_ints(), "housekeeping": housekeeping.state_ints(), "recycling": recycling.state_ints(), "vip": vip.state_ints(), "demands": demands.state_ints(), "events": events.state_ints(), "fire": fire.state_ints(), "threat": threat.state_ints(), "mood": mood.state_ints(), "life": life.state_ints(), "weather": weather.state_ints(), "pipe": pipe.state_ints(), "stall": stall.state_ints(), "festival": festival.state_ints(), "new_year": new_year.state_ints(), "parade": parade.state_ints(), "fourth": fourth.state_ints(), "wedding": wedding.state_ints(), "theatre": theatre.state_ints(), "hospital": hospital.state_ints(), "crossing": crossing.state_ints(), "parcels": parcels.state_ints(), "districts": districts.state_ints(), "looks": looks.state_ints(), "rush_report": rush_report.state_ints(), "tenant_requests": tenant_requests.state_ints(), "solar": solar.state_ints(), "cogen": cogen.state_ints(), "records": records.state_ints(), "story_arcs": story_arcs.state_ints(), "evaluation": evaluation.state_ints(), "cheated": 1 if cheated else 0, "mods": CatalogueScript.mod_names().duplicate(), "mod_fingerprint": CatalogueScript.fingerprint(), "mod_kinds": CatalogueScript.mod_kinds().duplicate(), "difficulty": difficulty, "lot": lot.id, "custom": custom, "sandbox": 1 if sandbox else 0, "scenario": scenario.state_ints(), "last_refusal": last_refusal, "queue": queued, "routes": trips.routes_ints(people)}
 
 
 ## Replaces this tower's state with a save() result. Returns false, changing nothing, if
@@ -1352,11 +1357,14 @@ func load_state(data: Dictionary) -> bool:
 	var tenant_requests_ints: Variant = data.get("tenant_requests")
 	var story_arcs_ints: Variant = data.get("story_arcs")
 	var solar_ints: Variant = data.get("solar")
+	var cogen_ints: Variant = data.get("cogen")
 	var records_ints: Variant = data.get("records")
 	var crossing_ints: Variant = data.get("crossing", [])  # absent before #712: nobody has crossed yet
 	var districts_ints: Variant = data.get("districts")
 	var scenario_ints: Variant = data.get("scenario")
 	if not (solar_ints is Array and SolarScript.valid_ints(solar_ints)):
+		return false
+	if not (cogen_ints is Array and CogenScript.valid_ints(cogen_ints)):
 		return false
 	if not (records_ints is Array and RecordsScript.valid_ints(records_ints)):
 		return false
@@ -1442,6 +1450,7 @@ func load_state(data: Dictionary) -> bool:
 	tenant_requests.load_ints(tenant_requests_ints)
 	story_arcs.load_ints(story_arcs_ints)
 	solar.load_ints(solar_ints)
+	cogen.load_ints(cogen_ints)
 	records.load_ints(records_ints)
 	districts.load_ints(districts_ints)
 	theatre.rebuild_audience(people)
