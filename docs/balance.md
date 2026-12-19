@@ -132,3 +132,14 @@ sim (`Rooms.add_car`, by `CARS_BY_STAR`). The builder here gates itself with `To
 - Same seed, same report: the sim is deterministic and events are on, as in a normal game.
 - For the per-quarter money trace, pass `trace` to tools/balance_run.gd (see its header): one TRACE line a quarter
   with build spending, income by kind, upkeep and why building stopped.
+
+## Co-generation plant (#675)
+
+`tools/cogen_balance.gd mixed days=60 [service]`, price $500,000, upkeep $40,000, saves 25% of other running costs (cap $120,000). The bot's mixed tower at 60 days (2,028 people, 3 stars, running costs about $246,000 a quarter):
+
+| Case | Saving a quarter | Net gain a quarter | Payback |
+|---|---|---|---|
+| No service shaft at the plant (halved from the 2nd missed day) | $26,137 | -$13,862 | never |
+| Service shaft at the plant's floor (one outage fell in the measured year) | $54,400 | $4,400 | 138 quarters |
+
+The plant only pays well in a big tower: below about $160,000 of other running costs it saves less than its upkeep. Not run: offices, hotels, 120 days. Unverified, a first value.

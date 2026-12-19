@@ -99,8 +99,9 @@ static func step(t: Tower, mark: Callable) -> void:
 		if rent_income > 0 or running > 0:
 			t.messages.add(t.tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
 		t.solar.settle(t.rooms, t.grid, t.ledger, t.tick, t.clock.quarter(), running)
-		CogenScript.settle(t.rooms, t.ledger, t.tick, t.clock.quarter(), running)
+		t.cogen.settle(t.ledger, t.tick, t.clock.quarter(), running)
 		mark.call("quarter")
+	t.cogen.tick(t.clock, t.stars, t.grid, t.events, t.messages, t.tick)
 	t.solar.tick(t.clock, t.weather.is_raining(t.clock))
 	t.trips.tick(t.clock, t.floors, t.rooms, t.grid, t.people)
 	mark.call("trips")

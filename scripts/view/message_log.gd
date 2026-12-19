@@ -257,6 +257,8 @@ static func describe(code: int, a: int, b: int, name_seed: int = 0) -> String:
 		Msg.PIPE_BURST: return "A pipe burst in a %s on floor %s: the water will spread down" % [_kind_name(a), _floor_name(b)]
 		Msg.PIPE_STOPPED: return "The water stopped, down to floor %s (%s)" % [_floor_name(a), "plumber or maintenance" if b == 0 else ("no rooms below" if b == 1 else "it reached the lobby")]
 		Msg.CAR_STALLED: return "An elevator car stalled on floor %s with riders aboard" % _floor_name(b)
+		Msg.COGEN_OUTAGE: return "The co-generation plant on floor %s tripped out: a fast repair is offered" % _floor_name(a)
+		Msg.COGEN_UNSERVICED: return "The co-generation plant on floor %s has missed its maintenance visits: it saves half until a service elevator reaches it" % _floor_name(a)
 		Msg.CAR_RESUMED: return "A stalled elevator car is back in service"
 		Msg.FESTIVAL_NOTICE: return "A street festival is announced for the weekend"
 		Msg.FESTIVAL_BEGAN: return "The street festival has begun%s" % (" (you sponsored it)" if a == 1 else "")
