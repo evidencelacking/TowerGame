@@ -53,6 +53,11 @@ extends RefCounted
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
 ##   76 -> 77  no layout change: floor cells may carry flag 8 (a sky bridge) and the catalogue appends sky_bridge (#624)
 ##   81 -> 82  adds "cogen" at rest: no missed maintenance day, no outage, nothing lost  (#675)
+##   82 -> 83  people: records grow from 14 to 15 ints, each person gaining a birth day; life gains the life records and an empty
+##             departures ring. Birth days come from the age the old hash gave: the same bands, now as ages (young 18-29, adult
+##             30-54, senior 65-80 for someone with no work room and 55-64 for a worker, so nobody is past retiring on load), and
+##             children 0-17, so they keep growing up. Everyone but a courier gets a one-entry life record (arrived, or born for a child)
+##             dated -1: the day is not known. Pure functions of the save's name seed, ids and clock (#713)
 ##   80 -> 81  adds "crossing" at rest: nobody has crossed between the towers, no counters (#712)
 ##   79 -> 80  adds "hospital" at rest: no outside patient served, none counted  (#703)
 ##   78 -> 79  adds "records" at rest: no star day recorded, highs 0, no best quarter  (#692)
@@ -80,12 +85,15 @@ const TenantRequestsScript := preload("res://scripts/sim/tenant_requests.gd")
 const StoryArcsScript := preload("res://scripts/sim/story_arcs.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
+const NamesScript := preload("res://scripts/sim/names.gd")
+const AgeingScript := preload("res://scripts/sim/ageing.gd")
 const ScenarioScript := preload("res://scripts/sim/scenario.gd")
 const MIN_VERSION := 40
 ## The looks each kind had before v55 (#516), frozen: the old automatic look was a hash of the room id modulo this.
 const OLD_LOOK_COUNTS: Dictionary = {"office": 5, "restaurant": 4, "fast_food": 4, "retail": 4}
 const PEOPLE_HEADER := 3  ## Ints before the person records in "people".
 const PEOPLE_OLD_FIELDS := 12  ## Per person before mood (v41).
+const PEOPLE_ARRIVAL_SPREAD := 15  ## People.ARRIVAL_SPREAD: a courier's offset field holds more.
 const MOOD_START := 75  ## People.MOOD_START: a person arriving fairly content.
 
 
@@ -238,6 +246,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		81:
 			if not out.has("cogen"):  # idempotent: a save that already has it keeps it
 				out["cogen"] = CogenScript.rest_ints()  # the plant had no upkeep visit or outage before (#675)
+		82:
+			if not _add_birth_days(out):
+				return {}
 		_:
 			return {}
 	out["version"] = version + 1
@@ -351,3 +362,56 @@ static func _widen_people(out: Dictionary) -> bool:
 		wide.append_array([MOOD_START, 0])
 	out["people"] = wide
 	return true
+
+
+## v82 (#713): gives each person a birth day and the life state its empty records. The birth day is today minus the age the old
+## band hash implies (NamesScript.arrival_age: workers capped at 64, children 0 to 17). False if the arrays are not the shape v81 had.
+static func _add_birth_days(out: Dictionary) -> bool:
+	var people: Variant = out.get("people")
+	var clock: Variant = out.get("clock")
+	var names: Variant = out.get("names")
+	var life: Variant = out.get("life")
+	if not (people is Array and clock is Array and names is Array and life is Array):
+		return not out.has("people") and not out.has("life")  # a bare version marker (can_migrate probes with one): nothing to change
+	if life.is_empty():
+		return false
+	if life.size() > _old_life_size(life):
+		return true  # idempotent: a save already in the v82 layout keeps its birth days and records
+	if clock.size() != 6 or names.is_empty() or people.size() < PEOPLE_HEADER or typeof(people[2]) != TYPE_INT or people.size() != PEOPLE_HEADER + 14 * people[2]:
+		return false
+	var kids := {}
+	var at := 1 + 2 * int(life[0])
+	for n in int(life[at]):
+		kids[life[at + 1 + n]] = true
+	var seed_value: int = names[0]
+	var today: int = ((int(clock[4]) - 1) * ClockScript.QUARTERS_PER_YEAR + int(clock[3])) * ClockScript.DAYS_PER_QUARTER + int(clock[2])
+	var wide: Array = people.slice(0, PEOPLE_HEADER)
+	var records: Array = []
+	var arrived := 0
+	for n in people[2]:
+		var b: int = PEOPLE_HEADER + n * 14
+		var id: int = people[b]
+		var age: int
+		if kids.has(id):
+			age = NamesScript.child_age(seed_value, id)
+		else:
+			age = NamesScript.arrival_age(seed_value, id, people[b + 2] != -1)
+		wide.append_array(people.slice(b, b + 14))
+		wide.append(AgeingScript.birth_for(age, today, NamesScript.birthday_roll(seed_value, id)))
+		if people[b + 3] > PEOPLE_ARRIVAL_SPREAD and people[b + 1] == -1 and people[b + 2] == -1:
+			continue  # a courier (People.is_courier): a visitor, with no record
+		arrived += 1
+		records.append_array([id, 1, 1 if kids.has(id) else 0, -1, -1])  # born (REC_BORN) or arrived (REC_ARRIVED), the day unknown
+	out["people"] = wide
+	life.append(arrived)  # a life record for everyone here, as one tenant who has just arrived; no departures yet
+	life.append_array(records)
+	life.append(0)
+	return true
+
+
+## The size of the v81 life ints (couples, children, promoted, then the story log), read from their counts.
+static func _old_life_size(life: Array) -> int:
+	var at := 1 + 2 * int(life[0])
+	at += 1 + int(life[at])
+	at += 1 + int(life[at])
+	return at + 1 + 5 * int(life[at])

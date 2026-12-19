@@ -19,7 +19,7 @@ const MessageLog := preload("res://scripts/view/message_log.gd")
 const DAY_TICKS := 2550
 const SIZES: Array[String] = ["studio", "condo", "penthouse"]
 ## state_hash of old_tower_hash() taken on main before the sizes existed: existing saves must play the same.
-const OLD_TOWER_HASH := 998123644261251417  ## Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
+const OLD_TOWER_HASH := -5336847841671659174  ## Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func _floor_of(kind: String) -> int:

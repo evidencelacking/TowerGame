@@ -20,7 +20,6 @@ const EvalTablesScript := preload("res://scripts/sim/eval_tables.gd")
 
 const KIND := "apartment"
 const ASSISTED := "assisted"  ## Assisted living (#378): same cycle, seniors only, steadier (see _fill_percent, _leave_percent).
-const SKIP_LIMIT := 64  ## Most ids passed over to find a senior one.
 const FILL_PERCENT := 50  ## Daily chance a reachable apartment with a vacancy takes one resident.
 const LEAVE_PERCENT := 2  ## Daily chance each resident leaves.
 const LEAVE_PERCENT_C := 10  ## ...in an apartment graded C.
@@ -71,14 +70,10 @@ func _fill(t: Object, id: int, residents: int) -> void:
 			t.people.add_person(id, PeopleScript.NONE, t.rng)
 
 
-## Moves a senior resident into a room: passes over ids whose age band is not senior (a bounded, fixed scan),
-## then adds the person. Used by the daily fill and by Life when a retiree stays on (#378). Returns the id.
+## Moves a senior resident into a room: a person aged 65 to 80, so the age (not a skipped id) makes them a senior (#713).
+## Used by the daily fill; returns the id.
 static func add_senior(t: Object, room: int) -> int:
-	var passed := 0
-	while passed < SKIP_LIMIT and NamesScript.age_band(t.names.name_seed, t.people.next_id()) != NamesScript.BAND_SENIOR:
-		t.people.skip_id()
-		passed += 1
-	return t.people.add_person(room, PeopleScript.NONE, t.rng)
+	return t.people.add_person(room, PeopleScript.NONE, t.rng, NamesScript.senior_age(t.names.name_seed, t.people.next_id()))
 
 
 ## True if an assisted-living room has space for another resident.
