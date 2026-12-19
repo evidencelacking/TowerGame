@@ -52,6 +52,7 @@ extends RefCounted
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
 ##   76 -> 77  no layout change: floor cells may carry flag 8 (a sky bridge) and the catalogue appends sky_bridge (#624)
+##   80 -> 81  adds "crossing" at rest: nobody has crossed between the towers, no counters (#712)
 ##   79 -> 80  adds "hospital" at rest: no outside patient served, none counted  (#703)
 ##   78 -> 79  adds "records" at rest: no star day recorded, highs 0, no best quarter  (#692)
 ##   77 -> 78  Custom's values gain the scenario deadline percent after the pace percent, 100 (#690)
@@ -229,6 +230,9 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		79:
 			if not out.has("hospital"):  # idempotent: a save that already has it keeps it
 				out["hospital"] = HospitalScript.rest_ints()  # outside patients were abstract counts before (#703)
+		80:
+			if not out.has("crossing"):  # idempotent: a save that already has it keeps it
+				out["crossing"] = []  # the towers' street and bridge crossings are counted from here (#712)
 		_:
 			return {}
 	out["version"] = version + 1

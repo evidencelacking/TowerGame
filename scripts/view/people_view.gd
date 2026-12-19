@@ -8,6 +8,7 @@ const PhotoTime := preload("res://scripts/view/photo_time.gd")
 const PeopleScript := preload("res://scripts/sim/people.gd")
 const RoutesScript := preload("res://scripts/sim/routes.gd")
 const TripsScript := preload("res://scripts/sim/trips.gd")
+const CrossingScript := preload("res://scripts/sim/crossing.gd")
 const HotelScript := preload("res://scripts/sim/hotel.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const VC := preload("res://scripts/view/view_consts.gd")
@@ -201,6 +202,8 @@ static func link_columns(kind: int) -> int:
 static func _leg_weight(leg: Dictionary) -> int:
 	if leg["kind"] == RoutesScript.WALK:
 		return absi((leg["to_x"] as int) - (leg["from_x"] as int))
+	if leg["kind"] == RoutesScript.STREET:  # the street walk takes its minutes (#712): weighed in columns at the walking pace
+		return CrossingScript.street_minutes((leg["to_x"] as int) - (leg["from_x"] as int)) * CrossingScript.WALK_COLUMNS_PER_MINUTE
 	return _STAIRS_WEIGHT
 
 
@@ -921,7 +924,19 @@ func _moving_spot(tower: Object, i: int, first: Array[int], single_lobby: bool, 
 	if end <= leg:
 		return _still(_spot(tower, people.trip_from(i), entry))
 	var total := people.trip_total(i)
-	return along_range(legs, leg, end, total - people.trip_left(i), total)
+	return _spread(tower.floors, people.id_at(i), along_range(legs, leg, end, total - people.trip_left(i), total))
+
+
+## People who set off together walk the same spot, so a crowd on the street or a bridge would draw as one figure (#712): across the
+## gap each is nudged a few tenths of a column by their id, within the gap. Drawing only; the sim's position is unchanged.
+static func _spread(floors: Object, person_id: int, spot: Dictionary) -> Dictionary:
+	var gap: Array[int] = floors.gap_range()
+	if spot.is_empty() or gap.is_empty():
+		return spot
+	var x: float = spot["fx"]
+	if x >= gap[0] and x <= gap[1] + 1:
+		spot["fx"] = clampf(x + float((person_id * 5) % 9 - 4) * 0.35, float(gap[0]), float(gap[1] + 1))
+	return spot
 
 
 static func _still(spot: Array[int]) -> Dictionary:

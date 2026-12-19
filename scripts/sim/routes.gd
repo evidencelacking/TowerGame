@@ -35,6 +35,7 @@ const WALK := 1  ## Leg kinds. Fields: kind, floor, from_x, to_x, to_floor.
 const STAIRS := 2
 const ELEVATOR := 3  ## Fields: also shaft. from_x and to_x are the shaft's column.
 const ESCALATOR := 4  ## Like STAIRS: joins floor N and the floor above.
+const STREET := 5  ## Walking outdoors from one building's ground lobby to the other's across the gap (#712). Never made by find(): Trips adds it between two finds. Fields as WALK, on floor 1.
 
 const MAX_STAIRS := 4  ## M (V says 3, F's 21 is capacity).
 const MAX_ESCALATORS := 7  ## M, I (V says 6).
