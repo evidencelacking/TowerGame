@@ -113,8 +113,10 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.trips.collect_arrivals(t.floors, t.rooms, t.grid, t.people)
 	mark.call("arrivals")
 	t.people.tick(t.clock)
-	t.grades.tick(t.people)
 	mark.call("people")
+	t.trips.look_ahead(t.floors, t.rooms, t.grid, t.people)
+	mark.call("trips look-ahead")
+	t.grades.tick(t.people)
 	if t.clock.ticks_in_period() == 0:
 		t.threat.population = t.population()
 	mark.call("population")

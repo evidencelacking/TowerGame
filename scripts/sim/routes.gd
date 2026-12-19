@@ -49,6 +49,9 @@ const ELEVATOR_COST_PER_FLOOR := 1  ## Guess: per floor ridden; a ride beats sta
 const MAX_ELEVATORS := 2  ## One transfer a trip (M).
 
 const _INF := 1 << 40
+const UNBOUNDED := 1 << 30  ## A bound entry that is no bound (a stop with a car waiting).
+const UNSET := -(1 << 30)  ## A bound entry whose search stopped before it was worked out: never holds.
+const BOARDING_DISCOUNT := ELEVATOR_BASE_COST - ELEVATOR_WAITING_COST  ## What a car already waiting saves on boarding.
 const HEAP_SHIFT := 1 << 24  ## Search states stay below this, so dist * HEAP_SHIFT + state orders by cost then state.
 
 
@@ -60,7 +63,11 @@ const HEAP_SHIFT := 1 << 24  ## Search states stay below this, so dist * HEAP_SH
 ## moves reads it once instead of once a query. reads_out, when given a PackedInt32Array, gets one entry for every car-waiting
 ## lookup the search made, as key * 2 + 1 if the key was in the waiting set and key * 2 if not: the answer is the same for
 ## any waiting set that agrees on those keys (the search reads nothing else that changes between car moves).
-static func find(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, from_floor: int, from_x: int, to_floor: int, to_x: int, staff: bool = false, waiting_set: Variant = null, reads_out: Variant = null) -> Dictionary:
+## bounds_out, when given a PackedInt32Array, gets one entry for each reads_out entry: for a stop that was not waiting, a
+## lower bound on the cost (as the search priced it) of any route that boards a car there, from the estimates of the
+## states that boarding leads to (a route found at cost result["cost"] stays the route if the stop gains a waiting car
+## and that bound less the boarding discount still exceeds the cost); UNBOUNDED for a stop that was waiting.
+static func find(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, from_floor: int, from_x: int, to_floor: int, to_x: int, staff: bool = false, waiting_set: Variant = null, reads_out: Variant = null, bounds_out: Variant = null) -> Dictionary:
 	var result := {"reason": OK, "legs": []}
 	if not floors.is_floor(from_floor) or not floors.is_floor(to_floor):
 		result["reason"] = BAD_FLOOR
@@ -151,17 +158,18 @@ static func find(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, fro
 		heuristic[0] = absi(from_x - to_x) + (goal_rise + 1 if goal_rise > 0 else 0)
 
 	var reads: PackedInt32Array = reads_out if reads_out != null else PackedInt32Array()
-	var found := _search(node_floor, node_x, node_shaft, node_esc, extra, floors, waiting, cache, viable, heuristic, not zero_cost, true, result, reads)
+	var bounds: PackedInt32Array = bounds_out if bounds_out != null else PackedInt32Array()
+	var found := _search(node_floor, node_x, node_shaft, node_esc, extra, floors, waiting, cache, viable, heuristic, not zero_cost, true, result, reads, bounds)
 	if result.has("zero_hit"):  # it met a walk of no columns that Dijkstra would order differently: do it again as plain Dijkstra
 		result.erase("zero_hit")
 		var plain := PackedInt32Array()
 		plain.resize(count)
-		found = _search(node_floor, node_x, node_shaft, node_esc, extra, floors, waiting, cache, viable, plain, false, true, result, reads)
+		found = _search(node_floor, node_x, node_shaft, node_esc, extra, floors, waiting, cache, viable, plain, false, true, result, reads, bounds)
 	if not found:
 		# Tell the refusals apart: no way at all, a transfer rule, or the stairs limit.
 		if not _reachable(extra, cache, count):
 			result["reason"] = NO_ROUTE
-		elif _search(node_floor, node_x, node_shaft, node_esc, extra, floors, waiting, cache, viable, heuristic, false, false, {}, reads):
+		elif _search(node_floor, node_x, node_shaft, node_esc, extra, floors, waiting, cache, viable, heuristic, false, false, {}, reads, bounds):
 			result["reason"] = TOO_MANY_TRANSFERS
 		else:
 			result["reason"] = TOO_MANY_STAIRS
@@ -493,12 +501,12 @@ static func _viability(cache: Dictionary, floors: FloorsScript, seeds: Array[int
 ## of rides is fine. Fills result.legs and returns true when the goal is reached.
 ## The state arrays come from the cached graph (scratch) and are put back after the search by resetting only the
 ## states it touched, so a query does not pay to fill them.
-static func _search(node_floor: Array[int], node_x: Array[int], node_shaft: Array[int], node_esc: Array[bool], extra: Dictionary, floors: FloorsScript, waiting: Dictionary, scratch: Dictionary, viable: Dictionary, heuristic: PackedInt32Array, ties: bool, limit_transfers: bool, result: Dictionary, reads: PackedInt32Array) -> bool:
+static func _search(node_floor: Array[int], node_x: Array[int], node_shaft: Array[int], node_esc: Array[bool], extra: Dictionary, floors: FloorsScript, waiting: Dictionary, scratch: Dictionary, viable: Dictionary, heuristic: PackedInt32Array, ties: bool, limit_transfers: bool, result: Dictionary, reads: PackedInt32Array, bounds: PackedInt32Array) -> bool:
 	var dist: Array[int] = scratch["dist"]
 	var prev: Array[int] = scratch["prev"]
 	var done: Array[bool] = scratch["done"]
 	var touched := PackedInt32Array([0])
-	var found := _run_search(node_floor, node_x, node_shaft, node_esc, extra, scratch["walk_rows"], scratch["ride_rows"], floors, waiting, dist, prev, done, viable, heuristic, ties, touched, limit_transfers, result, reads)
+	var found := _run_search(node_floor, node_x, node_shaft, node_esc, extra, scratch["walk_rows"], scratch["ride_rows"], floors, waiting, dist, prev, done, viable, heuristic, ties, touched, limit_transfers, result, reads, bounds)
 	for state in touched:
 		dist[state] = _INF
 		prev[state] = -1
@@ -506,7 +514,7 @@ static func _search(node_floor: Array[int], node_x: Array[int], node_shaft: Arra
 	return found
 
 
-static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: Array[int], node_esc: Array[bool], extra: Dictionary, walk_rows: Array, ride_rows: Array, floors: FloorsScript, waiting: Dictionary, dist: Array[int], prev: Array[int], done: Array[bool], viable_set: Dictionary, heuristic: PackedInt32Array, ties: bool, touched: PackedInt32Array, limit_transfers: bool, result: Dictionary, reads: PackedInt32Array) -> bool:
+static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: Array[int], node_esc: Array[bool], extra: Dictionary, walk_rows: Array, ride_rows: Array, floors: FloorsScript, waiting: Dictionary, dist: Array[int], prev: Array[int], done: Array[bool], viable_set: Dictionary, heuristic: PackedInt32Array, ties: bool, touched: PackedInt32Array, limit_transfers: bool, result: Dictionary, reads: PackedInt32Array, bounds: PackedInt32Array) -> bool:
 	var none := PackedInt32Array()
 	var step := LEG_LIMIT + 1
 	var viable: PackedInt32Array = viable_set["best"]
@@ -541,6 +549,8 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 			if not ties:
 				break
 			continue
+		var bound_at := -1  # where in `bounds` this state's boarding lookup went, when it made one
+		var bound := UNBOUNDED
 		var base := 0  # a ride's boarding cost: a car waiting at this stop, or not; read only when a ride is tried from here
 		# Which edge rows apply: the query's, the walking and stairs ones, and the rides when this state may start one.
 		var may_ride := not limit_transfers or es == 0 or (es == 2 and floors.is_lobby_floor(node_floor[node]))
@@ -563,9 +573,12 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 				if waiting.has(wait_key):
 					base = ELEVATOR_WAITING_COST
 					reads.append(wait_key * 2 + 1)
+					bounds.append(UNBOUNDED)
 				else:
 					base = ELEVATOR_BASE_COST
 					reads.append(wait_key * 2)
+					bound_at = bounds.size()
+					bounds.append(UNSET)
 			while at < end:
 				var target := row[at]
 				var kind := row[at + 2]
@@ -588,6 +601,8 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 					continue  # no more rides, and walking and stairs from there never reach the goal: see _viability
 				var next_state := (target * step + next_used) * 4 + next_es
 				var next_dist := best_dist + row[at + 1] + (base if kind == 2 else 0)
+				if bound_at >= 0 and kind == 2:
+					bound = mini(bound, next_dist + heuristic[target])  # every ride tried from here, kept or not
 				var known := dist[next_state]
 				if ties and next_dist == best_dist and next_state < best and not done[next_state] and next_dist <= known:
 					# A walk of no columns to a state that Dijkstra would pop next, ahead of its place in (dist, state)
@@ -599,12 +614,23 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 						touched.append(next_state)
 					dist[next_state] = next_dist
 					prev[next_state] = best
-					_heap_push(open, (next_dist + heuristic[target]) * HEAP_SHIFT + next_state)
+					var entry := (next_dist + heuristic[target]) * HEAP_SHIFT + next_state  # _heap_push, inline: the search's hottest call
+					open.append(entry)
+					var slot := open.size() - 1
+					while slot > 0:
+						var parent := (slot - 1) >> 1
+						if open[parent] <= entry:
+							break
+						open[slot] = open[parent]
+						slot = parent
+					open[slot] = entry
 				elif ties and next_dist == known:
 					var held := prev[next_state]  # the same cost by another way: the one popped first by Dijkstra wins
 					if held != -1 and (best_dist < next_dist or best < next_state) and (best_dist < dist[held] or (best_dist == dist[held] and best < held)):
 						prev[next_state] = best
 				at += 4
+			if bound_at >= 0 and part == 3:
+				bounds[bound_at] = bound
 	if goal_state == -1:
 		return false
 	var path: Array[int] = []
@@ -624,6 +650,7 @@ static func _run_search(node_floor: Array[int], node_x: Array[int], node_shaft: 
 		else:
 			legs.append({"kind": ESCALATOR if node_esc[a] else STAIRS, "floor": node_floor[a], "from_x": node_x[a], "to_x": node_x[b], "to_floor": node_floor[b]})
 	result["legs"] = legs
+	result["cost"] = goal_dist
 	return true
 
 
