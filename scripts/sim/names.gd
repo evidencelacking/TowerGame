@@ -118,6 +118,34 @@ static func age_band(seed_value: int, id: int) -> int:
 	return BAND_ADULT if roll < YOUNG_PERCENT + ADULT_PERCENT else BAND_SENIOR
 
 
+## The age (in life years) a person arrives at, a pure function of the seed, the id and whether they have a work room (#713).
+## The 25/55/20 split is the age band's roll: young 18-29, adult 30-54, senior 55-64 for a worker (so nobody arrives already
+## retired) and 65-80 for anyone who has no work room (a condo resident, a retiree who stays). Needs no RNG draw.
+static func arrival_age(seed_value: int, id: int, worker: bool) -> int:
+	var h := _mix(seed_value ^ _mix(id + 0x5A5A)) & 0x7FFFFFFF
+	match age_band(seed_value, id):
+		BAND_YOUNG:
+			return 18 + h % 12
+		BAND_ADULT:
+			return 30 + h % 25
+	return 55 + h % 10 if worker else 65 + h % 16
+
+
+## A senior's arrival age, 65 to 80, for assisted living and for retirees placed as seniors (no band roll needed).
+static func senior_age(seed_value: int, id: int) -> int:
+	return 65 + (_mix(seed_value ^ _mix(id + 0x5A5A)) & 0x7FFFFFFF) % 16
+
+
+## A child's age, 0 to 17, for a save migrated from before ages were kept (#713).
+static func child_age(seed_value: int, id: int) -> int:
+	return (_mix(seed_value ^ _mix(id + 0x5A5A)) & 0x7FFFFFFF) % 18
+
+
+## A number that spreads people of one age over the days of that year of life (see Ageing.birth_for).
+static func birthday_roll(seed_value: int, id: int) -> int:
+	return (_mix(seed_value ^ _mix(id + 0x3C3C)) & 0x7FFFFFFF)
+
+
 ## The job title for a seed, person id and the kind of room they work or live in ("" if the kind has none).
 ## band, when not -1, replaces the id's own age band (a promotion reads as a senior title).
 static func title_for(seed_value: int, id: int, kind: String, band: int = -1) -> String:
