@@ -26,6 +26,7 @@ const HeatLook := preload("res://scripts/view/heat_look.gd")
 const DisruptionLook := preload("res://scripts/view/disruption_look.gd")
 const SynergyLook := preload("res://scripts/view/synergy_look.gd")
 const OverviewMapScript := preload("res://scripts/view/overview_map.gd")
+const DeskScript := preload("res://scripts/view/tower_desk.gd")
 
 const RUSH_MS := 10  ## Ticks costing more than this many ms make up the rush-hour view.
 const MIXED_SEED := 42
@@ -223,7 +224,34 @@ func _print_save_costs(t: Tower) -> void:
 		sliced += spent
 		slices += 1
 	print("ADVICE sliced: %d slices, worst %.2f ms, total %.1f ms; same facts as the whole read: %s" % [slices, worst / 1000.0, sliced / 1000.0, str(job["f"] == advice_facts)])
+	_print_desk_first_open(t)
 	_print_route_cost(t)
+
+
+class DeskStub extends Node:
+	func jump_to(_at: Vector2) -> void:
+		pass
+
+
+## The Tower Desk's first open with no cached facts (#700): the open itself, then each frame's _process until the read is
+## done. The worst of them is the longest frame the first open costs (it should stay near the slice cost, not the 20 ms read).
+func _print_desk_first_open(t: Tower) -> void:
+	var desk: Node = DeskScript.new()
+	desk.bind(t, DeskStub.new(), DeskStub.new())
+	var o0 := Time.get_ticks_usec()
+	desk.open_tab(0)
+	var worst := Time.get_ticks_usec() - o0
+	var open_cost := worst
+	var frames := 0
+	var total := open_cost
+	while desk.reading() and frames < 1000:
+		var f0 := Time.get_ticks_usec()
+		desk._process(0.0)
+		var spent := Time.get_ticks_usec() - f0
+		worst = maxi(worst, spent)
+		total += spent
+		frames += 1
+	print("DESK first open: open %.2f ms, then %d frames; worst frame %.2f ms, total %.1f ms" % [open_cost / 1000.0, frames, worst / 1000.0, total / 1000.0])
 
 
 ## One Routes.find alone, lobby to floor 40 (#415): the first query after a layout change (graph rebuilt) and the

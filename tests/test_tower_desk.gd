@@ -54,6 +54,12 @@ static func run(check: Callable) -> void:
 	var d := _make(t)
 	check.call(not d.is_open() and not d.panel.visible, "desk: starts closed")
 	d.open_tab(Desk.Tab.NEXT)
+	check.call(d.reading() and d.panel.find_child("Reading", true, false) != null and d.panel.find_child("Row1", true, false) == null, "desk: the first open shows 'Reading the tower...' and no rows yet (#700)")
+	var frames := 0
+	while d.reading() and frames < 200:
+		d._process(0.0)
+		frames += 1
+	check.call(not d.reading() and frames > 1 and d.panel.find_child("Reading", true, false) == null, "desk: the first read is sliced over several frames, then the row goes (%d frames)" % frames)
 	check.call(d.is_open() and d.panel.visible and d.panel.find_child("Row1", true, false) != null, "desk: Next steps lists ranked rows")
 	var row1: Control = d.panel.find_child("Row1", true, false)
 	check.call((row1.find_child("Text", true, false) as Label).text == "Build a security office" and row1.find_child("Show", true, false) != null, "desk: the top row for a 2-star tower is security, with a Show button")
