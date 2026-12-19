@@ -85,6 +85,16 @@ func bind(tower_value: Object, driver_value: Object, camera_value: Camera2D, ren
 	renderer = renderer_value
 
 
+## The gamepad navigates the controls strip while posing (#629); B leaves photo mode.
+func pad_panel() -> Control:
+	return _panel if active and _panel.visible else null
+
+
+func pad_back() -> bool:
+	exit()
+	return true
+
+
 func _button(parent: Control, node_name: String, text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.name = node_name

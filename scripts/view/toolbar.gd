@@ -279,6 +279,16 @@ func is_view_menu_open() -> bool:
 	return _view_menu.visible
 
 
+## The gamepad navigates the View menu as a window while it is open (#629); B closes it.
+func pad_panel() -> Control:
+	return _view_menu if _view_menu != null and _view_menu.visible else null
+
+
+func pad_back() -> bool:
+	set_view_menu_open(false)
+	return true
+
+
 ## Sits the View menu just above its button.
 func _place_view_menu() -> void:
 	if not _view_menu.visible:
