@@ -9,6 +9,8 @@ extends RefCounted
 ## add_stress.
 
 const Clock := preload("res://scripts/sim/clock.gd")
+const AgeingScript := preload("res://scripts/sim/ageing.gd")
+const NamesScript := preload("res://scripts/sim/names.gd")
 
 const NONE := -1  ## No room.
 
@@ -54,7 +56,7 @@ const UNEASY_FROM := 80  ## Stress at or above this is uneasy.
 const ANGRY_OVER := 120  ## Stress above this is angry.
 
 const DRAWN_ROW := 7  ## Ints per person in drawn_rows().
-const FIELDS := 14  ## Per person: id, home, work, offset, goal, trip_state, location, stress, trip_left, trip_total, trip_from, trip_leg, mood, low_days.
+const FIELDS := 15  ## Per person: id, home, work, offset, goal, trip_state, location, stress, trip_left, trip_total, trip_from, trip_leg, mood, low_days, birth_day.
 const _ID := 0
 const _HOME := 1
 const _WORK := 2
@@ -68,9 +70,19 @@ const _TRIP_TOTAL := 9  ## Minutes the current trip takes in all (for drawing).
 const _TRIP_FROM := 10  ## Room the current trip started in, or NONE for outside (for drawing).
 const _MOOD := 12  ## 0 to MOOD_MAX; moves once a day (mood.gd).
 const _LOW_DAYS := 13  ## Consecutive days the mood has been low (mood.gd).
+const _BIRTH := 14  ## The sim day the person was born (a day count; negative before the tower began). Age is derived from it (Ageing, #713).
 const _TRIP_LEG := 11  ## Route leg the person is on: the first leg of the walking stretch, or the elevator leg.
 
 var _next_id: int = 0
+## The sim day count (Ageing.day_of the clock): Tower sets it every tick and on load, so a person added today is born from it.
+## Derived, never saved.
+var today: int = 0
+## Set by Tower to its Names: arrival ages are drawn from the name seed, so people added after a seed change read the new one.
+var names: Object = null
+## Set by Tower to Life: Callable(id, today) when add_person adds someone, and Callable(id, today) when someone is removed for good
+## (a retiree who stays is not removed). Both feed the life record (#713); null in a bare People.
+var on_arrived: Callable = Callable()
+var on_gone: Callable = Callable()
 ## Set by Tower to Rooms.note_changed: whoever's home or work room gains or loses a person is noted for the view (#529).
 var noter: Callable = Callable()
 var _last_minute: int = -1  ## The last minute of day the plan was checked at.
@@ -131,7 +143,8 @@ func touched_since(cursor: int, out: PackedInt32Array) -> bool:
 
 ## Adds a person living in home and working in work (room ids or NONE), starting at home (or at
 ## work if homeless). Draws their arrival offset from rng. Returns the person's id.
-func add_person(home: int, work: int, rng: Object) -> int:
+## age is in life years, or -1 for the arrival age the name seed gives this id (workers 18 to 64, others up to 80, #713): no RNG.
+func add_person(home: int, work: int, rng: Object, age: int = -1) -> int:
 	var id := _next_id
 	_next_id += 1
 	var start := home if home != NONE else work
@@ -140,12 +153,27 @@ func add_person(home: int, work: int, rng: Object) -> int:
 	_index[id] = count()
 	_link(home, id)
 	_link(work, id)
-	_data.append_array(PackedInt64Array([id, home, work, offset, goal, TRIP_IDLE, start, 0, 0, 0, NONE, 0, MOOD_START, 0]))
+	_data.append_array(PackedInt64Array([id, home, work, offset, goal, TRIP_IDLE, start, 0, 0, 0, NONE, 0, MOOD_START, 0, _birth_for(id, work != NONE, age)]))
 	_wake.append(0)
 	_active.append(0)
 	_note(home)
 	_note(work)
+	if on_arrived.is_valid():
+		on_arrived.call(id, today)
 	return id
+
+
+## The seed the arrival ages come from.
+func _age_seed() -> int:
+	return names.name_seed if names != null else 0
+
+
+## The birth day for a new person: age given, or the arrival age for the seed and id.
+func _birth_for(id: int, worker: bool, age: int) -> int:
+	var seed_value := _age_seed()
+	if age < 0:
+		age = NamesScript.arrival_age(seed_value, id, worker)
+	return AgeingScript.birth_for(age, today, NamesScript.birthday_roll(seed_value, id))
 
 
 ## The id the next added person will get, and a way to pass one by (assisted living picks a senior, #378).
@@ -170,6 +198,11 @@ var guest_next: Callable = Callable()
 var lunch_room: Callable = Callable()
 
 
+## Visitors (guests, an audience, couriers) are 35 and have no life record.
+func _outsider_birth() -> int:
+	return AgeingScript.birth_for(35, today, 0)
+
+
 ## Adds a hotel guest of room, arriving from outside the tower: they start outside with their trip
 ## to the room already requested. Draws an arrival offset like add_person (to keep one draw per person).
 func add_guest(room: int, rng: Object) -> int:
@@ -178,7 +211,7 @@ func add_guest(room: int, rng: Object) -> int:
 	var offset: int = rng.next_below(ARRIVAL_SPREAD + 1)
 	_index[id] = count()
 	_link(room, id)
-	_data.append_array(PackedInt64Array([id, room, NONE, offset, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0]))
+	_data.append_array(PackedInt64Array([id, room, NONE, offset, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0, _outsider_birth()]))
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -193,7 +226,7 @@ func add_audience(room: int) -> int:
 	_next_id += 1
 	_index[id] = count()
 	_link(room, id)
-	_data.append_array(PackedInt64Array([id, room, NONE, 0, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0]))
+	_data.append_array(PackedInt64Array([id, room, NONE, 0, DEST_HOME, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0, _outsider_birth()]))
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -209,7 +242,7 @@ func add_courier(room: int) -> int:
 	var id := _next_id
 	_next_id += 1
 	_index[id] = count()
-	_data.append_array(PackedInt64Array([id, NONE, NONE, COURIER_BASE + room, DEST_PARCEL, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0]))
+	_data.append_array(PackedInt64Array([id, NONE, NONE, COURIER_BASE + room, DEST_PARCEL, TRIP_REQUESTED, NONE, 0, 0, 0, NONE, 0, MOOD_START, 0, _outsider_birth()]))
 	_wake.append(0)
 	_active.append(1)
 	trip_requests.append(id)
@@ -282,6 +315,7 @@ func remove_rooms(rooms: Dictionary) -> int:
 			_unlink(home, d[b + _ID])
 		if gone:
 			removed += 1
+			_note_gone(d[b + _ID])
 			if d[b + _TRIP] == TRIP_RIDING:
 				riders_gone += 1
 			_note(home)
@@ -328,6 +362,7 @@ func remove_persons(ids: Dictionary) -> int:
 		var id := _data[b + _ID]
 		if ids.has(id):
 			removed += 1
+			_note_gone(_data[b + _ID])
 			_note(_data[b + _HOME])
 			_note(_data[b + _WORK])
 			_unlink(_data[b + _HOME], id)
@@ -361,6 +396,7 @@ func remove_persons(ids: Dictionary) -> int:
 ## Removes one person by index (they leave town, retire from the tower, ...). Ids are not reused.
 func remove_person(i: int) -> void:
 	var b := i * FIELDS
+	_note_gone(_data[b + _ID])
 	_note(_data[b + _HOME])
 	_note(_data[b + _WORK])
 	var kept := PackedInt64Array()
@@ -368,6 +404,36 @@ func remove_person(i: int) -> void:
 	kept.append_array(_data.slice(b + FIELDS))
 	_data = kept
 	_rebuild_index()
+
+
+func _note_gone(id: int) -> void:
+	if on_gone.is_valid():
+		on_gone.call(id, today)
+
+
+## Moves a person's work to another room or NONE (a retiree leaves the office, a grown child takes a job), keeping their id (#713).
+func set_work(i: int, room: int) -> void:
+	_note(_data[i * FIELDS + _WORK])
+	_note(room)
+	var id := _data[i * FIELDS + _ID]
+	_unlink(_data[i * FIELDS + _WORK], id)
+	_link(room, id)
+	_data[i * FIELDS + _WORK] = room
+	_wake[i] = 0
+
+
+## The sim day a person was born (#713), and their age in life years today (see Ageing).
+func birth_of(i: int) -> int:
+	return _data[i * FIELDS + _BIRTH]
+
+
+func age_of(i: int) -> int:
+	return AgeingScript.age_on(_data[i * FIELDS + _BIRTH], today)
+
+
+## Sets the birth day (a test seam, and how a child's age is kept honest after a rule moves them).
+func set_birth(i: int, day: int) -> void:
+	_data[i * FIELDS + _BIRTH] = day
 
 
 ## Moves a person's home to another room (a couple moving in together).
@@ -453,10 +519,10 @@ func worker_counts() -> Dictionary:
 	return counts
 
 
-const EVAL_ROW := 7  ## Ints per person in eval_rows().
+const EVAL_ROW := 8  ## Ints per person in eval_rows().
 
 
-## One row per person in index order, as EVAL_ROW ints: id, home, work, stress, mood, low days, location. A read-only
+## One row per person in index order, as EVAL_ROW ints: id, home, work, stress, mood, low days, location, birth day. A read-only
 ## copy built in one pass, so the daily evaluation reads a packed array instead of an accessor per field (#452).
 func eval_rows() -> PackedInt64Array:
 	var n := _data.size() / FIELDS
@@ -472,6 +538,7 @@ func eval_rows() -> PackedInt64Array:
 		out[o + 4] = _data[b + _MOOD]
 		out[o + 5] = _data[b + _LOW_DAYS]
 		out[o + 6] = _data[b + _LOCATION]
+		out[o + 7] = _data[b + _BIRTH]
 		b += FIELDS
 		o += EVAL_ROW
 	return out

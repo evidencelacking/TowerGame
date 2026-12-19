@@ -23,6 +23,14 @@ static func _fit(t: Object, room: int, entry_x: int) -> bool:
 	return t.tenancy.routed(t.floors, t.rooms, t.grid, room, entry_x)
 
 
+## True when a worker whose home is `room` would stay housed: three stars up, the lobby routes to the sold condo. Life asks it
+## before it hires a grown child, so Housing.update does not send them straight back out (#713).
+static func can_house(t: Object, room: int) -> bool:
+	if room == PeopleScript.NONE or not t.floors.has_lobby() or int(t.stars) < MIN_STARS:
+		return false
+	return _fit(t, room, t.floors.lobby_span()[0])
+
+
 ## The building a room stands in (0 on a one-tower lot), or -1 for none.
 static func _building(t: Object, room: int) -> int:
 	var run: Array[int] = t.grid.run_of(room) if room != PeopleScript.NONE and t.rooms.has_room(room) else ([] as Array[int])

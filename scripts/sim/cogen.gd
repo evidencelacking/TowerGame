@@ -190,10 +190,8 @@ func load_ints(ints: Array) -> void:
 
 ## The id of the tower's plant, or 0 when there is none.
 static func plant_id(rooms: RoomsScript) -> int:
-	for id in rooms.room_ids():
-		if rooms.kind_of(id) == KIND:
-			return id
-	return 0
+	var ids := rooms.ids_of_kind(KIND)  # cached per layout revision (#720); ascending, so the first is the lowest
+	return ids[0] if not ids.is_empty() else 0
 
 
 ## What a quarter's saving is, given the quarter's total running costs (the plant's own upkeep included): a quarter of
