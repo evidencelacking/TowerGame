@@ -73,3 +73,45 @@ static func run(check: Callable) -> void:
 	var none := Helper._tower([["condo", 4, 110]])
 	_until(none, first + 5)
 	check.call(none.hospital.patient_count() == 0 and none.hospital.hash_ints().is_empty(), "patients: no emergency room, no patients, nothing hashed")
+
+	# The chain: patients go on from the emergency room to imaging, an operating room and a ward, counted per room.
+	var full := Helper._tower([["emergency_room", 3, 110], ["imaging", 4, 110], ["operating_room", 5, 110], ["patient_ward", 6, 110]])
+	var img := Helper._room(full, "imaging")
+	var opr := Helper._room(full, "operating_room")
+	var ward := Helper._room(full, "patient_ward")
+	var er2 := Helper._room(full, "emergency_room")
+	check.call(Hospital.plan_of(4) == ["emergency_room", "imaging", "operating_room", "patient_ward"] and Hospital.plan_of(2) == ["emergency_room", "imaging"] and Hospital.plan_of(3) == ["emergency_room"], "chain: a patient's stages follow their id")
+	var seen_img := 0
+	var seen_op := 0
+	var seen_ward := 0
+	for _wave in Hospital.ARRIVALS.size():
+		_until(full, Hospital.ARRIVALS[_wave] + 1)
+		for _m in 200:
+			full.step()
+			seen_img = maxi(seen_img, full.hospital.room_served(img))
+			seen_op = maxi(seen_op, full.hospital.room_served(opr))
+			seen_ward = maxi(seen_ward, full.hospital.room_served(ward))
+	check.call(full.hospital.room_served(er2) > 0 and full.hospital.served_total() >= full.hospital.served_today, "chain: the emergency room serves, the total counts every room (%d)" % full.hospital.served_total())
+	check.call(seen_img > 0, "chain: patients are sent on to imaging (%d)" % seen_img)
+	check.call(seen_op + seen_ward > 0, "chain: patients reach the operating room or ward (%d/%d)" % [seen_op, seen_ward])
+	check.call(full.permanent_population() == full.people.count() - full.hospital.patient_count(), "chain: patients in later rooms are still not the population")
+	# Dependency rules: no operating room (cut off), no surgery and so no ward stay.
+	var no_op := Helper._tower([["emergency_room", 3, 110], ["operating_room", 10, 110], ["patient_ward", 6, 110]])
+	for _wave in Hospital.ARRIVALS.size():
+		_until(no_op, Hospital.ARRIVALS[_wave] + 200)
+	check.call(no_op.hospital.room_served(Helper._room(no_op, "operating_room")) == 0 and no_op.hospital.room_served(Helper._room(no_op, "patient_ward")) == 0, "chain: a degraded operating room serves nobody and so no ward stay follows")
+	# A save mid-chain goes on identically.
+	var c := Helper._tower([["emergency_room", 3, 110], ["imaging", 4, 110], ["operating_room", 5, 110], ["patient_ward", 6, 110]])
+	_until(c, first + 60)
+	var cc := TowerSim.new(1, 1)
+	check.call(cc.load_state(c.save()) and cc.hospital.state_ints() == c.hospital.state_ints(), "chain: a save mid-chain round-trips the stages")
+	for _n in 600:
+		c.step()
+		cc.step()
+	check.call(cc.state_hash() == c.state_hash() and cc.hospital.state_ints() == c.hospital.state_ints(), "chain: the loaded tower goes on exactly like the original")
+	# A new wave leaves travelling patients alone.
+	var w := Helper._tower([["emergency_room", 3, 110], ["imaging", 4, 110]])
+	_until(w, first + 5)
+	var n0 := w.hospital.patient_count()
+	w.hospital._walk_in(1, w.rooms, w.grid, w.people)
+	check.call(w.hospital.patient_count() >= n0 and n0 > 0, "wave: a new wave does not remove patients still travelling (%d -> %d)" % [n0, w.hospital.patient_count()])

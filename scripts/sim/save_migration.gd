@@ -52,6 +52,7 @@ extends RefCounted
 ##   72 -> 73  adds "custom" (none: empty) and "sandbox" 0: a preset game with no Custom values or sandbox mark (#639)
 ##   73 -> 74  adds "solar" at rest: no periods counted this quarter, none rainy (#609)
 ##   76 -> 77  no layout change: floor cells may carry flag 8 (a sky bridge) and the catalogue appends sky_bridge (#624)
+##   83 -> 84  hospital: each counted patient gains its next stage (1: the emergency room is done), then a count of rooms that served (0)  (#703)
 ##   81 -> 82  adds "cogen" at rest: no missed maintenance day, no outage, nothing lost  (#675)
 ##   82 -> 83  people: records grow from 14 to 15 ints, each person gaining a birth day; life gains the life records and an empty
 ##             departures ring. Birth days come from the age the old hash gave: the same bands, now as ages (young 18-29, adult
@@ -239,7 +240,7 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 				out["records"] = RecordsScript.rest_ints()  # no history before the Desk (#692)
 		79:
 			if not out.has("hospital"):  # idempotent: a save that already has it keeps it
-				out["hospital"] = HospitalScript.rest_ints()  # outside patients were abstract counts before (#703)
+				out["hospital"] = [0, 0]  # outside patients were abstract counts before (#703); the v80 layout, widened by the v82 step
 		80:
 			if not out.has("crossing"):  # idempotent: a save that already has it keeps it
 				out["crossing"] = []  # the towers' street and bridge crossings are counted from here (#712)
@@ -249,6 +250,16 @@ static func upgrade_step(version: int, data: Dictionary) -> Dictionary:
 		82:
 			if not _add_birth_days(out):
 				return {}
+		83:
+			var old: Variant = out.get("hospital")
+			if old is Array and (old as Array).size() >= 2 and typeof((old as Array)[1]) == TYPE_INT and (old as Array).size() == 2 + int((old as Array)[1]):  # idempotent: only the v83 layout
+				var fresh: Array = [(old as Array)[0], (old as Array)[1]]
+				for k in range(2, (old as Array).size()):
+					fresh.append((old as Array)[k])
+					fresh.append(1)  # already counted at the emergency room
+				fresh[1] = (old as Array)[1]
+				fresh.append(0)
+				out["hospital"] = fresh
 		_:
 			return {}
 	out["version"] = version + 1
