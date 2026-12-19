@@ -43,7 +43,7 @@ static func run(check: Callable) -> void:
 	t.messages.add(900, Msg.FIRE_STARTED, 0, floor_number)
 	t.life._record(950, LifeScript.PROMOTION, b, -1, condo)
 	var feed := NewsFeed.latest(t, 3)
-	check.call(feed.size() == 3 and feed[0]["tick"] == 950 and feed[1]["tick"] == 900 and feed[2]["tick"] == 105, "news: the feed is newest first and merges life stories with tower events")
+	check.call(feed.size() == 3 and feed[0]["tick"] == 950 and feed[1]["tick"] == 900 and feed[2]["tick"] == 99 + LifeScript.KIND_COUNT, "news: the feed is newest first and merges life stories with tower events")
 	check.call(NewsFeed.latest(TowerSim.new(1, 0), 5).is_empty(), "news: a new tower has no news")
 
 	# Click targets.
