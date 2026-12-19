@@ -26,7 +26,11 @@ func _year(save: Dictionary, with_plant: bool, service: bool = false) -> Diction
 			reason = t.rooms.place_room(t.grid, t.floors, t.ledger, 0, CatalogueScript.IDS.find("cogen_plant"), f, 100)
 			if reason == 0:
 				if service:  # a service shaft stopping at the plant's floor: the daily maintenance visit (it costs money too)
-					var shaft := t.rooms.place_shaft(t.grid, t.floors, t.ledger, 0, CatalogueScript.IDS.find("service_shaft"), f, -1, 380)
+					var shaft := -1
+					for x in range(396, 0, -4):  # the first free spot on that floor
+						shaft = t.rooms.place_shaft(t.grid, t.floors, t.ledger, 0, CatalogueScript.IDS.find("service_shaft"), f, -1, x)
+						if shaft == 0:
+							break
 					if shaft != 0:
 						print("FAILED|service shaft refused %d" % shaft)
 				spent = before - t.ledger.balance

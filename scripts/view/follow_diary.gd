@@ -33,6 +33,7 @@ var _ride_dest: int = 0  ## Floor the rider is bound for (the car may move sever
 var _band: int = 0
 var _origin: int = PeopleScript.NONE  ## Room the person was last seen in while idle (trip_from is stale until the router starts the trip).
 var _mood: int = 0
+var _cross_seen: Array = []  ## The latest crossing noted in the diary: [mode, bridge floor, building entered] (#712).
 var _complaints: Dictionary = {}  ## "home"/"work" -> Array of reasons last seen.
 var _stories: Dictionary = {}  ## Story template id -> [step, phase, misses] last seen, for the stories this person is cast in (#632).
 
@@ -78,6 +79,7 @@ func begin(tower: Object, id: int) -> bool:
 		parts.append("is visiting")
 	_add(tower, "Following %s, who %s. Stress %s, mood %d." % [_name, " and ".join(parts), _stress_text(people, i), _mood])
 	_stories = {}
+	_cross_seen = tower.crossing.last_crossing(id)  # only crossings made while following are written
 	_observe_stories(tower)
 	return true
 
@@ -87,6 +89,7 @@ func end() -> void:
 	person_id = -1
 	_events = []
 	_stories = {}
+	_cross_seen = []
 	_wait_start = -1
 
 
@@ -108,6 +111,7 @@ func observe(tower: Object) -> bool:
 		_trip_start = _now(tower)
 		_add(tower, "Sets off from %s for %s. Stress %s." % [PersonInfo.room_label(tower, _origin), PersonInfo.room_label(tower, people.goal_room(i)), _stress_text(people, i)])
 	_observe_lift(tower, people, i)
+	_observe_crossing(tower)
 	if trip == PeopleScript.TRIP_IDLE and _trip != PeopleScript.TRIP_IDLE:
 		var place := people.location_of(i)
 		if place == PeopleScript.NONE:
@@ -135,6 +139,35 @@ func observe(tower: Object) -> bool:
 		_complaints[slot] = now
 	_observe_stories(tower)
 	return true
+
+
+## A crossing between the towers (#712), read from the sim's record of the person's latest one: "Crosses to the east tower by
+## the 30th-floor bridge." or "... by the street."
+func _observe_crossing(tower: Object) -> void:
+	var crossing: Array = tower.crossing.last_crossing(person_id)
+	if crossing.is_empty() or crossing == _cross_seen:
+		return
+	_cross_seen = crossing
+	var side := "east" if int(crossing[2]) == 1 else "west"
+	if int(crossing[0]) == 2:
+		_add(tower, "Crossed to the %s tower by the %s-floor bridge." % [side, ordinal(int(crossing[1]))])
+	else:
+		_add(tower, "Crossed to the %s tower by the street." % side)
+
+
+## 1st, 2nd, 3rd, 11th, 30th.
+static func ordinal(n: int) -> String:
+	var tail := n % 100
+	var suffix := "th"
+	if tail < 11 or tail > 13:
+		match n % 10:
+			1:
+				suffix = "st"
+			2:
+				suffix = "nd"
+			3:
+				suffix = "rd"
+	return "%d%s" % [n, suffix]
 
 
 ## Story beats (#632), read from the sim's story state: a line when a story this person is cast in starts (or is first seen),

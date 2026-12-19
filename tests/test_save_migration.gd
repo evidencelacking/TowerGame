@@ -31,7 +31,7 @@ static func _current() -> Dictionary:
 	t.weather.load_ints([0, 0, 0, 0])  # likewise the v47 rain stream (Weather.DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.pipe.load_ints(Pipe.rest_ints())  # the v49 streams (DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.stall.load_ints(Stall.rest_ints())
-	t.cogen.load_ints(Cogen.rest_ints())  # the v81 stream (#675): seeded per tower, so pinned to what the step appends
+	t.cogen.load_ints(Cogen.rest_ints())  # the v82 stream (#675): seeded per tower, so pinned to what the step appends
 	t.demands.load_ints([t.demands.state_ints()[0], 4, -1, 15])  # the v64 stagger state: an upgrade releases every demand (#558)
 	t.festival.load_ints(Festival.rest_ints())
 	t.tenant_requests.load_ints(TenantRequests.rest_ints())  # the v67 requests (#584): an upgrade starts them at rest
@@ -111,8 +111,10 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
-		81:
+		82:
 			out.erase("cogen")  # #675
+		81:
+			out.erase("crossing")  # #712
 		80:
 			out.erase("hospital")  # #703
 		79:

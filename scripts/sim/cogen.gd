@@ -45,7 +45,7 @@ const CHOICE_WAIT := 0
 const CHOICE_REPAIR := 1
 const SERVICE_KIND := "service_shaft"
 const FIRE_REACH := 3  ## Floors above the plant where a fire is likelier (the noise reach).
-const DEFAULT_STREAM := 0x2545F4914F6CDD1D  ## Where a migrated old save starts its stream (save_migration.gd, v80 to v81).
+const DEFAULT_STREAM := 0x2545F4914F6CDD1D  ## Where a migrated old save starts its stream (save_migration.gd, v81 to v82).
 
 var one_in: int = OUTAGE_ONE_IN  ## A day's odds of an outage (a test sets 1 to force one).
 var cost_pct: int = 100  ## Difficulty (#380): percent of the repair price. Set by Tower, not saved.

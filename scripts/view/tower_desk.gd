@@ -302,6 +302,14 @@ static func reached_line(t: Object) -> String:
 	return "Reached: " + ", ".join(parts) if not parts.is_empty() else ""
 
 
+## "Between the towers today: 12 by street, 30 by bridge (yesterday 9 and 41)", or "" on a one-tower lot (#712).
+static func crossing_line(t: Object) -> String:
+	if t.floors.lobby_spans().size() < 2:
+		return ""
+	var c: Object = t.crossing
+	return "Between the towers today: %d by street, %d by bridge (yesterday %d and %d)" % [c.street_today, c.bridge_today, c.street_last, c.bridge_last]
+
+
 static func records_line(t: Object) -> String:
 	var r: RecordsScript = t.records
 	var best := "none yet" if r.best_quarter_at == RecordsScript.NONE else ("%s%s" % ["+" if r.best_quarter >= 0 else "-", HudScript.format_money(absi(r.best_quarter))])
@@ -414,7 +422,7 @@ func _signature_of() -> String:
 			parts.append("\n".join(StarWindowScript.lines_for(tower)))
 			for r: Dictionary in StarWindowScript.goal_rows(tower):
 				parts.append("%s=%d/%d" % [r["field"], int(r["have"]), int(r["need"])])
-			parts.append(reached_line(tower) + records_line(tower) + "\n".join(scenario_lines(tower)))
+			parts.append(reached_line(tower) + records_line(tower) + crossing_line(tower) + "\n".join(scenario_lines(tower)))
 		Tab.APPROACHES:
 			var f := facts()
 			for a: Dictionary in AdviceScript.APPROACHES:
@@ -568,6 +576,9 @@ func _build_milestones() -> void:
 	for line: String in scenario_lines(t):
 		_content.add_child(_label(line, NOTE_COLOUR, true))
 	_content.add_child(_label(records_line(t), Color.WHITE, true))
+	var crossing := crossing_line(t)
+	if crossing != "":
+		_content.add_child(_label(crossing, Color.WHITE, true))
 	_content.add_child(HSeparator.new())
 	var other := _label("\n".join(StarWindowScript.other_lines(t, _focus_needs)), Color.WHITE, true)
 	other.name = "Other"
