@@ -15,7 +15,7 @@ const ClockScript := preload("res://scripts/sim/clock.gd")
 const GridScript := preload("res://scripts/sim/grid.gd")
 
 const STRATEGIES: Array[String] = ["offices", "condos", "hotels", "mixed"]
-const STAR_OFFICES := 1400  ## Offices the star climber builds at most: 14 medical centres serve 100 offices each.
+const STAR_OFFICES := 500  ## Offices the star climber builds at most: the parking demand asks one working space per office and parking spaces are capped at 512 (limit group parking_shops), so past 500 offices the demand cannot close.
 const STARS := "stars"  ## The star-climbing strategy (#718, tools/star_bot.gd): offices for the people, plus what 4 and 5 stars ask for. Not in STRATEGIES, so tools/balance.py leaves it out.
 const SEED := 42
 const YEARS := 10
@@ -63,6 +63,8 @@ var _service: Array[int] = []  ## Service shaft ids (housekeepers ride these).
 var _service_wings: int = 0  ## Wings that have a service shaft.
 var _counts: Dictionary = {}
 var _cycle_pos: int = 0  ## Rooms placed from the strategy's cycle so far (services do not count).
+var _wing: int = WING  ## Lobby columns per wing; the star climber widens it (fewer shafts per floor area: a tower holds 24 shafts).
+var _max_wings: int = MAX_WINGS
 var _wing_funds: int = WING_FUNDS  ## Spare funds needed before a wing is built; a scenario bot may lower it.
 var _quiet_days: int = 0
 var _last_pop: int = 0
@@ -96,8 +98,8 @@ static func play(strategy: String, years: int = YEARS, seed_value: int = SEED, f
 func _setup(strategy: String, seed_value: int, funds: int) -> void:
 	_strategy = strategy
 	_t = TowerSim.new(seed_value) if funds < 0 else TowerSim.new(seed_value, funds)
-	_t.floors.build_lobby(_t.ledger, 0, 1, 0, WING - 1, LOBBY_HEIGHT)
-	_add_shaft(WING / 2)
+	_t.floors.build_lobby(_t.ledger, 0, 1, 0, _wing - 1, LOBBY_HEIGHT)
+	_add_shaft(_wing / 2)
 
 
 func _play(strategy: String, years: int, seed_value: int, funds: int, max_days: int = -1) -> Dictionary:
@@ -223,7 +225,7 @@ func _in_bay(x: int, width: int) -> bool:
 	if not _needs_service():
 		return false
 	for w in _wings:
-		var bx := w * WING + WING - BAY
+		var bx := w * _wing + _wing - BAY
 		if x < bx + BAY and x + width > bx:
 			return true
 	return false
@@ -236,7 +238,7 @@ func _service_shafts() -> void:
 		return
 	var kind := CatalogueScript.IDS.find("service_shaft")
 	while _service_wings < _wings:
-		var bx := _service_wings * WING + WING - BAY
+		var bx := _service_wings * _wing + _wing - BAY
 		var before := _t.rooms.shaft_ids()
 		if _spare() < 160000 or _t.rooms.place_shaft(_t.grid, _t.floors, _t.ledger, _t.tick, kind, 1, SHAFT_TOP, bx) != Rooms.OK:
 			return
@@ -290,9 +292,8 @@ func _cycle(stars: int) -> Array[String]:
 		"offices":
 			return ["office"] as Array[String]
 		STARS:
-			# Star 4 needs no open demand, and the medical demand stays open past OFFICES_PER_MEDICAL offices per centre
-			# (14 centres: the medical and security cap is 15 together), so the climber stops at STAR_OFFICES and
-			# fills the rest of the tower with hotel rooms and condos (people, not offices).
+			# Star 4 needs no open demand, and the parking demand asks one working space per office while spaces are capped at 512,
+			# so the climber stops at STAR_OFFICES and fills the rest of the tower with hotel rooms and condos (people, not offices).
 			if int(_counts.get("office", 0)) >= STAR_OFFICES:
 				return ["hotel_twin", "hotel_twin", "hotel_twin", "condo"] as Array[String]
 			return ["office"] as Array[String]
@@ -317,18 +318,29 @@ func _place(kind: String) -> int:
 	if index < 0 or int(CatalogueScript.field(kind, "star")) > _t.unlocked_stars():
 		return Rooms.UNKNOWN_KIND
 	var floor_list: Array[int] = []
-	if kind in ["parking_ramp", "parking_space", "metro"]:
-		for f in range(-1, -6, -1):
+	var from_right := false
+	if kind in ["parking_ramp", "parking_space"] or (kind == "metro" and _strategy != STARS):
+		for f in range(-1, -6 if _strategy != STARS else -7, -1):  # the climber's chain runs B1 to B6: 99 spaces a floor
 			floor_list.append(f)
+	elif _strategy == STARS and kind == "recycling":  # on B2 (two floors tall) from the right end, clear of the parking chain's start
+		from_right = true
+		floor_list.append(-2)
+	elif _strategy == STARS and kind == "metro":  # on the deepest floor a lift can still reach, below the parking chain (_metro_lift)
+		floor_list.append(-9)
 	else:
 		for f in range(FIRST_FLOOR, _top + 1):
 			floor_list.append(f)
 	var width: int = CatalogueScript.field(kind, "width")
-	var limit := WING * _wings
+	var limit := _wing * _wings
 	var worst := Rooms.UNKNOWN_KIND
 	for f in floor_list:
+		var xs: Array[int] = []
 		for x in range(0, maxi(limit - width, 0) + 1):  # a floor-wide room (the metro) is tried at column 0
-			if f > 0 and (not _touches(f, x, width) or _in_bay(x, width)):
+			xs.append(maxi(limit - width, 0) - x if from_right else x)
+		for x in xs:
+			if _t.grid.cell_at(f, x) != GridScript.EMPTY:
+				continue  # a room already stands on the first column: no need to ask the sim (the scans dominate a late run)
+			if f > 0 and (not _touches(f, x, width) or _in_bay(x, width) or not _floor_ok(f, x, width, kind)):
 				continue
 			var check := _t.rooms.check_place(_t.grid, _t.floors, kind, f, x, _t.unlocked_stars())
 			if check["reason"] == Rooms.OK:
@@ -343,6 +355,11 @@ func _place(kind: String) -> int:
 	return worst
 
 
+## True when the kind may stand on the floor at the column: a hook for a builder that holds back a part of the tower (see tools/star_bot.gd).
+func _floor_ok(_f: int, _x: int, _width: int, _kind: String) -> bool:
+	return true
+
+
 ## True when floor already runs beside the span (a shaft or a room is there), so the new room joins the
 ## walkway to the shaft. A room with a gap between it and the shaft would be cut off.
 func _touches(f: int, x: int, width: int) -> bool:
@@ -354,14 +371,14 @@ func _grow() -> bool:
 	if _top < MAX_TOP:
 		_top = mini(_top + TOP_STEP, MAX_TOP)
 		return true
-	if _wings < MAX_WINGS:
-		var x0 := WING * _wings
-		if x0 + WING > GridScript.WIDTH_UNITS or _spare() < _wing_funds:
+	if _wings < _max_wings:
+		var x0 := _wing * _wings
+		if x0 + _wing > GridScript.WIDTH_UNITS or _spare() < _wing_funds:
 			return false  # a wing without its shaft would be cut off: save up for both first
-		if _t.floors.build_lobby(_t.ledger, _t.tick, 1, x0, x0 + WING - 1, LOBBY_HEIGHT, _t.grid) != Floors.OK:
+		if _t.floors.build_lobby(_t.ledger, _t.tick, 1, x0, x0 + _wing - 1, LOBBY_HEIGHT, _t.grid) != Floors.OK:
 			return false
 		_wings += 1
-		_add_shaft(x0 + WING / 2)
+		_add_shaft(x0 + _wing / 2)
 		return true
 	return false
 

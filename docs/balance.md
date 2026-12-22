@@ -172,3 +172,20 @@ What the runs show (measured unless marked):
 
 - Built at the end: 753 offices, 11 medical centres (8 needed), 314 parking spaces, 2 suites, 1 security, no metro. The offices alone now fit the box, so the medical cap (15 shared with security) no longer binds.
 - Blockers (measured facts, causes partly unverified): the population stops at 4,476, short of 5,000, because the 29-floor, 11-wing box is full; `demands_met` is false at year 12 (unverified cause: 314 parking spaces against 753 offices and 2 suites looks like an open parking demand, not chased); the metro is not built, and 5 stars needs 10,000 people. Next step is bot work (a taller tower with sky lobbies and parking), not a balance change.
+
+- Update (#718, 2026-12-20, tools only; seed 42, Normal, measured, no sim number changed): the climber now reaches 4 stars, at game year 15.1. Causes found and answered:
+  - The open demand was recycling, then parking. Recycling is an underground kind, and the builder placed it on floors 2 and up, where it is always refused, so none was ever built (checked with `check_place`: refused on floors 3 and B1, accepted on B2). It now goes on B2 from the right end.
+  - Parking is capped by data, not by the bot: `parking_space` shares the limit group `parking_shops` (512 with retail and EV bays), and the demand asks one working space per office. So 4 stars needs 512 or fewer offices (the bot builds 500, 3,000 people); the earlier 1,400 could never close the demand. The other 2,000+ people come from hotel rooms and condos.
+  - A parking space rests on the floor above it, and a recycler on B1 and B2 hid the floor beside it, so the chain stopped at about 265 spaces. The bot builds floors B1 to B6 whole.
+  - Rooms of different widths left floor gaps that nothing above fitted on (stalled at 372 to 434 offices); floors 2 to 29 are now built whole a floor ahead.
+  - The lot holds 24 shafts (`rooms.cfg` limit 24), and 11 wings of 36 columns took 22. The bot builds five 80-column wings (one local and one service lift each), then an upper tier on each: a sky lobby on floor 30, a local lift 30 to 59, and an express lift 1 to 30 at the wing's left edge (an express lift is no stop on the floors between, so in mid-wing it cut the floor in two and left 300 offices cut off). Hotel rooms stay on floors 2 to 29 (their service lifts stop at 29); the upper tier takes condos. The metro goes on B9 with a local lift B9 to 1 (stairs allow 4 per leg, so B6 and deeper are cut off): `metro` counts 1.
+  - Shafts used: 5 local, 5 service, 5 upper local, 5 express, 1 metro lift = 21 of 24.
+
+| Year | 4 | 6 | 8 | 10 | 12 | 14 | 15 | 16 | 18 |
+|---|---|---|---|---|---|---|---|---|---|
+| Population | 1,068 | 2,632 | 3,128 | 3,817 | 4,371 | 4,792 | 5,011 | 5,270 | 5,634 |
+| Stars | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 4 | 4 |
+
+  Stars: 1 at day 1, 2 at year 1.8, 3 at year 3.8, 4 at year 15.1. Final build (year 18): 500 offices, 63 fast food, 405 hotel twins, 716 condos, 2 suites, 5 medical, 2 recycling, 511 parking spaces, 1 security, 5 housekeeping, 1 metro; top floor 59. The recycling demand reopens as people grow (it stays open at year 18 with 5,634 people and 2 centres; more centres were refused, B2 from the right is full, unverified why): 4 stars was granted at a check where no demand was open.
+  - Why it is slow: after year 10 the population grows about 250 a year (tier 1 fills with condos at 3 people per 16 columns). Population by year and stars are the same run.
+  - 5 stars is not reachable with this build, and looks unreachable without a balance change (estimates, unverified by a run): 10,000 people needs 7,000 beyond the 3,000 office workers (parking cap), at 0.33 people per column at best (hotel twin; condo 0.19, office 0.67), so about 21,000 floor columns, while one more tier needs 5 local, 5 express (and 5 service for hotels) shafts and only 3 shafts are free. The two limits are the 512 parking spaces (so 500 offices) and the 24 shafts. The run is at 5,634 after 18 years growing 190 a year. A balance change (more parking spaces per group, or more shafts) is for the owner to decide.
