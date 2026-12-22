@@ -45,7 +45,7 @@ const TOOL_TIPS: Dictionary = {
 	"service_shaft": SHAFT_TIP,
 	"express_shaft": SHAFT_TIP + " Express shafts stop only at lobbies and basements, any height.",
 	"local_car": CAR_TIP + " Hotkey A.",
-	"medical": "Medical Center: a required service. The tower needs one per 20 offices, and it is needed for 4 stars. Cannot be removed.",
+	"medical": "Medical Center: a required service. The tower needs one per 100 offices, and it is needed for 4 stars. Cannot be removed.",
 	"ballroom": "Ballroom: booked automatically on weekend evenings for 60 guests, half from your hotels and half from outside. Needs a restaurant or fine dining room. Outside guests do not add to the population.",
 	"movie_theatre": "Movie Theatre: two floors, permanent. Pick a film on its window (each has a one-time licence): three shows a day, 128 seats, more at the weekend, and films fade after their run. About 60% of the audience comes from outside (not population). Shops within 5 floors get +20% customers in the hour after a show.",
 	"party_hall": "Party Hall: one afternoon party every day, 14:00 to 18:00, with up to 20 hotel guests and 10 from outside. Needs a hotel room. Outside guests do not add to the population.",

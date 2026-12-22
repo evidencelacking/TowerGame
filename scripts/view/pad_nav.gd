@@ -8,7 +8,13 @@ extends Node
 ## keyboard. Windows that interrupt play (events, a fire, a rush report) take focus when they open, and B
 ## sets them aside until the window menu's "Answer events". Hints show glyphs for the buttons while the pad
 ## was the last device used. A window may define pad_panel() (what to navigate), pad_first() (the control
-## to focus first) and pad_back() (true if it handled B). View only: it never touches the sim.
+## to focus first) and pad_back() (true if it handled B). A window may also capture the pad: while its pad_capture()
+## is true the D-pad and left stick call pad_cursor(dir) and A calls pad_pick() instead of moving the focus (bulk
+## rent picks rooms this way). A control may carry the meta "pad_step" (a Callable taking a direction and returning
+## true when it used the press) and "pad_press" (a Callable run by A): the overview map's picture moves the
+## camera this way. View only: it never touches the sim.
+
+const PersonInfo := preload("res://scripts/view/person_info.gd")
 
 const STICK_TILT := 0.6
 const RING_COLOUR := Color(1.0, 0.85, 0.3)
@@ -291,7 +297,7 @@ func _usable(control: Control) -> bool:
 		return not (control as BaseButton).disabled
 	if control is LineEdit:
 		return not (control.get_parent() is SpinBox)
-	return control is Range
+	return control is Range or control.has_meta("pad_step")
 
 
 func _candidates() -> Array[Control]:
@@ -316,10 +322,20 @@ func _first_focus() -> Control:
 	return all[0] if not all.is_empty() else null
 
 
+## True while the open window has taken over the D-pad and A (see the header).
+func _capturing() -> bool:
+	return _window_layer != null and _window_layer != _menu_layer and _window_layer.has_method("pad_capture") and _window_layer.call("pad_capture") as bool
+
+
 func _move(dir: Vector2i) -> void:
+	if _capturing():
+		_window_layer.call("pad_cursor", dir)
+		return
 	var current := _focus
 	if current == null or not is_instance_valid(current):
 		_focus = _first_focus()
+		return
+	if current.has_meta("pad_step") and (current.get_meta("pad_step") as Callable).call(dir) as bool:
 		return
 	if dir.x != 0 and _adjust(current, dir.x):
 		return
@@ -394,8 +410,14 @@ func _reveal(control: Control) -> void:
 # --- actions ---
 
 func _activate() -> void:
+	if _capturing():
+		_window_layer.call("pad_pick")
+		return
 	var control := _focus
 	if control == null or not _usable(control):
+		return
+	if control.has_meta("pad_press"):
+		(control.get_meta("pad_press") as Callable).call()
 		return
 	if control is OptionButton:
 		_cycle(control as OptionButton, 1)
@@ -437,6 +459,7 @@ func _back() -> void:
 		return
 	if layer is OverviewMap:
 		_map_nav = false  # the map stays open in the dock; the pad hands it back to the build cursor
+		(layer as OverviewMap).pad_leave()
 		_refresh()
 		return
 	if _is_alert(layer):
@@ -520,9 +543,16 @@ func inspect() -> void:
 		return
 	var world := _ghost.build_cursor.world_rect(false).get_center()
 	_ghost.set_tool("")  # a click inspects only with no tool in hand
+	var radius := PersonInfo.PICK_RADIUS_PX / maxf(get_viewport().get_canvas_transform().get_scale().x, 0.01)
+	for node: Node in _main.get_children():
+		if node is PersonWindow and (node as PersonWindow).open_at(world, radius):
+			for other: Node in _main.get_children():  # a person near the cursor wins over the room behind them, as a click does
+				if other is RoomWindow:
+					(other as RoomWindow).close()
+			return
 	for node: Node in _main.get_children():
 		if node is RoomWindow:
-			(node as RoomWindow).click_at(world, 0.0)  # rooms only: a person is picked with the mouse
+			(node as RoomWindow).click_at(world, radius)
 	for node: Node in _main.get_children():
 		if node is ElevatorWindow:
 			(node as ElevatorWindow).click_at(world)
@@ -538,14 +568,18 @@ func _update_hint() -> void:
 	var back := "Close"
 	if _window_layer != null and _is_alert(_window_layer):
 		back = "Later"
-	var key := "%s|%s|%s|%s|%s|%s" % [KeyBindings.pad_code("pad_place"), KeyBindings.pad_code("pad_cancel"), KeyBindings.pad_code("pad_menu_prev"), KeyBindings.pad_code("pad_menu_next"), tabs, back]
+	var select := "Select"
+	if _capturing():
+		select = "Pick room"
+		back = "Stop picking"
+	var key := "%s|%s|%s|%s|%s|%s|%s" % [KeyBindings.pad_code("pad_place"), KeyBindings.pad_code("pad_cancel"), KeyBindings.pad_code("pad_menu_prev"), KeyBindings.pad_code("pad_menu_next"), tabs, back, select]
 	if key == _hint_key:
 		return
 	_hint_key = key
 	for child in _hint_row.get_children():
 		_hint_row.remove_child(child)
 		child.queue_free()
-	_hint_pair("pad_place", "Select")
+	_hint_pair("pad_place", select)
 	_hint_pair("pad_cancel", back)
 	if tabs:
 		_hint_pair("pad_menu_prev", "")

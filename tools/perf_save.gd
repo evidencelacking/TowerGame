@@ -26,6 +26,7 @@ const HeatLook := preload("res://scripts/view/heat_look.gd")
 const DisruptionLook := preload("res://scripts/view/disruption_look.gd")
 const SynergyLook := preload("res://scripts/view/synergy_look.gd")
 const OverviewMapScript := preload("res://scripts/view/overview_map.gd")
+const DeskScript := preload("res://scripts/view/tower_desk.gd")
 
 const RUSH_MS := 10  ## Ticks costing more than this many ms make up the rush-hour view.
 const MIXED_SEED := 42
@@ -228,7 +229,34 @@ func _print_save_costs(t: Tower) -> void:
 		sliced += spent
 		slices += 1
 	print("ADVICE sliced: %d slices, worst %.2f ms, total %.1f ms; same facts as the whole read: %s" % [slices, worst / 1000.0, sliced / 1000.0, str(job["f"] == advice_facts)])
+	_print_desk_first_open(t)
 	_print_route_cost(t)
+
+
+class DeskStub extends Node:
+	func jump_to(_at: Vector2) -> void:
+		pass
+
+
+## The Tower Desk's first open with no cached facts (#700): the open itself, then each frame's _process until the read is
+## done. The worst of them is the longest frame the first open costs (it should stay near the slice cost, not the 20 ms read).
+func _print_desk_first_open(t: Tower) -> void:
+	var desk: Node = DeskScript.new()
+	desk.bind(t, DeskStub.new(), DeskStub.new())
+	var o0 := Time.get_ticks_usec()
+	desk.open_tab(0)
+	var worst := Time.get_ticks_usec() - o0
+	var open_cost := worst
+	var frames := 0
+	var total := open_cost
+	while desk.reading() and frames < 1000:
+		var f0 := Time.get_ticks_usec()
+		desk._process(0.0)
+		var spent := Time.get_ticks_usec() - f0
+		worst = maxi(worst, spent)
+		total += spent
+		frames += 1
+	print("DESK first open: open %.2f ms, then %d frames; worst frame %.2f ms, total %.1f ms" % [open_cost / 1000.0, frames, worst / 1000.0, total / 1000.0])
 
 
 ## One Routes.find alone, lobby to floor 40 (#415): the first query after a layout change (graph rebuilt) and the
@@ -448,6 +476,20 @@ func _real_layout_changes(t: Tower, r: TowerRenderer) -> void:
 	print("  real layout change, whole _process: bulldoze %.2f ms (worst %.2f), build %.2f ms (worst %.2f)" % [dozer_total / ROUNDS, worst_dozer, build_total / ROUNDS, worst_build])
 
 
+var _worst_total: Array[int] = [0, 0, 0, 0, 0]
+var _worst_info: Array[String] = ["", "", "", "", ""]
+
+
+## The labels of a tick that cost the most, as text.
+func _top_labels(us: Dictionary) -> String:
+	var keys := us.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return us[a] > us[b])
+	var out := ""
+	for n in mini(5, keys.size()):
+		out += "%s %.1f, " % [keys[n], us[keys[n]] / 1000.0]
+	return out
+
+
 ## Adds the time since the last mark to label's total, worst and this tick's figure, then restarts the clock.
 ## The label "" only restarts the clock (SimSplit.step calls it first).
 func _mark(label: String) -> void:
@@ -486,6 +528,19 @@ func _sim_day(t: Tower, ticks: int) -> void:
 		hour_us[hour] += total
 		hour_n[hour] += 1
 		hour_max[hour] = maxi(hour_max[hour], total)
+		if total > _worst_total[0]:  # the five worst ticks with their systems, so a spike can be traced (#699)
+			_worst_total[0] = total
+			_worst_info[0] = "%02d:%02d  %.1f ms: %s" % [hour, t.clock.minute(), total / 1000.0, _top_labels(_tick_us)]
+			var lo := 0
+			for w in 5:
+				if _worst_total[w] < _worst_total[lo]:
+					lo = w
+			var tmp: int = _worst_total[0]
+			_worst_total[0] = _worst_total[lo]
+			_worst_total[lo] = tmp
+			var tmp_info: String = _worst_info[0]
+			_worst_info[0] = _worst_info[lo]
+			_worst_info[lo] = tmp_info
 		if hour < NIGHT_HOURS:
 			night_n += 1
 			for k: String in _tick_us:
@@ -494,6 +549,9 @@ func _sim_day(t: Tower, ticks: int) -> void:
 			rush_n += 1
 			for k: String in _tick_us:
 				rush_us[k] = int(rush_us.get(k, 0)) + int(_tick_us[k])
+	for w in 5:
+		if _worst_total[w] > 0:
+			print("WORST tick %s" % _worst_info[w])
 	var sum := 0
 	for v in totals:
 		sum += v

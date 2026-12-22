@@ -11,6 +11,8 @@ const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const ToolbarScript := preload("res://scripts/view/toolbar.gd")
 const NoiseScript := preload("res://scripts/sim/noise.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
+const Cogen := preload("res://scripts/sim/cogen.gd")
+const RoomInfo := preload("res://scripts/view/room_info.gd")
 
 var _out: String = "docs/shots/675"
 var _main: Node
@@ -96,6 +98,19 @@ func _run() -> void:
 		await _shoot(-1, 150, "cogen_" + style)
 	ViewSettings.set_detailed_graphics(true)
 	await _shoot(1, 150, "cogen_noise")
+	# The extras: the fire-risk tint and the maintenance line while the plant's window is open.
+	var plant := Cogen.plant_id(_tower.rooms)
+	var rw: RoomWindow = _main.get_node("RoomWindow")
+	_tower.cogen.missed_days = 2
+	rw.show_room(plant, true)
+	await _shoot(1, 150, "cogen_hazard_missed")
+	print("HAZARD rects: ", CogenHazard.reach_rects(_tower).size(), " | panel: ", RoomInfo.lines_for(RoomInfo.describe(_tower, plant)))
+	_tower.rooms.place_shaft(_tower.grid, _tower.floors, _tower.ledger, 0, CatalogueScript.IDS.find("service_shaft"), -1, 8, 300)
+	_tower.cogen.missed_days = 0
+	rw.show_room(plant, true)
+	await _shoot(1, 150, "cogen_hazard_serviced")
+	print("PANEL serviced: ", RoomInfo.lines_for(RoomInfo.describe(_tower, plant)))
+	rw.close()
 	# The outage card: force the daily roll to hit, step to the next day start and wait for the card to show.
 	_tower.stars = maxi(_tower.stars, 3)
 	_tower.cogen.one_in = 1
@@ -104,7 +119,7 @@ func _run() -> void:
 		_step(20)  # the card times out after 200 ticks: look often
 		days += 1
 	await _frames(30)
-	print("OUTAGE card open: ", _tower.events.open_count(), " after ", days * 20, " ticks")
+	print("OUTAGE card open: ", _tower.events.open_count(), " after ", days * 20, " ticks | text: ", _tower.events.kind_def(Cogen.EVENT_KIND)["text"])
 	if _tower.events.open_count() == 0:
 		return _fail("no outage card opened")
 	_save(_out + "/cogen_outage.png")

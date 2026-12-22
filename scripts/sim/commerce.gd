@@ -733,12 +733,15 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 		return
 	if _crossed(prev, minute, LUNCH):
 		_pick_walkers(floors, rooms, grid, people, tenancy, clock.day_of_week())
+	_batch = true  # the meals of this minute share one pass over who is out of the running (#699)
+	_skip = PackedByteArray()
 	for meal: Array in MEALS:
 		if _crossed(prev, minute, meal[0]):
 			_serve(meal[3], meal[1], meal[2], floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), meal[0], life)
 	if new_year != null and _crossed(prev, minute, NewYearScript.SUPPER) and new_year.is_active():
 		for kind in NewYearScript.SUPPER_KINDS:  # New Year's Eve (#541): a late supper that only the party's outside visitors attend, no draws for the tower's own people
 			_serve(kind, NewYearScript.SUPPER_WINDOW, 0, floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), NewYearScript.SUPPER, life)
+	_batch = false
 	if outings != null and outings.enabled:
 		for free_minute: int in OutingsScript.FREE_MINUTES:
 			if _crossed(prev, minute, free_minute):
@@ -787,6 +790,17 @@ func _pick_walkers(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, p
 		if LUNCH_KINDS.has(rooms.kind_of(id)):
 			places.append(id)  # in room id order
 	var two := crossing != null and floors.lobby_spans().size() >= 2  # two towers (#712): cost is door-to-door minutes; one tower keeps the columns-and-floors walk
+	var place_count := places.size()  # what a place is, read once for the whole crowd, not once a worker (#699)
+	var place_runs: Array[Array] = []
+	var place_kinds: Array[String] = []
+	var place_seats := PackedInt32Array()
+	var place_taken := PackedInt32Array()
+	for id in places:
+		var kind := rooms.kind_of(id)
+		place_runs.append(grid.run_of(id))
+		place_kinds.append(kind)
+		place_seats.append(seats_per_meal(kind, int(LUNCH_KINDS[kind])))
+		place_taken.append(0)
 	for i in people.count():
 		var work := people.work_of(i)
 		var pid := people.id_at(i)
@@ -799,27 +813,30 @@ func _pick_walkers(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, p
 		if from.is_empty():
 			continue
 		var best := PeopleScript.NONE
+		var best_at := -1
 		var best_cost := 0
-		for id in places:
-			var kind := rooms.kind_of(id)
-			if int(_walkers_at.get(id, 0)) >= seats_per_meal(kind, int(LUNCH_KINDS[kind])):
+		for n in place_count:
+			if place_taken[n] >= place_seats[n]:
 				continue
-			var run := grid.run_of(id)
+			var run: Array[int] = place_runs[n]
 			var cost := absi(run[0] - from[0]) * FLOOR_WEIGHT + absi(run[1] - from[1])
 			if two:
 				var cross := crossing.cost_between(floors, from[0], floors.building_of(from[1]), run[0], floors.building_of(run[1]))
 				if cross > 0 and not CrossingScript.fits_lunch(cross, LUNCH_WINDOW):
 					continue  # too far to cross and be back: not a lunch place for this worker (#712)
 				cost += (cross if cross > 0 else _within_minutes(from, run)) * LUNCH_MINUTE_UNIT  # one unit: minutes first, the walk breaks ties
-			if best == PeopleScript.NONE or cost < best_cost:  # ascending ids, so ties keep the lowest
-				best = id
+			if best_at < 0 or cost < best_cost:  # ascending ids, so ties keep the lowest
+				best_at = n
 				best_cost = cost
+		if best_at >= 0:
+			best = places[best_at]
 		if best == PeopleScript.NONE:
 			continue  # every place is full: the desk
 		_walk[pid] = best
+		place_taken[best_at] += 1
 		_walkers_at[best] = int(_walkers_at.get(best, 0)) + 1
 		_today[best] = customers_today(best) + 1
-		var walker_kind := rooms.kind_of(best)
+		var walker_kind := place_kinds[best_at]
 		_owed[walker_kind] = int(_owed.get(walker_kind, 0)) + 1
 
 
@@ -945,6 +962,28 @@ func _free_outings(at_minute: int, day: int, floors: FloorsScript, rooms: RoomsS
 			outings.begin(people, i, at_minute + outings.roll(id, people.today, 302) % 30, OutingsScript.FREE_STAY + OutingsScript.TRAVEL_MINUTES, places[outings.roll(id, people.today, 301) % places.size()], free_kind)
 
 
+var _batch: bool = false  ## tick is serving this minute's meals: _skip holds for all of them (nobody changes between).
+var _skip: PackedByteArray = PackedByteArray()  ## Per person: 1 when no meal counts them (outside, a courier, the film's audience, an outside patient).
+
+
+## The people no meal draws for, whatever the kind (#699); the same tests _serve made person by person, ahead of any draw.
+func _skip_mask(people: PeopleScript) -> PackedByteArray:
+	var n := people.count()
+	var mask := PackedByteArray()
+	mask.resize(n)
+	var patients_out: bool = hospital != null and hospital.patient_count() > 0
+	for i in n:
+		if people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE:
+			mask[i] = 1  # outside the tower
+		elif people.is_courier(i):
+			mask[i] = 1  # a courier is bringing a parcel, not shopping (#606)
+		elif theatre != null and theatre.is_audience(people.id_at(i)):
+			mask[i] = 1  # the audience came for the film: the shops' extra trade is the boost, not new customers (#557)
+		elif patients_out and hospital.is_patient(people.id_at(i)):
+			mask[i] = 1  # an outside patient came for the emergency room (#703)
+	return mask
+
+
 func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript, tenancy: TenancyScript, rng: Object, day: int, at_minute: int, life: Object = null) -> void:
 	var shops: Array[int] = []
 	for id in _open_shops(floors, rooms, grid, tenancy):
@@ -983,21 +1022,20 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		for id in rooms.room_ids():
 			if rooms.kind_of(id) == "school":
 				has_school = true
-	var patients_out: bool = hospital != null and hospital.patient_count() > 0
 	var weights: Dictionary = {}  # two towers (#712): (building, floor level) of the customer -> [cumulative weights per shop, total]; empty with one tower
 	var two_towers := crossing != null and floors.lobby_spans().size() >= 2 and shops.size() > 1
 	owed += _outing_walkers(kind, window, percent, at_minute, day, shops, served, weights, two_towers, floors, rooms, grid, people)  # real walkers stand in for as many draws (#713)
+	var skip := _skip
+	if not _batch:
+		skip = _skip_mask(people)
+	elif skip.size() != people.count():
+		skip = _skip_mask(people)
+		_skip = skip
 	for i in people.count():
-		if people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE:
-			continue  # outside the tower
-		if people.is_courier(i):
-			continue  # a courier is bringing a parcel, not shopping (#606)
+		if skip[i] != 0:
+			continue
 		if not people.outing_plans.is_empty() and _on_outing(people.id_at(i), people, at_minute):
 			continue  # out on an outing (#713): that walk is their draw, so they are not drawn again
-		if theatre != null and theatre.is_audience(people.id_at(i)):
-			continue  # the audience came for the film: the shops' extra trade is the boost, not new customers (#557)
-		if patients_out and hospital.is_patient(people.id_at(i)):
-			continue  # an outside patient came for the emergency room (#703)
 		if who == WHO_CHILDREN and (life == null or not life.is_child(people.id_at(i))):
 			continue
 		if who == WHO_CHILDREN and life != null and school_age_split(kind, people.id_at(i), has_school):

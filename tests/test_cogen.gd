@@ -15,6 +15,8 @@ const NoiseScript := preload("res://scripts/sim/noise.gd")
 const RunningCosts := preload("res://scripts/sim/running_costs.gd")
 const ToolbarScript := preload("res://scripts/view/toolbar.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
+const CogenHazard := preload("res://scripts/view/cogen_hazard.gd")
+const RoomInfo := preload("res://scripts/view/room_info.gd")
 
 
 ## A lobby on floors 1-2, floors 3 and 4 above it, and basement floors B1 to B5 across the whole lot.
@@ -211,3 +213,32 @@ static func run(check: Callable) -> void:
 	# --- build menu and look ---
 	check.call(ToolbarScript.CATEGORIES.any(func(c: Array) -> bool: return (c[1] as Array).has("cogen_plant")) and ToolbarScript.TOOL_TIPS.has("cogen_plant"), "plant: in the build menu with a description")
 	check.call(RoomRecipes.has("cogen_plant"), "plant: has a native-shapes recipe")
+
+	# --- the extras: live waiting cost on the card, the hazard tint, the panel's maintenance line ---
+	var ex := _tower()
+	check.call(_put(ex, "cogen_plant", -1, 100) == Rooms.OK, "extras: plant placed")
+	for x in [100, 112]:
+		_put(ex, "office", 3, x)
+	_put(ex, "office", 4, 100)
+	var ex_plant := Cogen.plant_id(ex.rooms)
+	var cost_now := ex.cogen.waiting_cost()
+	var share := Cogen.saving_for(RunningCosts.quarterly_total(ex.rooms, ex.floors, ex.clock.quarter()), ex.clock.quarter()) * 6 / 10
+	check.call(cost_now == share and cost_now > 0, "card: waiting costs the three days' share of the quarter's saving (%d)" % cost_now)
+	var live_text: String = ex.events.kind_def(Cogen.EVENT_KIND)["text"]
+	check.call(live_text.contains(Difficulty.money(cost_now)) and live_text.contains("waiting costs about"), "card: the live text names the figure")
+	check.call(Cogen.new(null).waiting_cost() == -1, "card: no estimate wired, no figure")
+	var rects := CogenHazard.reach_rects(ex)
+	check.call(rects.size() == 2, "hazard: the two floor 3 offices within reach are tinted, the one on floor 4 is not (%d)" % rects.size())
+	check.call(CogenHazard.reach_rects(_tower()).is_empty(), "hazard: no plant, no tint")
+	CogenHazard.selected = -1
+	check.call(not CogenHazard.wanted(ex, false) and CogenHazard.wanted(ex, true), "hazard: shown with the Disruptions view")
+	CogenHazard.selected = ex_plant
+	check.call(CogenHazard.wanted(ex, false), "hazard: shown while the plant is selected")
+	CogenHazard.selected = -1
+	check.call(ex.cogen.service_text(ex.grid).begins_with("No service shaft"), "panel: no service shaft says so")
+	ex.cogen.missed_days = 2
+	check.call(ex.cogen.service_text(ex.grid) == "Missed 2 days of maintenance", "panel: missed days are counted")
+	ex.rooms.place_shaft(ex.grid, ex.floors, ex.ledger, 0, Catalogue.IDS.find("service_shaft"), -1, 4, 300)
+	ex.cogen.missed_days = 0
+	check.call(ex.cogen.service_text(ex.grid) == "Serviced today", "panel: a service shaft at the plant's floor says serviced")
+	check.call(RoomInfo.lines_for(RoomInfo.describe(ex, ex_plant)).has("Maintenance: Serviced today"), "panel: the room window carries the maintenance line")
