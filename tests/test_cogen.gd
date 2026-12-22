@@ -1,5 +1,5 @@
 extends RefCounted
-## The basement co-generation plant (#675, our own design; see cogen.gd): 200 wide, one floor, $500,000, $40,000 a quarter,
+## The basement co-generation plant (#675, our own design; see cogen.gd): 200 wide, one floor, $500,000, $10,000 a quarter,
 ## star 3, one per tower, a basement floor with no metro or recycling centre on it. Saves 25% of the other running costs a
 ## quarter, at most $120,000 (booked as the savings line). Its noise reaches hotel rooms and condos up to 3 floors above.
 
@@ -15,6 +15,8 @@ const NoiseScript := preload("res://scripts/sim/noise.gd")
 const RunningCosts := preload("res://scripts/sim/running_costs.gd")
 const ToolbarScript := preload("res://scripts/view/toolbar.gd")
 const RoomRecipes := preload("res://scripts/view/room_recipes.gd")
+const CogenHazard := preload("res://scripts/view/cogen_hazard.gd")
+const RoomInfo := preload("res://scripts/view/room_info.gd")
 
 
 ## A lobby on floors 1-2, floors 3 and 4 above it, and basement floors B1 to B5 across the whole lot.
@@ -44,7 +46,7 @@ static func _sum(t: TowerSim, kind: int) -> int:
 static func run(check: Callable) -> void:
 	# --- catalogue ---
 	var row := Catalogue.row("cogen_plant")
-	check.call(int(row["cost"]) == 500000 and int(row["upkeep"]) == 40000 and int(row["width"]) == 200 and int(row["height"]) == 1 and int(row["star"]) == 3 and int(row["limit"]) == 1, "plant: $500,000, $40,000 a quarter, 200 wide, one floor, star 3, one per tower")
+	check.call(int(row["cost"]) == 500000 and int(row["upkeep"]) == 10000 and int(row["width"]) == 200 and int(row["height"]) == 1 and int(row["star"]) == 3 and int(row["limit"]) == 1, "plant: $500,000, $10,000 a quarter, 200 wide, one floor, star 3, one per tower")
 	check.call(Rooms.PLACEABLE.has("cogen_plant") and Catalogue.IDS.back() == "cogen_plant", "plant: placeable, its id appended last")
 	check.call(Cogen.SAVING_PERCENT == 25 and Cogen.CAP == 120000, "plant: saves 25%, capped at $120,000 (owner decisions)")
 
@@ -73,14 +75,14 @@ static func run(check: Callable) -> void:
 	check.call(t.rooms.room_count() >= 1, "plant: stands")
 
 	# --- the saving ---
-	check.call(Cogen.saving_for(40000, 2) == 0 and Cogen.saving_for(0, 2) == 0, "plant: a tower with only the plant's own upkeep saves nothing")
-	check.call(Cogen.saving_for(40000 + 100000, 2) == 25000, "plant: 25% of the other running costs")
-	check.call(Cogen.saving_for(40000 + 480000, 2) == 120000 and Cogen.saving_for(40000 + 4000000, 2) == 120000, "plant: capped at $120,000 from $480,000 of other costs")
+	check.call(Cogen.saving_for(10000, 2) == 0 and Cogen.saving_for(0, 2) == 0, "plant: a tower with only the plant's own upkeep saves nothing")
+	check.call(Cogen.saving_for(10000 + 100000, 2) == 25000, "plant: 25% of the other running costs")
+	check.call(Cogen.saving_for(10000 + 480000, 2) == 120000 and Cogen.saving_for(10000 + 4000000, 2) == 120000, "plant: capped at $120,000 from $480,000 of other costs")
 	var sav := _tower()
 	sav.rooms.place_shaft(sav.grid, sav.floors, sav.ledger, 0, Catalogue.IDS.find("local_shaft"), 1, 4, 100)
 	_put(sav, "cogen_plant", -2, 100)
 	var total := RunningCosts.quarterly_total(sav.rooms, sav.floors, 2)
-	var expect := (total - 40000) * 25 / 100
+	var expect := (total - 10000) * 25 / 100
 	sav.clock.set_to_tick(Finance.ticks_per_quarter() - 1)
 	sav.step()
 	check.call(sav.clock.quarter_started and sav.clock.quarter() == 2 and expect > 0, "plant: setup steps onto a quarter start")
@@ -138,7 +140,7 @@ static func run(check: Callable) -> void:
 	bare.step()
 	var whole := bare.cogen.state_ints()[5]
 	check.call(whole == 2, "maintenance: a quarter's lost half-days count the days from the second missed one (got %d)" % whole)
-	var full := (RunningCosts.quarterly_total(bare.rooms, bare.floors, 2) - 40000) * 25 / 100
+	var full := (RunningCosts.quarterly_total(bare.rooms, bare.floors, 2) - 10000) * 25 / 100
 	var credit: int = bare.cogen.settle(bare.ledger, bare.tick, 2, RunningCosts.quarterly_total(bare.rooms, bare.floors, 2))
 	check.call(credit == mini(full, Cogen.CAP) * 8 / 10 and bare.cogen.state_ints()[5] == 0, "maintenance: 2 lost half-days take a fifth of the saving, then the count restarts (got %d, full %d)" % [credit, full])
 	var out := _tower()
@@ -189,6 +191,20 @@ static func run(check: Callable) -> void:
 		if not burn.fire._burning.is_empty() and burn.fire._burning[0][0] == near_id:
 			near_hits += 1
 	check.call(near == Rooms.OK and far == Rooms.OK and near_hits > 44 and near_hits < 58, "fire: the room just above the plant catches 3 in 5 (weight 3 against the plant and a far room, 1 each) (%d of 80)" % near_hits)
+	# plant_id reads the per-layout cache (#720): added, removed and replaced mid-day it must follow
+	var mid := _tower()
+	mid.clock.day_started = true
+	check.call(Cogen.plant_id(mid.rooms) == 0, "plant_id: 0 with no plant")
+	_put(mid, "office", 3, 100)
+	check.call(Cogen.plant_id(mid.rooms) == 0, "plant_id: other rooms are not the plant")
+	var first := _put(mid, "cogen_plant", -1, 100)
+	var first_id := mid.grid.cell_at(-1, 100)
+	check.call(first == Rooms.OK and first_id != 0 and Cogen.plant_id(mid.rooms) == first_id, "plant_id: finds a plant added mid-day")
+	mid.rooms.bulldoze(mid.grid, mid.floors, mid.ledger, mid.tick, -1, 100)
+	check.call(Cogen.plant_id(mid.rooms) == 0, "plant_id: 0 again once the plant is removed")
+	var second := _put(mid, "cogen_plant", -2, 100)
+	var second_id := mid.grid.cell_at(-2, 100)
+	check.call(second == Rooms.OK and second_id != first_id and Cogen.plant_id(mid.rooms) == second_id, "plant_id: finds the replacement plant, not the old id")
 	# --- save and load: the plant, its state and the hash survive; the plant and the hash survive ---
 	var loaded := TowerSim.new(0, 1)
 	check.call(loaded.load_state(real.save()) and loaded.state_hash() == real.state_hash() and Cogen.plant_id(loaded.rooms) != 0, "plant: saving and loading keeps the plant and the state hash")
@@ -197,3 +213,32 @@ static func run(check: Callable) -> void:
 	# --- build menu and look ---
 	check.call(ToolbarScript.CATEGORIES.any(func(c: Array) -> bool: return (c[1] as Array).has("cogen_plant")) and ToolbarScript.TOOL_TIPS.has("cogen_plant"), "plant: in the build menu with a description")
 	check.call(RoomRecipes.has("cogen_plant"), "plant: has a native-shapes recipe")
+
+	# --- the extras: live waiting cost on the card, the hazard tint, the panel's maintenance line ---
+	var ex := _tower()
+	check.call(_put(ex, "cogen_plant", -1, 100) == Rooms.OK, "extras: plant placed")
+	for x in [100, 112]:
+		_put(ex, "office", 3, x)
+	_put(ex, "office", 4, 100)
+	var ex_plant := Cogen.plant_id(ex.rooms)
+	var cost_now := ex.cogen.waiting_cost()
+	var share := Cogen.saving_for(RunningCosts.quarterly_total(ex.rooms, ex.floors, ex.clock.quarter()), ex.clock.quarter()) * 6 / 10
+	check.call(cost_now == share and cost_now > 0, "card: waiting costs the three days' share of the quarter's saving (%d)" % cost_now)
+	var live_text: String = ex.events.kind_def(Cogen.EVENT_KIND)["text"]
+	check.call(live_text.contains(Difficulty.money(cost_now)) and live_text.contains("waiting costs about"), "card: the live text names the figure")
+	check.call(Cogen.new(null).waiting_cost() == -1, "card: no estimate wired, no figure")
+	var rects := CogenHazard.reach_rects(ex)
+	check.call(rects.size() == 2, "hazard: the two floor 3 offices within reach are tinted, the one on floor 4 is not (%d)" % rects.size())
+	check.call(CogenHazard.reach_rects(_tower()).is_empty(), "hazard: no plant, no tint")
+	CogenHazard.selected = -1
+	check.call(not CogenHazard.wanted(ex, false) and CogenHazard.wanted(ex, true), "hazard: shown with the Disruptions view")
+	CogenHazard.selected = ex_plant
+	check.call(CogenHazard.wanted(ex, false), "hazard: shown while the plant is selected")
+	CogenHazard.selected = -1
+	check.call(ex.cogen.service_text(ex.grid).begins_with("No service shaft"), "panel: no service shaft says so")
+	ex.cogen.missed_days = 2
+	check.call(ex.cogen.service_text(ex.grid) == "Missed 2 days of maintenance", "panel: missed days are counted")
+	ex.rooms.place_shaft(ex.grid, ex.floors, ex.ledger, 0, Catalogue.IDS.find("service_shaft"), -1, 4, 300)
+	ex.cogen.missed_days = 0
+	check.call(ex.cogen.service_text(ex.grid) == "Serviced today", "panel: a service shaft at the plant's floor says serviced")
+	check.call(RoomInfo.lines_for(RoomInfo.describe(ex, ex_plant)).has("Maintenance: Serviced today"), "panel: the room window carries the maintenance line")

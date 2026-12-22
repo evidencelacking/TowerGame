@@ -45,7 +45,7 @@ of these together. "Ref" means the value comes from the reference; anything else
 | VIP good verdict line | `vip.gd` GOOD_FROM | 150 | Down | Ref (B line) |
 | VIP retry after a bad verdict | `vip.gd` RETRY_DAYS | 3 days | Down | Ours |
 | Wedding guests needed | `wedding.gd` MIN_GUESTS / GUESTS / CROWD_LIMIT | 20 of 40, lobby queue under 30 | Fewer / higher | Ours |
-| Offices per medical centre | `demands.gd` OFFICES_PER_MEDICAL | 20 | Up | Owner ruling #170 |
+| Offices per medical centre | `demands.gd` OFFICES_PER_MEDICAL | 100 | Up | Owner ruling #731 (was 20, #170) |
 
 ## Events
 

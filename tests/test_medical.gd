@@ -1,6 +1,6 @@
 extends RefCounted
 ## Medical centre (7.5, #170): placeable at 3 stars, cannot be bulldozed, one centre serves
-## 20 offices (owner ruling); the demand rises with offices, clears when enough centres exist
+## 100 offices (owner ruling); the demand rises with offices, clears when enough centres exist
 ## and re-raises when offices outgrow them.
 
 const TowerSim := preload("res://scripts/sim/tower.gd")
@@ -17,13 +17,13 @@ static func run(check: Callable) -> void:
 	var all: Array[String] = ["office", "medical"]
 	var raised := 1 << (D.MEDICAL - 1)
 	check.call(Rooms.PLACEABLE.has("medical"), "medical is placeable")
-	check.call(D.OFFICES_PER_MEDICAL == 20, "one centre serves 20 offices (owner ruling)")
+	check.call(D.OFFICES_PER_MEDICAL == 100, "one centre serves 100 offices (owner ruling)")
 	check.call(D.compute(3, _kinds(0, 0), all) & raised == 0, "no offices: no medical demand")
 	check.call(D.compute(2, _kinds(5, 0), all) & raised == 0, "no medical demand before 3 stars")
 	check.call(D.compute(3, _kinds(1, 0), all) & raised != 0, "an office without medical raises the demand")
-	check.call(D.compute(3, _kinds(20, 1), all) & raised == 0, "one centre serves 20 offices")
-	check.call(D.compute(3, _kinds(21, 1), all) & raised != 0, "a 21st office needs a second centre")
-	check.call(D.compute(3, _kinds(40, 2), all) & raised == 0 and D.compute(3, _kinds(41, 2), all) & raised != 0, "two centres serve 40")
+	check.call(D.compute(3, _kinds(100, 1), all) & raised == 0, "one centre serves 100 offices")
+	check.call(D.compute(3, _kinds(101, 1), all) & raised != 0, "a 101st office needs a second centre")
+	check.call(D.compute(3, _kinds(200, 2), all) & raised == 0 and D.compute(3, _kinds(201, 2), all) & raised != 0, "two centres serve 200")
 
 	# On a tower: built through the real rules, message logged once and cleared once.
 	var t := TowerSim.new(5, 1000000000)

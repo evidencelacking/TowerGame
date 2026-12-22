@@ -351,26 +351,45 @@ func remove_rooms(rooms: Dictionary) -> int:
 ## keep their order. The theatre's audience leaves this way once it is back outside (#557). Returns how many went.
 func remove_persons(ids: Dictionary) -> int:
 	var kept := PackedInt64Array()
+	var kept_active := PackedByteArray()
+	var kept_wake := PackedInt32Array()
 	var removed := 0
+	var riders_gone := 0
 	var run_start := 0
 	var end := _data.size()
 	var b := 0
 	while b < end:
-		if ids.has(_data[b + _ID]):
+		var id := _data[b + _ID]
+		if ids.has(id):
 			removed += 1
 			_note_gone(_data[b + _ID])
 			_note(_data[b + _HOME])
 			_note(_data[b + _WORK])
+			_unlink(_data[b + _HOME], id)
+			_unlink(_data[b + _WORK], id)
+			if _data[b + _TRIP] == TRIP_RIDING:
+				riders_gone += 1
 			if b > run_start:
 				kept.append_array(_data.slice(run_start, b))
+				kept_active.append_array(_active.slice(run_start / FIELDS, b / FIELDS))
+				kept_wake.append_array(_wake.slice(run_start / FIELDS, b / FIELDS))
 			run_start = b + FIELDS
 		b += FIELDS
 	if removed == 0:
 		return 0
 	if run_start < end:
 		kept.append_array(_data.slice(run_start, end))
+		kept_active.append_array(_active.slice(run_start / FIELDS, end / FIELDS))
+		kept_wake.append_array(_wake.slice(run_start / FIELDS, end / FIELDS))
 	_data = kept
-	_rebuild_index()
+	touch_rev += 1
+	# What _rebuild_index would derive, without its pass over everyone (#699): the survivors keep their activity flags and
+	# their wake minutes (a courier's leaving changes nobody else's plan), the riders go, and the id index is left to
+	# index_of (ids only ever ascend, so a binary search finds a person).
+	_active = kept_active
+	_wake = kept_wake
+	_riding -= riders_gone
+	_index_stale = true
 	return removed
 
 

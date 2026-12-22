@@ -50,6 +50,7 @@ const DEFAULT_STREAM := 0x2545F4914F6CDD1D  ## Where a migrated old save starts 
 var one_in: int = OUTAGE_ONE_IN  ## A day's odds of an outage (a test sets 1 to force one).
 var cost_pct: int = 100  ## Difficulty (#380): percent of the repair price. Set by Tower, not saved.
 var missed_days: int = 0  ## Days in a row with no maintenance visit.
+var saving_estimate: Callable = Callable()  ## Set by Tower, not saved: what this quarter's whole saving would be now (the card's live figure).
 var _rooms: RoomsScript
 var _rng := Rng.new()
 var _event: int = 0
@@ -103,13 +104,39 @@ static func in_fire_reach(plant_floor: int, floor_number: int) -> bool:
 	return apart <= FIRE_REACH
 
 
+## What waiting out an outage costs, about, in dollars: the days' share of this quarter's saving. -1 when not known.
+func waiting_cost() -> int:
+	if not saving_estimate.is_valid():
+		return -1
+	return int(saving_estimate.call()) * (2 * OUTAGE_DAYS) / (2 * ClockScript.DAYS_PER_QUARTER)
+
+
+## The card's live text (a "dynamic" kind key): the same words with what waiting costs now.
+func _live() -> Dictionary:
+	var cost := waiting_cost()
+	if cost < 0:
+		return {}
+	return {"text": "The co-generation plant has tripped out. Left alone it is down for three days; waiting costs about %s of this quarter's saving. A fast repair (%s) brings it back at once and loses nothing." % [Difficulty.money(cost), Difficulty.money(repair_cost())]}
+
+
 ## The outage card's kind. Manual: Events never rolls it.
 func kind() -> Dictionary:
 	return {"id": EVENT_KIND, "class": EventsScript.ORDINARY, "manual": true, "paced": true, "choices": 2, "timeout": NOTICE_TICKS, "floor": 0,
-		"default": CHOICE_WAIT, "costs": [0, repair_cost()], "title": "Power plant outage",
+		"default": CHOICE_WAIT, "costs": [0, repair_cost()], "dynamic": Callable(self, "_live"), "title": "Power plant outage",
 		"text": "The co-generation plant has tripped out. Left alone it is down for three days and their share (3 fifths) of the quarter's saving is lost. A fast repair (%s) brings it back at once and loses nothing." % Difficulty.money(repair_cost()),
 		"labels": ["Wait three days", "Fast repair (%s)" % Difficulty.money(repair_cost())],
 		"ignored": "The plant is down for three days and loses their saving."}
+
+
+## Days in a row (up to the limit) the plant has gone without its visit, and whether today's visit happened, for the room panel.
+func service_text(grid: GridScript) -> String:
+	if plant_id(_rooms) == 0:
+		return ""
+	if is_serviced(grid):
+		return "Serviced today"
+	if missed_days > 0:
+		return "Missed %d day%s of maintenance" % [missed_days, "" if missed_days == 1 else "s"]
+	return "No service shaft stops here: maintenance will be missed"
 
 
 ## Called once a tick after the clock, and after the quarter's settle (so a quarter's first day counts for the new quarter).
@@ -190,10 +217,8 @@ func load_ints(ints: Array) -> void:
 
 ## The id of the tower's plant, or 0 when there is none.
 static func plant_id(rooms: RoomsScript) -> int:
-	for id in rooms.room_ids():
-		if rooms.kind_of(id) == KIND:
-			return id
-	return 0
+	var ids := rooms.ids_of_kind(KIND)  # cached per layout revision (#720); ascending, so the first is the lowest
+	return ids[0] if not ids.is_empty() else 0
 
 
 ## What a quarter's saving is, given the quarter's total running costs (the plant's own upkeep included): a quarter of
