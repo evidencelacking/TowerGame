@@ -24,6 +24,18 @@ def project_version(root=ROOT):
     return match.group(1) if match else "0.9.0"
 
 
+def sync_preset_version(game_version, preset_file=None):
+    """Writes the project version into the export preset's file and product version, so the exe's properties match."""
+    preset_file = preset_file or ROOT / "export_presets.cfg"
+    text = preset_file.read_text(encoding="utf-8")
+    four = ".".join((game_version.split(".") + ["0", "0", "0"])[:4])
+    new = re.sub(r'^application/file_version=".*"$', f'application/file_version="{four}"', text, flags=re.M)
+    new = re.sub(r'^application/product_version=".*"$', f'application/product_version="{four}"', new, flags=re.M)
+    if new != text:
+        preset_file.write_text(new, encoding="utf-8", newline="")
+    return four
+
+
 def godot_version(godot):
     """e.g. '4.7.2.stable' from `godot --version` ('4.7.2.stable.official.abc123')."""
     out = subprocess.run([godot, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
@@ -52,6 +64,7 @@ def main():
               "Manage Export Templates > Install From File.")
         return 1
     game_version = project_version()
+    sync_preset_version(game_version)
     build = ROOT / "build"
     build.mkdir(exist_ok=True)
     exe = build / "SkyTower.exe"
