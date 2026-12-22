@@ -40,6 +40,7 @@ const RushScript := preload("res://scripts/sim/rush.gd")
 const NewYearScript := preload("res://scripts/sim/new_year.gd")
 const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
 const CrossingScript := preload("res://scripts/sim/crossing.gd")
+const OutingsScript := preload("res://scripts/sim/outings.gd")
 
 ## Meal times (minute of day), windows (minutes a meal lasts) and the percent of people inside
 ## the tower who buy. All tunable.
@@ -487,6 +488,7 @@ var new_year: Object = null
 ## The movie theatre (#500), set by Tower: the hour after a show, shops within 5 floors get more customers. Null means none.
 var theatre: Object = null
 var crossing: CrossingScript = null  ## Set by Tower (#712): what a crossing between the towers costs, for lunch and the shop draws.
+var outings: OutingsScript = null  ## Set by Tower (#713): residents' real walks to shops, which stand in for as many statistical draws.
 var hospital: Object = null  ## Set by Tower (#703): outside patients are not shoppers.
 ## The Thanksgiving parade (#542), set by Tower: on its day food and shops on floors 1 to 3 draw more outside visitors. Null means none.
 var parade: Object = null
@@ -603,6 +605,8 @@ func remove_room(room: int) -> void:
 			_walk.erase(id)  # their lunch place is gone: they eat at the desk
 	_today.erase(room)
 	_last_day.erase(room)
+	if outings != null and outings.people != null:
+		outings.remove_room(outings.people, room)  # nobody walks to a room that is gone (#713)
 	if _vacant.erase(room):
 		vacancy_revision += 1
 
@@ -738,6 +742,10 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 		for kind in NewYearScript.SUPPER_KINDS:  # New Year's Eve (#541): a late supper that only the party's outside visitors attend, no draws for the tower's own people
 			_serve(kind, NewYearScript.SUPPER_WINDOW, 0, floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), NewYearScript.SUPPER, life)
 	_batch = false
+	if outings != null and outings.enabled:
+		for free_minute: int in OutingsScript.FREE_MINUTES:
+			if _crossed(prev, minute, free_minute):
+				_free_outings(free_minute, clock.day_of_week(), floors, rooms, grid, people, tenancy)
 	if fourth != null and _crossed(prev, minute, FourthScript.CROWD_AT):
 		_fourth_crowds(floors, grid, minute)
 	if _crossed(prev, minute, SETTLE_MINUTE):
@@ -869,12 +877,12 @@ static func _pick_weighted(cumulative: PackedInt32Array, point: int) -> int:
 	return cumulative.size() - 1
 
 
-func _open_shops(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript) -> Array[int]:
+func _open_shops(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript, free_kind: String = "") -> Array[int]:
 	var shops: Array[int] = []
 	var spans := floors.lobby_spans()
 	var entry_x := floors.lobby_span()[0]
 	for id in rooms.room_ids():
-		if is_shop(rooms.kind_of(id)) and not is_vacant(id) and not rooms.is_closed_up(grid, id) and not rooms.wet.has(id):  # a wet room is closed for the day (#472)
+		if ((is_shop(rooms.kind_of(id)) and not is_vacant(id)) or (free_kind != "" and rooms.kind_of(id) == free_kind)) and not rooms.is_closed_up(grid, id) and not rooms.wet.has(id):  # a wet room is closed for the day (#472)
 			var own_entry := entry_x
 			if spans.size() >= 2:  # each shop is checked from its own building's lobby (#712), not the first
 				var run := grid.run_of(id)
@@ -883,6 +891,75 @@ func _open_shops(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, ten
 			if tenancy.routed(floors, rooms, grid, id, own_entry):
 				shops.append(id)
 	return shops
+
+
+## Residents who walk to a shop of this kind at this meal (#713): the picked people are paid into the shop they walk to (their seat
+## taken, customers today up by one, as the draw they replace would have paid) and the count is returned, so the meal's draw takes that many
+## fewer customers. The shop is one hash of (seed, person, day): by crossing weight on two towers, else any open shop with a seat.
+func _outing_walkers(kind: String, window: int, percent: int, at_minute: int, day: int, shops: Array[int], served: Dictionary, weights: Dictionary, two_towers: bool, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript) -> int:
+	if outings == null or not outings.enabled or not OutingsScript.has_slot(kind, at_minute):
+		return 0
+	var residents_only: bool = PROFILES[kind].get("who", WHO_ALL) == WHO_RESIDENTS  # only residents are drawn: the draw this walk replaces is theirs alone
+	var inside := people.in_tower_count()  # who this meal's draw would reach without any outing: those in the tower, but not those there only for an outing or a child's way home
+	for id: int in people.outing_plans:
+		var i := people.index_of(id)
+		if i != -1 and (people.location_of(i) != PeopleScript.NONE or people.trip_state(i) != PeopleScript.TRIP_IDLE) and _on_outing(id, people, at_minute):
+			inside -= 1
+	if residents_only:  # only residents are drawn: the draw this walk replaces is theirs alone
+		inside = 0
+		for i in people.count():
+			if (people.location_of(i) != PeopleScript.NONE or people.trip_state(i) != PeopleScript.TRIP_IDLE) and outings.is_resident_home(rooms, people.home_of(i)) and not (not people.outing_plans.is_empty() and _on_outing(people.id_at(i), people, at_minute)):
+				inside += 1
+	var cap := inside * percent / 100 * outings.slot_share_percent / 100
+	var picked := outings.pick(kind, at_minute, day, cap, people, rooms)
+	var seats := seats_per_meal(kind, window)
+	var stay := int(PROFILES[kind]["linger_minutes"]) + OutingsScript.TRAVEL_MINUTES
+	var sent := 0
+	for i in picked:
+		var id := people.id_at(i)
+		var at := outings.roll(id, people.today, 301) % shops.size()
+		if two_towers:
+			var table := _weights_for(i, shops, weights, floors, rooms, grid, people)
+			at = _pick_weighted(table[0] as PackedInt32Array, outings.roll(id, people.today, 301) % (table[1] as int))
+		var shop := PeopleScript.NONE
+		for k in shops.size():
+			var candidate := shops[(at + k) % shops.size()]
+			if int(served.get(candidate, 0)) < seats:
+				shop = candidate
+				break
+		if shop == PeopleScript.NONE:
+			continue  # every place is full: they stay home
+		served[shop] = int(served.get(shop, 0)) + 1
+		_today[shop] = customers_today(shop) + 1
+		outings.begin(people, i, at_minute + outings.roll(id, people.today, 302) % maxi(1, window / 2), stay, shop, kind)
+		sent += 1
+	return sent
+
+
+## True when the person has an outing planned that is not over (a walk to a room), or a child's way home that is under way (#713).
+func _on_outing(person_id: int, people: PeopleScript, minute: int) -> bool:
+	var plan: Variant = people.outing_plans.get(person_id)
+	if plan == null:
+		return false
+	var span: PackedInt32Array = plan
+	if span[PeopleScript.OUT_KIND] == OutingsScript.KIND_HOME:
+		return span[PeopleScript.OUT_START] <= minute and minute <= span[PeopleScript.OUT_END]  # the end minute still counts: the tick that brings the evening's residents home has not run yet
+	return minute < span[PeopleScript.OUT_END]
+
+
+## The free places, the roof deck and the garden (#713): nothing is drawn for them, so walkers who set out take no draw and pay nothing.
+func _free_outings(at_minute: int, day: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript, tenancy: TenancyScript) -> void:
+	var weekend := day == Clock.WE
+	for free_kind: String in OutingsScript.FREE_KINDS:
+		if OutingsScript.slot_of(free_kind, at_minute, weekend) < 0:
+			continue
+		var places := _open_shops(floors, rooms, grid, tenancy, free_kind)
+		if places.is_empty():
+			continue
+		var cap := people.count() * OutingsScript.FREE_PERCENT / 100  # the residents are mostly out of the tower then: the cap counts them all
+		for i in outings.pick(free_kind, at_minute, day, cap, people, rooms):
+			var id := people.id_at(i)
+			outings.begin(people, i, at_minute + outings.roll(id, people.today, 302) % 30, OutingsScript.FREE_STAY + OutingsScript.TRAVEL_MINUTES, places[outings.roll(id, people.today, 301) % places.size()], free_kind)
 
 
 var _batch: bool = false  ## tick is serving this minute's meals: _skip holds for all of them (nobody changes between).
@@ -947,6 +1024,7 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 				has_school = true
 	var weights: Dictionary = {}  # two towers (#712): (building, floor level) of the customer -> [cumulative weights per shop, total]; empty with one tower
 	var two_towers := crossing != null and floors.lobby_spans().size() >= 2 and shops.size() > 1
+	owed += _outing_walkers(kind, window, percent, at_minute, day, shops, served, weights, two_towers, floors, rooms, grid, people)  # real walkers stand in for as many draws (#713)
 	var skip := _skip
 	if not _batch:
 		skip = _skip_mask(people)
@@ -956,6 +1034,8 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 	for i in people.count():
 		if skip[i] != 0:
 			continue
+		if not people.outing_plans.is_empty() and _on_outing(people.id_at(i), people, at_minute):
+			continue  # out on an outing (#713): that walk is their draw, so they are not drawn again
 		if who == WHO_CHILDREN and (life == null or not life.is_child(people.id_at(i))):
 			continue
 		if who == WHO_CHILDREN and life != null and school_age_split(kind, people.id_at(i), has_school):

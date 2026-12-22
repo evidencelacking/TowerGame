@@ -7,6 +7,8 @@ extends SceneTree
 ## wait began) it prints: waits counted, mean / p95 / max wait in sim minutes (2.5 ticks each), the share who gave up
 ## (stress reached RushReport.GIVE_UP_STRESS), the share of car-ticks not idle for local and for express shafts, and
 ## the peak hall queue. Wait figures count only people who boarded within the day.
+## outings=off switches the residents' outings off (#713) to set the waits against; day=weekend measures the weekend day (the
+## fifth day) instead of the weekday: both outings=on|off runs of each give the lift waits with and without outings.
 
 const BenchBig := preload("res://tools/bench_big.gd")
 const RoomsScript := preload("res://scripts/sim/rooms.gd")
@@ -61,8 +63,14 @@ class Tap extends RefCounted:
 func _initialize() -> void:
 	var mode := "normal"
 	var seed_value := 42
+	var outings_on := true
+	var weekend := false
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("mode="):
+		if arg == "outings=off":
+			outings_on = false
+		elif arg == "day=weekend":
+			weekend = true
+		elif arg.begins_with("mode="):
 			mode = arg.get_slice("=", 1)
 		elif arg.begins_with("seed="):
 			seed_value = int(arg.get_slice("=", 1))
@@ -71,6 +79,7 @@ func _initialize() -> void:
 		quit(2)
 		return
 	var t := BenchBig.build(seed_value)
+	t.outings.enabled = outings_on
 	if mode == "crowd":
 		for id: int in t.rooms.shaft_ids():
 			for slot in WEEKDAY_SLOTS:
@@ -80,11 +89,12 @@ func _initialize() -> void:
 	t.rooms.rush_report = tap
 	t.trips.rush_report = tap
 	var started := Time.get_ticks_msec()
-	for _i in DAY_TICKS - BenchBig.START_TICK:  # to 5:00 of day 2
+	var lead := DAY_TICKS * (4 if weekend else 1) + 0  # day 5 is the weekend
+	for _i in lead - BenchBig.START_TICK:  # to 5:00 of day 2 (or of the weekend day)
 		tap.tick = t.tick
 		tap.minute = t.clock.minute_of_day()
 		t.step()
-	print("mode=%s seed=%d: warmed through day 1 (%d people, %d shafts, %d cars), clock day %d minute %d" % [mode, seed_value, t.people.count(), t.rooms.shaft_count(), t.rooms.total_cars(), t.clock.state_ints()[2], t.clock.minute_of_day()])
+	print("outings=%s day=%s mode=%s seed=%d: warmed through day 1 (%d people, %d shafts, %d cars), clock day %d minute %d" % ["on" if outings_on else "off", "weekend" if weekend else "weekday", mode, seed_value, t.people.count(), t.rooms.shaft_count(), t.rooms.total_cars(), t.clock.state_ints()[2], t.clock.minute_of_day()])
 	tap.waits.clear()
 	tap.gave_up.clear()
 	var busy: Array = []  # per window: [local busy, local total, express busy, express total] in car-ticks

@@ -55,6 +55,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	if t._slow_due(Tower.TENANCY_AT):
 		t.tenancy.tick(t.clock, t.floors, t.rooms, t.grid, t.people, t.rng, t.ledger, t.tick)
 	mark.call("tenancy")
+	t.outings.tick(t.people, t.rooms, t.clock.day_of_week())
 	t.commerce.tick(t.clock, t.floors, t.rooms, t.grid, t.people, t.tenancy, t.rng, t.ledger, t.messages, t.tick, t.life)
 	mark.call("commerce")
 	t.theatre.tick(t.clock, t.floors, t.rooms, t.grid, t.people, t.tenancy, t.ledger, t.tick)
