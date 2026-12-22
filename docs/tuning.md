@@ -162,3 +162,10 @@ elder 65+), `life.age_band_of(tower, id)` and `life.title_for(tower, id, kind)`.
 `Ageing.day_of(clock)` counts (-1 when unknown, as on an old save), `life.record_of(id)` as flat triples, `life.has_left(id)`
 for the last 500 people who left for good (their record is still readable), `life.partner_of(id)`, `life.is_child(id)`. Entries are
 capped at 8 a person; a full list drops the oldest entry after the first. Story kinds `Life.KIND_NAMES` describe each event.
+
+The view's side (#713 part 3, `scripts/view/life_view.gd`): the person window's Life button shows age and stage, a timeline worded from
+the record codes ("Y2 Q3  Retired"; a day of -1 reads "before records began"), and family links (partner, children from
+`REC_CHILD_BORN`, parents from `REC_BORN`, so a record that dropped an entry shows fewer). A link opens and follows that person; someone
+who left reads "(moved away)" with no link. The Tower Desk's Milestones tab has a People block: births, coming of age, retirements and
+moves away, this year and last, counted from every record in the tower and the departures ring (read as stored: no accessor lists the
+departed). Captures: `tools/capture_life_view.gd`.
