@@ -14,6 +14,7 @@ const NewsFeed := preload("res://scripts/view/news_feed.gd")
 const FollowDiary := preload("res://scripts/view/follow_diary.gd")
 const FollowPanel := preload("res://scripts/view/follow_panel.gd")
 const StoryFeed := preload("res://scripts/view/story_feed.gd")
+const LifeView := preload("res://scripts/view/life_view.gd")
 
 const RECENT_STORIES := 3  ## Stories about this person shown in the window.
 
@@ -23,6 +24,8 @@ var person_id: int = -1  ## The person shown, or -1 when closed.
 var panel: InfoPanel
 var camera: TowerCamera = null  ## Followed when the Follow button is on (#289).
 var follow_button: Button
+var life_button: Button  ## Toggles the Life tab (#713): age, timeline and family links in place of the usual lines.
+var family_box: VBoxContainer  ## One link button per family member.
 var _view := PeopleView.new()
 var _shown_tick: int = -1
 var _diary: FollowDiary = null  ## The followed person's diary (#581), or null when nobody is followed: then none of it costs anything.
@@ -49,6 +52,16 @@ func _init() -> void:
 	follow_button.focus_mode = Control.FOCUS_NONE
 	follow_button.toggled.connect(set_following)
 	panel.add_control(follow_button)
+	life_button = Button.new()
+	life_button.name = "LifeButton"
+	life_button.text = "Life"
+	life_button.toggle_mode = true
+	life_button.focus_mode = Control.FOCUS_NONE
+	life_button.toggled.connect(func(_on: bool) -> void: _refresh(false))
+	panel.add_control(life_button)
+	family_box = VBoxContainer.new()
+	family_box.name = "FamilyLinks"
+	panel.add_control(family_box)
 
 
 func _ready() -> void:
@@ -155,6 +168,7 @@ func close() -> void:
 		camera.stop_follow()
 	follow_button.set_pressed_no_signal(false)
 	person_id = -1
+	life_button.set_pressed_no_signal(false)
 	panel.visible = false
 
 
@@ -178,16 +192,70 @@ func _refresh(reset_field: bool) -> void:
 		return
 	_shown_tick = tower.tick
 	var info := PersonInfo.describe(tower, i)
-	var lines := PersonInfo.lines_for(info)
-	lines.append_array(PersonInfo.plan_lines(tower, i))
-	lines.append_array(StoryFeed.person_lines(tower, person_id))
-	lines.append_array(recent_lines(person_id))
+	var lines: Array[String] = []
+	if life_button.button_pressed:
+		lines = LifeView.life_lines(tower, person_id)
+	else:
+		lines = PersonInfo.lines_for(info)
+		lines.append_array(PersonInfo.plan_lines(tower, i))
+		lines.append_array(StoryFeed.person_lines(tower, person_id))
+		lines.append_array(recent_lines(person_id))
+	_show_family()
 	panel.show_info(info["name"], lines, info["name"], reset_field)
 	if is_following():
 		_push_follow_target()
 	if _diary != null:
 		_diary.observe(tower)
 		_diary_panel.show_diary(_diary.person_name(), _diary.events())
+
+
+## Rebuilds the family links (only while the Life tab is on). Someone who moved away is plain text with no link.
+func _show_family() -> void:
+	var members: Array[Dictionary] = []
+	if life_button.button_pressed:
+		members = LifeView.family(tower, person_id)
+	var signature := "|".join(members.map(func(m: Dictionary) -> String: return "%d%s" % [m["id"], m["away"]]))
+	if signature == str(family_box.get_meta("signature", "")) and family_box.get_child_count() == members.size():
+		return
+	family_box.set_meta("signature", signature)
+	for child: Node in family_box.get_children():
+		family_box.remove_child(child)
+		child.queue_free()
+	for member in members:
+		if member["away"]:
+			var gone := Label.new()
+			gone.name = "Away%d" % member["id"]
+			gone.text = LifeView.family_text(member)
+			family_box.add_child(gone)
+			continue
+		var link := Button.new()
+		link.name = "Link%d" % member["id"]
+		link.text = LifeView.family_text(member)
+		link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		link.flat = true
+		link.focus_mode = Control.FOCUS_NONE
+		var target: int = member["id"]
+		link.pressed.connect(func() -> void: follow_link(target))
+		family_box.add_child(link)
+
+
+## A family link was used: shows that person and has the camera jump to them and follow. No one who left, or is not here.
+func follow_link(id: int) -> bool:
+	if tower == null or tower.people.index_of(id) == -1:
+		return false
+	open_person(id)
+	if camera != null:
+		set_following(true)
+	return true
+
+
+## The family link buttons now shown, as their texts.
+func link_texts() -> Array[String]:
+	var out: Array[String] = []
+	for child: Node in family_box.get_children():
+		if child is Button:
+			out.append((child as Button).text)
+	return out
 
 
 ## "Recent:" then this person's newest stories, one per line; nothing when they have none.

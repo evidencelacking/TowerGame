@@ -23,6 +23,8 @@ const StarWindowScript := preload("res://scripts/view/star_window.gd")
 const HudScript := preload("res://scripts/view/hud.gd")
 const NewsFeedScript := preload("res://scripts/view/news_feed.gd")
 const ViewSettings := preload("res://scripts/view/view_settings.gd")
+const LifeViewScript := preload("res://scripts/view/life_view.gd")
+const AgeingScript := preload("res://scripts/sim/ageing.gd")
 
 enum Tab { NEXT, MILESTONES, APPROACHES }
 const TAB_NAMES: Array[String] = ["Next steps", "Milestones", "Approaches"]
@@ -61,6 +63,8 @@ var _seen_stars: int = -1
 var _seen_tick: int = -1
 var _funds_alarm: bool = false  ## True while the "funds run out" pop-up has fired and the trouble has not cleared.
 var _shown_tick: int = -1
+var _people_day: int = -1  ## The sim day the People lines were read for: they are read once a day, not every frame.
+var _people_cache: Array[String] = []
 
 
 func _init() -> void:
@@ -418,6 +422,15 @@ func pop(text: String) -> void:
 
 
 ## What the Desk would show now, as a string: the content is only rebuilt when it changes, so a click is never lost to a rebuild.
+## The People block (#713): births, coming of age, retirements and moves away, this year and last. Read once a day.
+func people_lines() -> Array[String]:
+	var day: int = AgeingScript.day_of(tower.clock)
+	if day != _people_day:
+		_people_day = day
+		_people_cache = LifeViewScript.people_lines(tower)
+	return _people_cache
+
+
 func _signature_of() -> String:
 	var parts: Array[String] = [str(tab), notice, str(_card_quarter == _card_dismissed), str(_card_quarter), str(_focus_needs), str(reading())]
 	match tab:
@@ -434,6 +447,7 @@ func _signature_of() -> String:
 			for r: Dictionary in StarWindowScript.goal_rows(tower):
 				parts.append("%s=%d/%d" % [r["field"], int(r["have"]), int(r["need"])])
 			parts.append(reached_line(tower) + records_line(tower) + crossing_line(tower) + "\n".join(scenario_lines(tower)))
+			parts.append("\n".join(people_lines()))
 		Tab.APPROACHES:
 			var f := facts()
 			if not f.is_empty():
@@ -601,6 +615,11 @@ func _build_milestones() -> void:
 	var crossing := crossing_line(t)
 	if crossing != "":
 		_content.add_child(_label(crossing, Color.WHITE, true))
+	_content.add_child(HSeparator.new())
+	_content.add_child(_label("People", WARN))
+	var people := _label("\n".join(people_lines()), Color.WHITE, true)
+	people.name = "People"
+	_content.add_child(people)
 	_content.add_child(HSeparator.new())
 	var other := _label("\n".join(StarWindowScript.other_lines(t, _focus_needs)), Color.WHITE, true)
 	other.name = "Other"

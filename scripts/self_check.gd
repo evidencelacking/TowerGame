@@ -1,9 +1,10 @@
 class_name SelfCheck
 extends RefCounted
-## Release smoke test (#625, #496): `SkyTower.exe --self-check=<out.txt> [--self-check-save=<save.sav>]` writes what the built
+## Release smoke test (#625, #496): `SkyTower.exe --self-check=<out.txt> [--self-check-save=<save.sav>] [--self-check-days=N]` writes what the built
 ## game loaded to the file and quits. The release exe has no console, so the answer goes to a file. Used by hand on the
 ## unzipped release build; nothing in the game reads it otherwise.
 
+const Clock := preload("res://scripts/sim/clock.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const CatalogueDataScript := preload("res://scripts/sim/catalogue_data.gd")
 
@@ -18,7 +19,7 @@ static func arg(name: String) -> String:
 
 
 ## The report lines: where the catalogue came from, how many kinds it holds, and (if asked) a save loaded and hashed.
-static func report(save_path: String) -> PackedStringArray:
+static func report(save_path: String, days: int = 0) -> PackedStringArray:
 	var lines := PackedStringArray()
 	var parsed := CatalogueDataScript.load_file(CatalogueDataScript.PATH)
 	lines.append("%s exists in the build: %s" % [CatalogueDataScript.PATH, FileAccess.file_exists(CatalogueDataScript.PATH)])
@@ -30,6 +31,10 @@ static func report(save_path: String) -> PackedStringArray:
 		var tower := Tower.new()
 		var ok := not data.is_empty() and tower.load_state(data)
 		lines.append("save %s: loaded %s, tick %d, rooms %d, people %d, hash %d" % [save_path.get_file(), ok, tower.tick, tower.rooms.room_ids().size(), tower.people.count(), tower.state_hash()])
+		if ok and days > 0:
+			for _i in days * Clock.DAY_TICKS:
+				tower.step()
+			lines.append("after %d day(s): tick %d, day %d, people %d, hash %d" % [days, tower.tick, SaveFiles.day_number(tower), tower.people.count(), tower.state_hash()])
 	return lines
 
 
@@ -40,6 +45,6 @@ static func run() -> bool:
 		return false
 	var file := FileAccess.open(out, FileAccess.WRITE)
 	if file != null:
-		file.store_string("\n".join(report(arg("self-check-save"))) + "\n")
+		file.store_string("\n".join(report(arg("self-check-save"), int(arg("self-check-days")))) + "\n")
 		file.close()
 	return true

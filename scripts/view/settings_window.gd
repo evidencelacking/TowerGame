@@ -438,6 +438,48 @@ func reset_pad() -> void:
 
 # --- New game ---
 
+## The Save folder row (#711): a text box, a Browse button and a Default button, with a line saying where saves go.
+func _build_save_folder(box: VBoxContainer) -> void:
+	var title := Label.new()
+	title.text = "Save folder (saves and autosaves; leave empty for the default. Do not play the same save on two PCs at once)"
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title)
+	var row := HBoxContainer.new()
+	box.add_child(row)
+	var edit := LineEdit.new()
+	edit.name = "SaveFolder"
+	edit.placeholder_text = "Default"
+	edit.text = SaveFolder.folder if SaveFolder.is_set() else ""
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(edit)
+	var status := Label.new()
+	status.name = "SaveFolderStatus"
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.text = SaveFolder.status()
+	var apply := func(path: String) -> void:
+		SaveFolder.set_folder(path)
+		edit.text = SaveFolder.folder
+		status.text = SaveFolder.status()
+	edit.text_submitted.connect(apply)
+	var browse := Button.new()
+	browse.name = "SaveFolderBrowse"
+	browse.text = "Browse"
+	row.add_child(browse)
+	var dialog := FileDialog.new()
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_DIR
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.use_native_dialog = true
+	dialog.dir_selected.connect(apply)
+	add_child(dialog)
+	browse.pressed.connect(func() -> void: dialog.popup_centered_ratio(0.6))
+	var reset := Button.new()
+	reset.name = "SaveFolderDefault"
+	reset.text = "Default"
+	reset.pressed.connect(func() -> void: apply.call(""))
+	row.add_child(reset)
+	box.add_child(status)
+
+
 func _build_game() -> void:
 	var box := _tab("Game")
 	var info := Label.new()
@@ -449,6 +491,8 @@ func _build_game() -> void:
 	_running_note.text = _running_text()
 	_running_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_running_note)
+	_build_save_folder(box)
+
 	var cheats := CheckBox.new()
 	cheats.name = "Cheats"
 	cheats.text = "Cheats (our own; marks the tower and its saves)"
