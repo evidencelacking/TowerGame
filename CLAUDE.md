@@ -48,4 +48,5 @@ Weigh every decision against these:
 - Dev and test launches are silent and off-screen: `play.py --dev`, `--audio-driver Dummy`, and `tools/capture_window.gd` in capture scripts. Plain `play.py` is the owner's.
 - Commit runs the relevant tests, and push and CI run them all. Godot itself: open `project.godot`, F5.
 - `python tools/release.py` builds the Windows zip.
+- `python tools/deploy.py` builds it and copies it to `<OneDrive>\SkyTower\` ([docs/deploy.md](docs/deploy.md)).
 - Roadmap: [docs/roadmap.md](docs/roadmap.md). Plan: [docs/plan.md](docs/plan.md).

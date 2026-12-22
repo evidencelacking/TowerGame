@@ -33,7 +33,7 @@ static func autosave_slot(clock: Clock) -> int:
 
 
 static func autosave_path(slot: int) -> String:
-	return autosave_template % slot
+	return SaveFolder.map(autosave_template % slot)
 
 
 ## Writes the tower's save to path. Returns true on success.
@@ -57,11 +57,11 @@ static func day_number(tower: TowerSim) -> int:
 
 
 static func slot_path(slot: int, is_demo: bool) -> String:
-	return (DEMO_SLOT_PATH if is_demo else SLOT_PATH) % slot
+	return SaveFolder.map((DEMO_SLOT_PATH if is_demo else SLOT_PATH) % slot)
 
 
 static func quick_path(is_demo: bool) -> String:
-	return DEMO_QUICK_PATH if is_demo else QUICK_PATH
+	return SaveFolder.map(DEMO_QUICK_PATH if is_demo else QUICK_PATH)
 
 
 ## The summary record of a save file ({} for older files without one or for non-saves).
@@ -88,10 +88,10 @@ static func entries(is_demo: bool) -> Array[Dictionary]:
 		list.append(entry_for(slot_path(slot, is_demo), "Slot %d" % slot, is_demo))
 	list.append(entry_for(quick_path(is_demo), "Quick save", is_demo))
 	for slot in AUTOSAVE_SLOTS:
-		var path := (DEMO_AUTOSAVE_PATH if is_demo else AUTOSAVE_PATH) % slot
+		var path := SaveFolder.map((DEMO_AUTOSAVE_PATH if is_demo else AUTOSAVE_PATH) % slot)
 		list.append(entry_for(path, "Autosave %d" % (slot + 1), is_demo))
 	if not is_demo:
-		list.append(entry_for(MANUAL_PATH, "Old manual save", is_demo))
+		list.append(entry_for(SaveFolder.map(MANUAL_PATH), "Old manual save", is_demo))
 	return list
 
 
