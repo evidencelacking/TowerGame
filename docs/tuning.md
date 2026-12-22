@@ -31,6 +31,10 @@ of these together. "Ref" means the value comes from the reference; anything else
 | Noise: complaint line, stress per level | `complaints.gd` NOISE_FROM, `noise.gd` STRESS_PER_NOISE_LEVEL | 3 / 5 | Up / down (0 turns it off) | Ours |
 | Word of mouth: stress per C neighbour | `word_of_mouth.gd` STRESS_PER_COMPLAINER | 8 | Down | Ours |
 | Stress shown as uneasy / angry | `people.gd` UNEASY_FROM / ANGRY_OVER | 80 / 120 | Up | Display only |
+| Life years per game year | `ageing.gd` LIFE_YEARS_PER_YEAR | 4 (a life year is 5 days) | Down (slower lives) | Ours (#713) |
+| Coming of age / retiring / moving away | `ageing.gd` COME_OF_AGE / RETIRE_AGE / MOVE_AWAY_AGE | 18 / 65 / 85 | Up | Ours (#713) |
+| Retirement chance | `life.gd` RETIRE_PER_100000 | 205 a day per office worker aged 65 or more | Down | Tuned so the first year retires as many as the old flat rule did (#713) |
+| Old resident moves away | `life.gd` MOVE_AWAY_PER_100000 | 1,500 a day from age 85 (no death) | Down | Ours (#713) |
 
 ## Stars and the top rank
 
@@ -41,7 +45,7 @@ of these together. "Ref" means the value comes from the reference; anything else
 | VIP good verdict line | `vip.gd` GOOD_FROM | 150 | Down | Ref (B line) |
 | VIP retry after a bad verdict | `vip.gd` RETRY_DAYS | 3 days | Down | Ours |
 | Wedding guests needed | `wedding.gd` MIN_GUESTS / GUESTS / CROWD_LIMIT | 20 of 40, lobby queue under 30 | Fewer / higher | Ours |
-| Offices per medical centre | `demands.gd` OFFICES_PER_MEDICAL | 20 | Up | Owner ruling #170 |
+| Offices per medical centre | `demands.gd` OFFICES_PER_MEDICAL | 100 | Up | Owner ruling #731 (was 20, #170) |
 
 ## Events
 
@@ -148,3 +152,20 @@ Reasons: prices sit between a shop and the observation deck ($800,000) because a
 only boosts; the pool deck costs most and reaches furthest because it serves the dearest rooms (hotels). Q4 is winter (the
 quarter of the seasonal fly-past); only the pool also stays shut in the cold Q1. Rain closes all four at any tick it
 rains (Weather.is_raining). Totals add up under the existing per-effect caps in `Synergy.CAPS`.
+
+## Life cycle: reading it from the view (#713)
+
+Ages are a birth day per person (People), never a stored age: `people.age_of(i)` or `life.age_of(tower, id)` (life years today,
+-1 when the person is not in the tower), `life.stage_of(tower, id)` (`Ageing.STAGE_*`: child, young adult, adult, senior 55-64,
+elder 65+), `life.age_band_of(tower, id)` and `life.title_for(tower, id, kind)`. The life record, for the Life tab:
+`life.record_count(id)`, `life.record_entry(id, n)` as `[type, day, other id or -1]` with types `Life.REC_*` and days as
+`Ageing.day_of(clock)` counts (-1 when unknown, as on an old save), `life.record_of(id)` as flat triples, `life.has_left(id)`
+for the last 500 people who left for good (their record is still readable), `life.partner_of(id)`, `life.is_child(id)`. Entries are
+capped at 8 a person; a full list drops the oldest entry after the first. Story kinds `Life.KIND_NAMES` describe each event.
+
+The view's side (#713 part 3, `scripts/view/life_view.gd`): the person window's Life button shows age and stage, a timeline worded from
+the record codes ("Y2 Q3  Retired"; a day of -1 reads "before records began"), and family links (partner, children from
+`REC_CHILD_BORN`, parents from `REC_BORN`, so a record that dropped an entry shows fewer). A link opens and follows that person; someone
+who left reads "(moved away)" with no link. The Tower Desk's Milestones tab has a People block: births, coming of age, retirements and
+moves away, this year and last, counted from every record in the tower and the departures ring (read as stored: no accessor lists the
+departed). Captures: `tools/capture_life_view.gd`.

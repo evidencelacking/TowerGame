@@ -23,7 +23,7 @@ const PromotionHalf := preload("res://scripts/view/promotion.gd")
 const DAY_TICKS := 2550
 const KINDS: Array[String] = ["emergency_room", "operating_room", "imaging", "patient_ward"]
 ## state_hash of old_tower_hash() taken on main before the hospital existed (office, condo, clinic, medical, assisted).
-const OLD_TOWER_HASH := -485718632530921525  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #582 (the rush report joins the state and logs a message); earlier for #586 (the 20-day calendar).
+const OLD_TOWER_HASH := 882745812714507682  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #582 (the rush report joins the state and logs a message); earlier for #586 (the 20-day calendar). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func _place(t: TowerSim, kind: String, floor_number: int, x: int) -> int:
@@ -127,8 +127,9 @@ static func run(check: Callable) -> void:
 	check.call(paid == Ledger.daily(3 * Hospital.ER_FEE) and _income(solo) - before == paid, "collect: a lone emergency room earns three outside patients a day (%d)" % paid)
 	var full := _tower([["emergency_room", 3, 110], ["operating_room", 5, 110], ["imaging", 4, 110], ["patient_ward", 6, 110]])
 	full.hospital.served_today = 3
+	full.hospital._room_served = {_room(full, "imaging"): 2, _room(full, "operating_room"): 1, _room(full, "patient_ward"): 1}  # the chain served them (#703)
 	var paid_full := full.hospital.collect(full.rooms, full.grid, full.people, full.ledger, 0)
-	check.call(paid_full == Ledger.daily(Hospital.day_income(3, 1, 1, 1)) and paid_full > paid, "collect: the chain earns more than the emergency room alone (%d)" % paid_full)
+	check.call(paid_full == Ledger.daily(3 * Hospital.ER_FEE + 2 * Hospital.SCAN_FEE + Hospital.SURGERY_FEE + Hospital.STAY_FEE) and paid_full > paid, "collect: the chain earns more than the emergency room alone (%d)" % paid_full)
 	check.call(alone.hospital.collect(alone.rooms, alone.grid, alone.people, alone.ledger, 0) == 0, "collect: no emergency room, no income, whatever else stands")
 	var broken_chain := _tower([["emergency_room", 3, 110], ["operating_room", 10, 110]])
 	broken_chain.hospital.served_today = 3
@@ -156,7 +157,7 @@ static func run(check: Callable) -> void:
 	var medical_bit := 1 << (Demands.MEDICAL - 1)
 	check.call(Demands.compute(4, {"office": 20}, buildable) & medical_bit != 0, "demand: twenty offices and no medical center want one")
 	check.call(Demands.compute(4, {"office": 20, "emergency_room": 1}, buildable) & medical_bit == 0, "demand: an emergency room meets the medical demand")
-	check.call(Demands.compute(4, {"office": 21, "emergency_room": 1}, buildable) & medical_bit != 0, "demand: one emergency room covers twenty offices, not twenty-one")
+	check.call(Demands.compute(4, {"office": 101, "emergency_room": 1}, buildable) & medical_bit != 0, "demand: one emergency room covers a hundred offices, not a hundred and one")
 
 	# Toolbar: the four join Services (a new category would push the tools off the bar), with a tip for each.
 	var cat: Array = []

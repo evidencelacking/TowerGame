@@ -10,7 +10,7 @@ const Clock := preload("res://scripts/sim/clock.gd")
 const WARMUP := 400
 const NIGHT_AT := 2200  ## Clock ticks into the day: about 19:40, so the run crosses the 21:00 night, the night and the 9:00 arrivals.
 const TICKS := 1700
-const PINNED := 8444003825840461031  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #606 (couriers at lunch). Earlier: re-pinned for #83 (lunch walkers). state_hash after the run below on bench_mixed seed 42. Re-recorded for #452 (the evaluation runs one step a tick). Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state).
+const PINNED := 3383201021453255579  ## Re-pinned for #636 (walks into a shaft now ride the car). Re-pinned for #606 (couriers at lunch). Earlier: re-pinned for #83 (lunch walkers). state_hash after the run below on bench_mixed seed 42. Re-recorded for #452 (the evaluation runs one step a tick). Re-pinned for #586 (the 20-day calendar and event pacing change the clock and events state). Re-pinned for #713 (a birth day per person, ages and life records in the state; life draws change).
 
 
 static func run(check: Callable) -> void:

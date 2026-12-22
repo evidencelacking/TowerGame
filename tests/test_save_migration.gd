@@ -8,6 +8,7 @@ const Migration := preload("res://scripts/sim/save_migration.gd")
 const CatalogueScript := preload("res://scripts/sim/room_catalogue.gd")
 const Pipe := preload("res://scripts/sim/pipe.gd")
 const Stall := preload("res://scripts/sim/stall.gd")
+const Cogen := preload("res://scripts/sim/cogen.gd")
 const Festival := preload("res://scripts/sim/festival.gd")
 const RushReport := preload("res://scripts/sim/rush_report.gd")
 const Parcels := preload("res://scripts/sim/parcels.gd")
@@ -27,9 +28,12 @@ static func _current() -> Dictionary:
 	var vip_ints := t.vip.state_ints().slice(0, 6)
 	vip_ints.append_array([0, -1, 0, 0, 0, 0])
 	t.vip.load_ints(vip_ints)
+	for id: int in t.life._rec.keys():
+		t.life._rec[id][1] = -1  # the v82 life records (#713): an upgrade cannot know the day anyone arrived, so it writes -1
 	t.weather.load_ints([0, 0, 0, 0])  # likewise the v47 rain stream (Weather.DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.pipe.load_ints(Pipe.rest_ints())  # the v49 streams (DEFAULT_STREAM): seeded per tower, so pinned to what the step appends
 	t.stall.load_ints(Stall.rest_ints())
+	t.cogen.load_ints(Cogen.rest_ints())  # the v82 stream (#675): seeded per tower, so pinned to what the step appends
 	t.demands.load_ints([t.demands.state_ints()[0], 4, -1, 15])  # the v64 stagger state: an upgrade releases every demand (#558)
 	t.festival.load_ints(Festival.rest_ints())
 	t.tenant_requests.load_ints(TenantRequests.rest_ints())  # the v67 requests (#584): an upgrade starts them at rest
@@ -109,6 +113,25 @@ static func _reverse(data: Dictionary, v: int) -> Dictionary:
 			out.erase("parade")  # #542
 		69:
 			pass  # no layout change (#83)
+		84:
+			out["hospital"] = [0, 0]  # #703: the v83 layout, no patient counted
+		82:
+			out.erase("cogen")  # #675
+		83:
+			var wide: Array = out["people"]  # the v82 birth day (#713): the 14-int people, and the life state without its records
+			var narrow: Array = wide.slice(0, Migration.PEOPLE_HEADER)
+			for n in wide[2]:
+				var at82: int = Migration.PEOPLE_HEADER + n * 15
+				narrow.append_array(wide.slice(at82, at82 + 14))
+			out["people"] = narrow
+			var life82: Array = out["life"]
+			var cut := 1 + 2 * int(life82[0])
+			cut += 1 + int(life82[cut])
+			cut += 1 + int(life82[cut])
+			cut += 1 + 5 * int(life82[cut])
+			out["life"] = life82.slice(0, cut)
+		81:
+			out.erase("crossing")  # #712
 		80:
 			out.erase("hospital")  # #703
 		79:

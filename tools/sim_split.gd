@@ -21,6 +21,7 @@ const DataCentreScript := preload("res://scripts/sim/data_centre.gd")
 const CogenScript := preload("res://scripts/sim/cogen.gd")
 const ParkingEvScript := preload("res://scripts/sim/parking_ev.gd")
 const HospitalScript := preload("res://scripts/sim/hospital.gd")
+const AgeingScript := preload("res://scripts/sim/ageing.gd")
 
 
 static func step(t: Tower, mark: Callable) -> void:
@@ -29,6 +30,7 @@ static func step(t: Tower, mark: Callable) -> void:
 	t._apply_due_commands()
 	mark.call("commands")
 	t.clock.advance()
+	t.people.today = AgeingScript.day_of(t.clock)
 	t.rush_report.tick(t.clock, t.tick)
 	mark.call("clock")
 	t.tenant_requests.extra_open = t.story_arcs.ask_open_count()
@@ -97,8 +99,9 @@ static func step(t: Tower, mark: Callable) -> void:
 		if rent_income > 0 or running > 0:
 			t.messages.add(t.tick, MessagesScript.QUARTER_SETTLED, rent_income, running)
 		t.solar.settle(t.rooms, t.grid, t.ledger, t.tick, t.clock.quarter(), running)
-		CogenScript.settle(t.rooms, t.ledger, t.tick, t.clock.quarter(), running)
+		t.cogen.settle(t.ledger, t.tick, t.clock.quarter(), running)
 		mark.call("quarter")
+	t.cogen.tick(t.clock, t.stars, t.grid, t.events, t.messages, t.tick)
 	t.solar.tick(t.clock, t.weather.is_raining(t.clock))
 	t.trips.tick(t.clock, t.floors, t.rooms, t.grid, t.people)
 	mark.call("trips")
@@ -113,8 +116,10 @@ static func step(t: Tower, mark: Callable) -> void:
 	t.trips.collect_arrivals(t.floors, t.rooms, t.grid, t.people)
 	mark.call("arrivals")
 	t.people.tick(t.clock)
-	t.grades.tick(t.people)
 	mark.call("people")
+	t.trips.look_ahead(t.floors, t.rooms, t.grid, t.people)
+	mark.call("trips look-ahead")
+	t.grades.tick(t.people)
 	if t.clock.ticks_in_period() == 0:
 		t.threat.population = t.population()
 	mark.call("population")

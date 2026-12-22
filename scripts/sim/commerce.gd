@@ -39,6 +39,7 @@ const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const RushScript := preload("res://scripts/sim/rush.gd")
 const NewYearScript := preload("res://scripts/sim/new_year.gd")
 const FourthScript := preload("res://scripts/sim/fourth_of_july.gd")
+const CrossingScript := preload("res://scripts/sim/crossing.gd")
 
 ## Meal times (minute of day), windows (minutes a meal lasts) and the percent of people inside
 ## the tower who buy. All tunable.
@@ -485,6 +486,7 @@ var festival: Object = null
 var new_year: Object = null
 ## The movie theatre (#500), set by Tower: the hour after a show, shops within 5 floors get more customers. Null means none.
 var theatre: Object = null
+var crossing: CrossingScript = null  ## Set by Tower (#712): what a crossing between the towers costs, for lunch and the shop draws.
 var hospital: Object = null  ## Set by Tower (#703): outside patients are not shoppers.
 ## The Thanksgiving parade (#542), set by Tower: on its day food and shops on floors 1 to 3 draw more outside visitors. Null means none.
 var parade: Object = null
@@ -727,12 +729,15 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 		return
 	if _crossed(prev, minute, LUNCH):
 		_pick_walkers(floors, rooms, grid, people, tenancy, clock.day_of_week())
+	_batch = true  # the meals of this minute share one pass over who is out of the running (#699)
+	_skip = PackedByteArray()
 	for meal: Array in MEALS:
 		if _crossed(prev, minute, meal[0]):
 			_serve(meal[3], meal[1], meal[2], floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), meal[0], life)
 	if new_year != null and _crossed(prev, minute, NewYearScript.SUPPER) and new_year.is_active():
 		for kind in NewYearScript.SUPPER_KINDS:  # New Year's Eve (#541): a late supper that only the party's outside visitors attend, no draws for the tower's own people
 			_serve(kind, NewYearScript.SUPPER_WINDOW, 0, floors, rooms, grid, people, tenancy, rng, clock.day_of_week(), NewYearScript.SUPPER, life)
+	_batch = false
 	if fourth != null and _crossed(prev, minute, FourthScript.CROWD_AT):
 		_fourth_crowds(floors, grid, minute)
 	if _crossed(prev, minute, SETTLE_MINUTE):
@@ -741,6 +746,8 @@ func tick(clock: Clock, floors: FloorsScript, rooms: RoomsScript, grid: GridScri
 		_visitors_today = 0
 		_walk.clear()
 		_walkers_at.clear()
+		if crossing != null:
+			crossing.settle_day()  # today's street and bridge crossings become the last day's (#712)
 		_settle(floors, rooms, grid, tenancy, ledger, messages, at_tick, rng)
 
 
@@ -750,6 +757,7 @@ static func _crossed(prev: int, now: int, at: int) -> bool:
 ## Percent of office workers who walk out to lunch (#83): a worker does when id % 5 < 3, so 3 in 5 and no draw.
 const WALKER_OF_FIVE := 3
 const WALK_DESK := PeopleScript.LUNCH_AT_DESK  ## lunch_room_of: eats at the desk (not a walker, or the lunch places near were full).
+const LUNCH_MINUTE_UNIT := 1000000  ## Two towers: a lunch place's cost is minutes times this plus the columns-and-floors walk (under it), so minutes decide and the walk breaks ties (#712).
 const FLOOR_WEIGHT := 1000  ## Walking distance: one floor counts as this many columns, so the same floor is always nearer.
 
 
@@ -773,6 +781,18 @@ func _pick_walkers(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, p
 	for id in _open_shops(floors, rooms, grid, tenancy):
 		if LUNCH_KINDS.has(rooms.kind_of(id)):
 			places.append(id)  # in room id order
+	var two := crossing != null and floors.lobby_spans().size() >= 2  # two towers (#712): cost is door-to-door minutes; one tower keeps the columns-and-floors walk
+	var place_count := places.size()  # what a place is, read once for the whole crowd, not once a worker (#699)
+	var place_runs: Array[Array] = []
+	var place_kinds: Array[String] = []
+	var place_seats := PackedInt32Array()
+	var place_taken := PackedInt32Array()
+	for id in places:
+		var kind := rooms.kind_of(id)
+		place_runs.append(grid.run_of(id))
+		place_kinds.append(kind)
+		place_seats.append(seats_per_meal(kind, int(LUNCH_KINDS[kind])))
+		place_taken.append(0)
 	for i in people.count():
 		var work := people.work_of(i)
 		var pid := people.id_at(i)
@@ -785,32 +805,106 @@ func _pick_walkers(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, p
 		if from.is_empty():
 			continue
 		var best := PeopleScript.NONE
+		var best_at := -1
 		var best_cost := 0
-		for id in places:
-			var kind := rooms.kind_of(id)
-			if int(_walkers_at.get(id, 0)) >= seats_per_meal(kind, int(LUNCH_KINDS[kind])):
+		for n in place_count:
+			if place_taken[n] >= place_seats[n]:
 				continue
-			var run := grid.run_of(id)
+			var run: Array[int] = place_runs[n]
 			var cost := absi(run[0] - from[0]) * FLOOR_WEIGHT + absi(run[1] - from[1])
-			if best == PeopleScript.NONE or cost < best_cost:  # ascending ids, so ties keep the lowest
-				best = id
+			if two:
+				var cross := crossing.cost_between(floors, from[0], floors.building_of(from[1]), run[0], floors.building_of(run[1]))
+				if cross > 0 and not CrossingScript.fits_lunch(cross, LUNCH_WINDOW):
+					continue  # too far to cross and be back: not a lunch place for this worker (#712)
+				cost += (cross if cross > 0 else _within_minutes(from, run)) * LUNCH_MINUTE_UNIT  # one unit: minutes first, the walk breaks ties
+			if best_at < 0 or cost < best_cost:  # ascending ids, so ties keep the lowest
+				best_at = n
 				best_cost = cost
+		if best_at >= 0:
+			best = places[best_at]
 		if best == PeopleScript.NONE:
 			continue  # every place is full: the desk
 		_walk[pid] = best
+		place_taken[best_at] += 1
 		_walkers_at[best] = int(_walkers_at.get(best, 0)) + 1
 		_today[best] = customers_today(best) + 1
-		var walker_kind := rooms.kind_of(best)
+		var walker_kind := place_kinds[best_at]
 		_owed[walker_kind] = int(_owed.get(walker_kind, 0)) + 1
+
+
+## Door-to-door minutes inside one building (#712), a whole number: the lift ride between the two floors and the walk along them.
+func _within_minutes(from: Array[int], to: Array[int]) -> int:
+	return CrossingScript.ride_minutes(absi(LotScript.level_of(from[0]) - LotScript.level_of(to[0]))) + (absi(from[1] - to[1]) + CrossingScript.WALK_COLUMNS_PER_MINUTE - 1) / CrossingScript.WALK_COLUMNS_PER_MINUTE
+
+
+## The customer's cumulative draw weights over `shops` (#712): each shop weighs Crossing.weight_for of its crossing cost from
+## where the customer is, so a shop in their own building weighs the most, one a bridge reaches on their floors more than one
+## only the street reaches. Returns [cumulative PackedInt32Array, total]; cached per (building, floor) in `cache` for one meal.
+func _weights_for(i: int, shops: Array[int], cache: Dictionary, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript) -> Array:
+	var place := people.location_of(i)
+	if place == PeopleScript.NONE:
+		place = people.work_of(i) if people.work_of(i) != PeopleScript.NONE else people.home_of(i)
+	var at: Array[int] = grid.run_of(place) if place != PeopleScript.NONE and rooms.has_room(place) else ([] as Array[int])
+	var building := floors.building_of(at[1]) if not at.is_empty() else 0
+	var floor_number := at[0] if not at.is_empty() else 1
+	var key := building * 4096 + LotScript.level_of(floor_number)
+	if cache.has(key):
+		return cache[key]
+	var cumulative := PackedInt32Array()
+	var total := 0
+	for shop: int in shops:
+		var run := grid.run_of(shop)
+		total += CrossingScript.weight_for(crossing.cost_between(floors, floor_number, building, run[0], floors.building_of(run[1])))
+		cumulative.append(total)
+	var table: Array = [cumulative, total]
+	cache[key] = table
+	return table
+
+
+## The index of the shop a draw `point` (0 up to the total weight) lands on in a cumulative table.
+static func _pick_weighted(cumulative: PackedInt32Array, point: int) -> int:
+	for n in cumulative.size():
+		if point < cumulative[n]:
+			return n
+	return cumulative.size() - 1
 
 
 func _open_shops(floors: FloorsScript, rooms: RoomsScript, grid: GridScript, tenancy: TenancyScript) -> Array[int]:
 	var shops: Array[int] = []
+	var spans := floors.lobby_spans()
 	var entry_x := floors.lobby_span()[0]
 	for id in rooms.room_ids():
-		if is_shop(rooms.kind_of(id)) and not is_vacant(id) and not rooms.is_closed_up(grid, id) and not rooms.wet.has(id) and tenancy.routed(floors, rooms, grid, id, entry_x):  # a wet room is closed for the day (#472)
-			shops.append(id)
+		if is_shop(rooms.kind_of(id)) and not is_vacant(id) and not rooms.is_closed_up(grid, id) and not rooms.wet.has(id):  # a wet room is closed for the day (#472)
+			var own_entry := entry_x
+			if spans.size() >= 2:  # each shop is checked from its own building's lobby (#712), not the first
+				var run := grid.run_of(id)
+				if not run.is_empty():
+					own_entry = floors.entry_x_for(run[1])
+			if tenancy.routed(floors, rooms, grid, id, own_entry):
+				shops.append(id)
 	return shops
+
+
+var _batch: bool = false  ## tick is serving this minute's meals: _skip holds for all of them (nobody changes between).
+var _skip: PackedByteArray = PackedByteArray()  ## Per person: 1 when no meal counts them (outside, a courier, the film's audience, an outside patient).
+
+
+## The people no meal draws for, whatever the kind (#699); the same tests _serve made person by person, ahead of any draw.
+func _skip_mask(people: PeopleScript) -> PackedByteArray:
+	var n := people.count()
+	var mask := PackedByteArray()
+	mask.resize(n)
+	var patients_out: bool = hospital != null and hospital.patient_count() > 0
+	for i in n:
+		if people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE:
+			mask[i] = 1  # outside the tower
+		elif people.is_courier(i):
+			mask[i] = 1  # a courier is bringing a parcel, not shopping (#606)
+		elif theatre != null and theatre.is_audience(people.id_at(i)):
+			mask[i] = 1  # the audience came for the film: the shops' extra trade is the boost, not new customers (#557)
+		elif patients_out and hospital.is_patient(people.id_at(i)):
+			mask[i] = 1  # an outside patient came for the emergency room (#703)
+	return mask
 
 
 func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms: RoomsScript, grid: GridScript, people: PeopleScript, tenancy: TenancyScript, rng: Object, day: int, at_minute: int, life: Object = null) -> void:
@@ -851,16 +945,17 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		for id in rooms.room_ids():
 			if rooms.kind_of(id) == "school":
 				has_school = true
-	var patients_out: bool = hospital != null and hospital.patient_count() > 0
+	var weights: Dictionary = {}  # two towers (#712): (building, floor level) of the customer -> [cumulative weights per shop, total]; empty with one tower
+	var two_towers := crossing != null and floors.lobby_spans().size() >= 2 and shops.size() > 1
+	var skip := _skip
+	if not _batch:
+		skip = _skip_mask(people)
+	elif skip.size() != people.count():
+		skip = _skip_mask(people)
+		_skip = skip
 	for i in people.count():
-		if people.location_of(i) == PeopleScript.NONE and people.trip_state(i) == PeopleScript.TRIP_IDLE:
-			continue  # outside the tower
-		if people.is_courier(i):
-			continue  # a courier is bringing a parcel, not shopping (#606)
-		if theatre != null and theatre.is_audience(people.id_at(i)):
-			continue  # the audience came for the film: the shops' extra trade is the boost, not new customers (#557)
-		if patients_out and hospital.is_patient(people.id_at(i)):
-			continue  # an outside patient came for the emergency room (#703)
+		if skip[i] != 0:
+			continue
 		if who == WHO_CHILDREN and (life == null or not life.is_child(people.id_at(i))):
 			continue
 		if who == WHO_CHILDREN and life != null and school_age_split(kind, people.id_at(i), has_school):
@@ -875,7 +970,12 @@ func _serve(kind: String, window: int, percent: int, floors: FloorsScript, rooms
 		var guest := (kind == "restaurant" or kind == "casino" or kind == "fine_dining" or kind == "pool") and home != PeopleScript.NONE and rooms.has_room(home) and HotelScript.is_hotel_kind(rooms.kind_of(home))
 		if rng.next_below(100) >= (_guest_percent(kind) if guest else percent):
 			continue
-		var shop: int = shops[rng.next_below(shops.size())]  # drawn even for a walker's seat, so the stream is the old lunch's
+		var shop: int
+		if two_towers:  # one weighted draw (#712), the same single call: a nearer building, or one a bridge reaches, gets more of the trade
+			var table := _weights_for(i, shops, weights, floors, rooms, grid, people)
+			shop = shops[_pick_weighted(table[0] as PackedInt32Array, rng.next_below(table[1] as int))]
+		else:
+			shop = shops[rng.next_below(shops.size())]  # drawn even for a walker's seat, so the stream is the old lunch's
 		if lobby_percent > 0 and shops.size() > 1 and rng.next_below(100) < lobby_percent:
 			shop = lobby_side  # the rush's lobby bias (#191): this trip goes to the shop nearest the lobby
 		if owed > 0:  # this customer is a walker already counted

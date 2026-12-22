@@ -20,7 +20,7 @@ const ABOVE := 150
 const BELOW := 36
 const DAY_TICKS := 2550  ## More ticks than a game day takes: no search for a minute runs longer.
 ## Minutes after the first wave's arrival at which a frame is taken.
-const PLAN: Array[int] = [1, 6, 12, 30, 60, 100]
+const PLAN: Array[int] = [1, 12, 30, 60, 100, 180]
 
 var _out := "docs/shots/703/patients"
 var _tower: TowerSim = null
@@ -112,10 +112,18 @@ func _process(_delta: float) -> bool:
 	var size := Vector2i(_view_rect().size)
 	var full := root.get_texture().get_image()
 	_shots.append(full.get_region(Rect2i((full.get_size() - size) / 2, size)))
-	print("frame ", _step, " at +", PLAN[_step], " min: patients ", _tower.hospital.patient_count(), " served ", _tower.hospital.served_today)
+	print("frame ", _step, " at +", PLAN[_step], " min: patients ", _tower.hospital.patient_count(), " served ", _tower.hospital.served_today, " | per room: ", _per_room())
 	_frames = 0
 	_step += 1
 	return false
+
+
+## "kind=count" for each hospital room: the chain's service so far today (the room panels' line).
+func _per_room() -> String:
+	var parts: Array[String] = []
+	for id: int in _tower.rooms.room_ids():
+		parts.append("%s=%d" % [_tower.rooms.kind_of(id), _tower.hospital.room_served(id)])
+	return ", ".join(parts)
 
 
 func _finish() -> bool:

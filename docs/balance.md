@@ -132,3 +132,60 @@ sim (`Rooms.add_car`, by `CARS_BY_STAR`). The builder here gates itself with `To
 - Same seed, same report: the sim is deterministic and events are on, as in a normal game.
 - For the per-quarter money trace, pass `trace` to tools/balance_run.gd (see its header): one TRACE line a quarter
   with build spending, income by kind, upkeep and why building stopped.
+
+## Co-generation plant (#675)
+
+`tools/cogen_balance.gd mixed days=60 [service]`, price $500,000, upkeep $10,000 (owner 2026-12-18; was $40,000), saves 25% of other running costs (cap $120,000). The bot's mixed tower at 60 days (2,028 people, 3 stars, running costs about $246,000 a quarter):
+
+| Case | Saving a quarter | Net gain a quarter | Payback |
+|---|---|---|---|
+| No service shaft at the plant (halved from the 2nd missed day) | $26,137 | $16,137 | about 31 quarters (derived from the old run less the upkeep change, not rerun) |
+| Service shaft at the plant's floor (one outage fell in the measured year) | $54,400 | $34,400 | 18 quarters |
+
+The plant only pays well in a big tower: below about $40,000 of other running costs it saves less than its upkeep. Not run: offices, hotels, 120 days. Unverified, a first value.
+
+## Star climber: 4 and 5 stars (#718)
+
+`tools/star_run.gd` (bot: `tools/star_bot.gd`, strategy `stars` in `tools/balance_play.gd`) plays offices for people, then security,
+parking, suites, medical, recycling and the metro, and answers event cards like a player (VIP at the standard rate). Seed 42,
+Normal, measured, no sim number changed. Not in `tools/balance.py`: it is slow (about 5 minutes a game year late on, on a loaded machine).
+
+| Run | Year 4 | Year 6 | Year 8 | Year 10 | Stars | Last facts |
+|---|---|---|---|---|---|---|
+| A: offices without a cap | 1,254 | 3,370 | 3,508 | 3,508 | 3 (year 3.5) | 2 suites, VIP good, demands open, population short |
+| B: offices stop at 280, then twin hotels and condos | 1,254 | 1,671 | 2,410 | not run | 3 (year 3.5) | 2 suites, VIP good, demands still open at year 8 |
+
+What the runs show (measured unless marked):
+
+- 3 stars at game year 3.5 (faster than the older strategies' year 4 to 9). The VIP visit works: `vip_good` is true in both runs, with 2 suites, a parking ramp and housekeeping.
+- Run A fills the 29-floor, 11-wing box at about 3,500 people (621 offices), with $85M unspent. That is below the 5,000 for 4 stars.
+- (Superseded by the update below.) 4 stars also needs no open demand. The medical demand opens while offices exceed 20 per medical centre (`demands.gd` OFFICES_PER_MEDICAL), and medical shares a limit of 15 with security (`rooms.cfg` limit_group medical_security), so a tower with security holds at most 14 centres and stays demand-free only up to 280 offices. A tower of more offices keeps star 4 out of reach. Run B keeps to 280 offices and the parking demand (one working space per office, 281 built).
+- Under that cap the other people come from hotel rooms and condos, which hold under half as many people per column as an office (office 6 in 9 columns; twin 2 in 6; condo 3 in 16). Run B grows about 350 a year and has not reached 5,000 by year 8. By floor area (my estimate, unverified), 29 floors of 11 wings hold about 4,000 people under the cap, so 5,000 looks out of reach below floor 30. Higher floors need sky lobbies and an express lift (the scenario bot's spire, `tools/scenario_bot.gd`), which the climber does not build yet.
+- Run B still shows `demands_met` false at year 8 and the cause was not found (unverified: recycling, parking or suite demand). Not chased.
+- 5 stars (10,000 people and a metro) was not reached. The metro is built; the people are the gap.
+
+- Update (#731, owner decision 2026-12-19: one medical centre per 100 offices, was 20; `STAR_OFFICES` in the bot raised from 280 to 1400, tools only). Seed 42, Normal, 12 years, measured: stars 1 at day 1, 2 at day 17, 3 at game year 3.5 (day 71 of year 4); 4 and 5 stars not reached by year 12.
+
+| Year | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 12 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Population | 324 | 438 | 750 | 1,014 | 1,590 | 2,454 | 3,576 | 4,494 | 4,482 | 4,476 | 4,476 |
+
+- Built at the end: 753 offices, 11 medical centres (8 needed), 314 parking spaces, 2 suites, 1 security, no metro. The offices alone now fit the box, so the medical cap (15 shared with security) no longer binds.
+- Blockers (measured facts, causes partly unverified): the population stops at 4,476, short of 5,000, because the 29-floor, 11-wing box is full; `demands_met` is false at year 12 (unverified cause: 314 parking spaces against 753 offices and 2 suites looks like an open parking demand, not chased); the metro is not built, and 5 stars needs 10,000 people. Next step is bot work (a taller tower with sky lobbies and parking), not a balance change.
+
+- Update (#718, 2026-12-20, tools only; seed 42, Normal, measured, no sim number changed): the climber now reaches 4 stars, at game year 15.1. Causes found and answered:
+  - The open demand was recycling, then parking. Recycling is an underground kind, and the builder placed it on floors 2 and up, where it is always refused, so none was ever built (checked with `check_place`: refused on floors 3 and B1, accepted on B2). It now goes on B2 from the right end.
+  - Parking is capped by data, not by the bot: `parking_space` shares the limit group `parking_shops` (512 with retail and EV bays), and the demand asks one working space per office. So 4 stars needs 512 or fewer offices (the bot builds 500, 3,000 people); the earlier 1,400 could never close the demand. The other 2,000+ people come from hotel rooms and condos.
+  - A parking space rests on the floor above it, and a recycler on B1 and B2 hid the floor beside it, so the chain stopped at about 265 spaces. The bot builds floors B1 to B6 whole.
+  - Rooms of different widths left floor gaps that nothing above fitted on (stalled at 372 to 434 offices); floors 2 to 29 are now built whole a floor ahead.
+  - The lot holds 24 shafts (`rooms.cfg` limit 24), and 11 wings of 36 columns took 22. The bot builds five 80-column wings (one local and one service lift each), then an upper tier on each: a sky lobby on floor 30, a local lift 30 to 59, and an express lift 1 to 30 at the wing's left edge (an express lift is no stop on the floors between, so in mid-wing it cut the floor in two and left 300 offices cut off). Hotel rooms stay on floors 2 to 29 (their service lifts stop at 29); the upper tier takes condos. The metro goes on B9 with a local lift B9 to 1 (stairs allow 4 per leg, so B6 and deeper are cut off): `metro` counts 1.
+  - Shafts used: 5 local, 5 service, 5 upper local, 5 express, 1 metro lift = 21 of 24.
+
+| Year | 4 | 6 | 8 | 10 | 12 | 14 | 15 | 16 | 18 |
+|---|---|---|---|---|---|---|---|---|---|
+| Population | 1,068 | 2,632 | 3,128 | 3,817 | 4,371 | 4,792 | 5,011 | 5,270 | 5,634 |
+| Stars | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 4 | 4 |
+
+  Stars: 1 at day 1, 2 at year 1.8, 3 at year 3.8, 4 at year 15.1. Final build (year 18): 500 offices, 63 fast food, 405 hotel twins, 716 condos, 2 suites, 5 medical, 2 recycling, 511 parking spaces, 1 security, 5 housekeeping, 1 metro; top floor 59. The recycling demand reopens as people grow (it stays open at year 18 with 5,634 people and 2 centres; more centres were refused, B2 from the right is full, unverified why): 4 stars was granted at a check where no demand was open.
+  - Why it is slow: after year 10 the population grows about 250 a year (tier 1 fills with condos at 3 people per 16 columns). Population by year and stars are the same run.
+  - 5 stars is not reachable with this build, and looks unreachable without a balance change (estimates, unverified by a run): 10,000 people needs 7,000 beyond the 3,000 office workers (parking cap), at 0.33 people per column at best (hotel twin; condo 0.19, office 0.67), so about 21,000 floor columns, while one more tier needs 5 local, 5 express (and 5 service for hotels) shafts and only 3 shafts are free. The two limits are the 512 parking spaces (so 500 offices) and the 24 shafts. The run is at 5,634 after 18 years growing 190 a year. A balance change (more parking spaces per group, or more shafts) is for the owner to decide.

@@ -9,6 +9,7 @@ const PeopleView := preload("res://scripts/view/people_view.gd")
 const PersonInfo := preload("res://scripts/view/person_info.gd")
 const RoomInfo := preload("res://scripts/view/room_info.gd")
 const Ghost := preload("res://scripts/view/placement_ghost.gd")
+const VC := preload("res://scripts/view/view_consts.gd")
 
 const DELAY_SEC := 5.0
 const MOVE_SLOP_PX := 2.0  ## Jitter smaller than this does not count as a move.
@@ -34,7 +35,7 @@ static func text_at(t: Object, figures: Array[Dictionary], world: Vector2, perso
 			return "%s\nPerson\n%s" % [info["name"], PersonInfo.mood_line(info)]
 	var room := RoomInfo.room_at(t, world)
 	if room == -1:
-		return ""
+		return bridge_text(t, world)
 	var d := RoomInfo.describe(t, room)
 	var lines: Array[String] = [d["label"], "Status: %s" % ("vacant" if d["vacant"] else "in use")]
 	if d["rentable"]:
@@ -42,6 +43,15 @@ static func text_at(t: Object, figures: Array[Dictionary], world: Vector2, perso
 	if d["capacity"] > 0:
 		lines.append("Occupants: %d of %d" % [d["occupants"].size(), d["capacity"]])
 	return "\n".join(lines)
+
+
+## A sky bridge under the point (#712): its floor and who crossed it today and the day before, or "".
+static func bridge_text(t: Object, world: Vector2) -> String:
+	var floor_number := RoomInfo.floor_at_y(world.y)
+	if floor_number == 0 or not t.floors.has_bridge_at(floor_number, floori(world.x / VC.CELL_W)):
+		return ""
+	var c: Object = t.crossing
+	return "Sky bridge, floor %d\nWalkers today: %d\nYesterday: %d" % [floor_number, c.bridge_walkers(floor_number), int(c.last_by_bridge.get(floor_number, 0))]
 
 
 func _init() -> void:

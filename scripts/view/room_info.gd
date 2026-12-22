@@ -13,6 +13,8 @@ const RunningCosts := preload("res://scripts/sim/running_costs.gd")
 const BookingsScript := preload("res://scripts/sim/bookings.gd")
 const TheatreScript := preload("res://scripts/sim/theatre.gd")
 const DistrictsScript := preload("res://scripts/sim/districts.gd")
+const HospitalScript := preload("res://scripts/sim/hospital.gd")
+const CogenScript := preload("res://scripts/sim/cogen.gd")
 
 const LEVEL_NAMES: Array[String] = ["Lowest", "Low", "Average", "Highest"]
 const QUALITY_MAX := 300  ## The grade bar's full scale (Grades quality runs 0 to 300).
@@ -79,6 +81,9 @@ static func describe(tower: Object, room: int) -> Dictionary:
 		"film": tower.theatre.film_of(room) if kind == TheatreScript.KIND else -1,
 		"film_age": tower.theatre.age_of(room),
 		"needs_unmet": BookingsScript.need_text(kind) if BookingsScript.is_bookable(kind) and not BookingsScript.needs_met(kind, tower.rooms) else "",
+		"served_today": tower.hospital.room_served(room) if HospitalScript.is_hospital_kind(kind) else -1,
+		"served_places": HospitalScript.places_of(kind),
+		"service_note": tower.cogen.service_text(tower.grid) if kind == CogenScript.KIND else "",
 		"degraded_by": ", ".join(PackedStringArray(Array(tower.rooms.unmet_needs(tower.grid, room)).map(func(k: String) -> String: return CatalogueScript.display_name(k)))),
 	}
 
@@ -111,6 +116,10 @@ static func lines_for(info: Dictionary) -> Array[String]:
 		if info.get("district_rent", 0) > 0:
 			lift += ", +%d%% rent" % info["district_rent"]
 		lines.append("District: %s (%s)" % [info["district"], lift])
+	if info.get("served_today", -1) >= 0:
+		lines.append("Patients served today: %d of %d places" % [info["served_today"], info["served_places"]])
+	if info.get("service_note", "") != "":
+		lines.append("Maintenance: " + info["service_note"])
 	if info.get("dirty", false):
 		lines.append("Dirty: needs cleaning before it can be rented")
 	if info["customers_grade"] and info["grade"] != GradesScript.GRADE_NONE:
